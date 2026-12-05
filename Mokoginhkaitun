@@ -1,0 +1,1372 @@
+-- [[ MOKOGINH KAITUN - FULL AUTO + STATUS UI + TOGGLES ]] --
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local VirtualUser = game:GetService("VirtualUser")
+local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- 1. CẤU HÌNH TỔNG HỢP
+local Config = {
+    Enabled = true,
+    AutoSelectPirates = true,
+    SelectTeamRetryDelay = 1.2,
+    MaxTeamSelectAttempts = 15,
+
+    WeaponType = "Melee",
+    AutoBringMob = true,
+    BringRadius = 320,
+
+    AutoSeaTravel = true,
+    BossWaitBeforeHop = 10,
+    SeaHopCooldown = 4,
+
+    AutoStats = true,
+    StatPriority = { "Melee", "Defense" },
+    AutoHaki = true,
+    AutoObservationHaki = true,
+
+    AutoBuyHakiSkills = true,
+    AutoBuyShopGear = true,
+    AutoBuyFightingStyles = true,
+
+    AutoRaidWhenLowF = true,
+    MinFragmentsNeeded = 5000,
+    RaidMinLevel = 1100,
+
+    AutoGodhuman = true,
+    AutoCdk = true,
+
+    AutoHuntRipIndra = false,
+    RipIndraScanWindow = 4.5,
+    RipIndraHopDelay = 2.0,
+
+    GodhumanStyles = {
+        { Name = "Dark Step", BuyRemote = { "BuyBlackLeg" } },
+        { Name = "Electric", BuyRemote = { "BuyElectric" } },
+        { Name = "Water Kung Fu", BuyRemote = { "BuyWaterKungFu" } },
+        { Name = "Dragon Breath", BuyRemote = { "BuyDragonBreath" } },
+        { Name = "Superhuman", BuyRemote = { "BuySuperhuman" } },
+        { Name = "Death Step", BuyRemote = { "BuyDeathStep" } },
+        { Name = "Sharkman Karate", BuyRemote = { "BuySharkmanKarate" } },
+        { Name = "Electric Claw", BuyRemote = { "BuyElectricClaw" } },
+        { Name = "Dragon Talon", BuyRemote = { "BuyDragonTalon" } }
+    },
+
+    PurchasableGear = {
+        { Name = "Cutlass", RemoteArgs = { "BuyItem", "Cutlass" } },
+        { Name = "Katana", RemoteArgs = { "BuyItem", "Katana" } },
+        { Name = "Dual Katana", RemoteArgs = { "BuyItem", "Dual Katana" } },
+        { Name = "Triple Katana", RemoteArgs = { "BuyItem", "Triple Katana" } },
+        { Name = "Iron Mace", RemoteArgs = { "BuyItem", "Iron Mace" } },
+        { Name = "Pipe", RemoteArgs = { "BuyItem", "Pipe" } },
+        { Name = "Dual-Headed Blade", RemoteArgs = { "BuyItem", "Dual-Headed Blade" } },
+        { Name = "Soul Cane", RemoteArgs = { "BuyItem", "Soul Cane" } },
+        { Name = "Bisento", RemoteArgs = { "BuyItem", "Bisento" } },
+        { Name = "Slingshot", RemoteArgs = { "BuyItem", "Slingshot" } },
+        { Name = "Musket", RemoteArgs = { "BuyItem", "Musket" } },
+        { Name = "Flintlock", RemoteArgs = { "BuyItem", "Flintlock" } },
+        { Name = "Refined Flintlock", RemoteArgs = { "BuyItem", "Refined Flintlock" } },
+        { Name = "Cannon", RemoteArgs = { "BuyItem", "Cannon" } },
+        { Name = "Kabucha", RemoteArgs = { "BuyItem", "Kabucha" } },
+        { Name = "Bizarre Rifle", RemoteArgs = { "BuyItem", "Bizarre Rifle" } }
+    },
+
+    TweenSpeed = 280,
+    FarmOffsetY = 9,
+    LoopDelay = 0.25,
+    IdleWaitDelay = 0.75,
+    FpsCap = 24,
+    LowGraphics = true,
+    BlackScreenAFK = false
+}
+
+local SeaPlaceIds = {
+    Sea1 = 2753915549,
+    Sea2 = 4442272183,
+    Sea3 = 7449423635
+}
+
+local QuestData = {
+    { Sea = 1, MinLv = 1, MaxLv = 9, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 1, MobName = "Bandit", MobPos = Vector3.new(1145, 17, 1630) },
+    { Sea = 1, MinLv = 10, MaxLv = 14, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 2, MobName = "Trainee", MobPos = Vector3.new(-2700, 25, 2100) },
+    { Sea = 1, MinLv = 15, MaxLv = 29, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 1, MobName = "Monkey", MobPos = Vector3.new(-1490, 40, 35) },
+    { Sea = 1, MinLv = 30, MaxLv = 59, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 2, MobName = "Gorilla", MobPos = Vector3.new(-1235, 90, -485) },
+    { Sea = 1, MinLv = 60, MaxLv = 89, NpcPos = Vector3.new(944, 15, 4373), QuestName = "DesertQuest", QuestLine = 1, MobName = "Desert Bandit", MobPos = Vector3.new(932, 7, 4484) },
+    { Sea = 1, MinLv = 90, MaxLv = 249, NpcPos = Vector3.new(1382, 87, -1298), QuestName = "FrozenQuest", QuestLine = 1, MobName = "Snow Bandit", MobPos = Vector3.new(1355, 87, -1325) },
+    { Sea = 1, MinLv = 250, MaxLv = 624, NpcPos = Vector3.new(-4840, 718, -2620), QuestName = "SkyExp1Quest", QuestLine = 1, MobName = "God's Guard", MobPos = Vector3.new(-4720, 845, -1935) },
+    { Sea = 1, MinLv = 625, MaxLv = 699, NpcPos = Vector3.new(-7858, 5545, -381), QuestName = "FountainQuest", QuestLine = 1, MobName = "Galley Pirate", MobPos = Vector3.new(-5580, 75, 4460) },
+
+    { Sea = 2, MinLv = 700, MaxLv = 724, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 1, MobName = "Raider", MobPos = Vector3.new(-746, 39, 2390) },
+    { Sea = 2, MinLv = 725, MaxLv = 874, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 2, MobName = "Mercenary", MobPos = Vector3.new(-975, 73, 1420) },
+    { Sea = 2, MinLv = 875, MaxLv = 999, NpcPos = Vector3.new(638, 73, 918), QuestName = "IceSideQuest", QuestLine = 1, MobName = "Snow Trooper", MobPos = Vector3.new(550, 125, -1240) },
+    { Sea = 2, MinLv = 1000, MaxLv = 1424, NpcPos = Vector3.new(1380, 132, -132), QuestName = "ForgottenQuest", QuestLine = 1, MobName = "Forgotten Skeleton", MobPos = Vector3.new(1310, 132, -1330) },
+    { Sea = 2, MinLv = 1425, MaxLv = 1499, NpcPos = Vector3.new(-2440, 73, -3215), QuestName = "MiniSkyQuest", QuestLine = 1, MobName = "Dark Master", MobPos = Vector3.new(-2430, 130, -3330) },
+
+    { Sea = 3, MinLv = 1500, MaxLv = 2600, NpcPos = Vector3.new(-290, 45, 5580), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobPos = Vector3.new(-290, 45, 5580) }
+}
+
+-- 2. TRẠNG THÁI HIỂN THỊ TRÊN UI
+local RuntimeStatus = {
+    Action = "Đang khởi động...",
+    Detail = ""
+}
+
+local statusLabelRef = nil
+local function setStatus(actionText, detailText)
+    RuntimeStatus.Action = actionText or "Đang chạy..."
+    RuntimeStatus.Detail = detailText or ""
+    if statusLabelRef then
+        pcall(function()
+            if RuntimeStatus.Detail ~= "" then
+                statusLabelRef.Text = RuntimeStatus.Action .. " (" .. RuntimeStatus.Detail .. ")"
+            else
+                statusLabelRef.Text = RuntimeStatus.Action
+            end
+        end)
+    end
+end
+
+-- 3. TỐI ƯU AFK & CHỐNG IDLE
+local function applyAfkOptimizations()
+    if typeof(setfpscap) == "function" and Config.FpsCap and Config.FpsCap > 0 then
+        pcall(function() setfpscap(Config.FpsCap) end)
+    end
+
+    if Config.LowGraphics then
+        pcall(function()
+            Lighting.GlobalShadows = false
+            Lighting.FogEnd = 9e9
+            for _, effect in ipairs(Lighting:GetChildren()) do
+                if effect:IsA("PostEffect") or effect:IsA("Atmosphere") then
+                    effect.Enabled = false
+                end
+            end
+        end)
+    end
+
+    pcall(function()
+        LocalPlayer.Idled:Connect(function()
+            pcall(function()
+                VirtualUser:CaptureController()
+                VirtualUser:ClickButton2(Vector2.new())
+            end)
+        end)
+    end)
+end
+
+local function updateBlackScreenOverlay()
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    if not playerGui then return end
+
+    local existing = playerGui:FindFirstChild("MokoginhBlackScreen")
+    if Config.BlackScreenAFK then
+        if not existing then
+            local sg = Instance.new("ScreenGui")
+            sg.Name = "MokoginhBlackScreen"
+            sg.ResetOnSpawn = false
+            sg.IgnoreGuiInset = true
+            sg.DisplayOrder = 10
+            sg.Parent = playerGui
+
+            local bg = Instance.new("Frame")
+            bg.Size = UDim2.fromScale(1, 1)
+            bg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+            bg.BorderSizePixel = 0
+            bg.Parent = sg
+
+            local lbl = Instance.new("TextLabel")
+            lbl.Size = UDim2.new(1, -40, 0, 36)
+            lbl.Position = UDim2.new(0, 20, 0.5, -18)
+            lbl.BackgroundTransparency = 1
+            lbl.TextColor3 = Color3.fromRGB(150, 150, 150)
+            lbl.TextScaled = true
+            lbl.Text = "BlackScreen AFK - Đang tiết kiệm tài nguyên"
+            lbl.Parent = bg
+        end
+    elseif existing then
+        existing:Destroy()
+    end
+end
+
+-- 4. HÀM TIỆN ÍCH CỐT LÕI
+local function getCommF()
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    return remotes and remotes:FindFirstChild("CommF_")
+end
+
+local function isPiratesTeam()
+    return LocalPlayer.Team and string.lower(LocalPlayer.Team.Name) == "pirates"
+end
+
+local function tryClickPirateGuiButton()
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    if not playerGui then return end
+
+    for _, gui in ipairs(playerGui:GetChildren()) do
+        if gui:IsA("ScreenGui") and gui.Name ~= "MokoginhMenuUI" then
+            for _, desc in ipairs(gui:GetDescendants()) do
+                if desc:IsA("TextButton") or desc:IsA("ImageButton") then
+                    local txt = string.lower(desc.Name .. " " .. (desc:IsA("TextButton") and desc.Text or ""))
+                    if string.find(txt, "pirate") and not string.find(txt, "marine") then
+                        if typeof(firesignal) == "function" then
+                            pcall(function()
+                                firesignal(desc.MouseButton1Click)
+                                firesignal(desc.Activated)
+                            end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function ensurePiratesTeam()
+    if not Config.AutoSelectPirates or isPiratesTeam() then
+        return true
+    end
+
+    local commF = getCommF()
+    if commF then
+        pcall(function() commF:InvokeServer("SetTeam", "Pirates") end)
+    end
+    tryClickPirateGuiButton()
+    return isPiratesTeam()
+end
+
+local function getCurrentSea()
+    if game.PlaceId == SeaPlaceIds.Sea1 then return 1 end
+    if game.PlaceId == SeaPlaceIds.Sea2 then return 2 end
+    if game.PlaceId == SeaPlaceIds.Sea3 then return 3 end
+    return 1
+end
+
+local function getPlayerLevel()
+    local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
+    local lvStat = leaderstats and (leaderstats:FindFirstChild("Level") or leaderstats:FindFirstChild("Lv."))
+    if lvStat and typeof(lvStat.Value) == "number" then
+        return lvStat.Value
+    end
+
+    local dataFolder = LocalPlayer:FindFirstChild("Data")
+    local dataLv = dataFolder and (dataFolder:FindFirstChild("Level") or dataFolder:FindFirstChild("Lv."))
+    if dataLv and typeof(dataLv.Value) == "number" then
+        return dataLv.Value
+    end
+    return 1
+end
+
+local function getPlayerState()
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
+    local beliStat = leaderstats and (leaderstats:FindFirstChild("Beli") or leaderstats:FindFirstChild("Money"))
+    local dataFolder = LocalPlayer:FindFirstChild("Data")
+    local fragStat = dataFolder and dataFolder:FindFirstChild("Fragments")
+
+    return {
+        Character = char,
+        Humanoid = hum,
+        RootPart = root,
+        Level = getPlayerLevel(),
+        Beli = beliStat and beliStat.Value or 0,
+        Fragments = fragStat and fragStat.Value or 0,
+        Sea = getCurrentSea(),
+        Alive = (char ~= nil and hum ~= nil and root ~= nil and hum.Health > 0)
+    }
+end
+
+local function hasItemInInventory(itemName)
+    local lowerName = string.lower(itemName)
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local char = LocalPlayer.Character
+
+    if backpack then
+        for _, item in ipairs(backpack:GetChildren()) do
+            if string.find(string.lower(item.Name), lowerName) then
+                return true, item
+            end
+        end
+    end
+    if char then
+        for _, item in ipairs(char:GetChildren()) do
+            if string.find(string.lower(item.Name), lowerName) then
+                return true, item
+            end
+        end
+    end
+    return false, nil
+end
+
+local function getMaterialCount(matName)
+    local lowerName = string.lower(matName)
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    if backpack then
+        for _, item in ipairs(backpack:GetChildren()) do
+            if string.find(string.lower(item.Name), lowerName) then
+                local countVal = item:FindFirstChild("Count") or item:FindFirstChild("Value") or item:FindFirstChild("Quantity")
+                if countVal and typeof(countVal.Value) == "number" then
+                    return countVal.Value
+                end
+                return 1
+            end
+        end
+    end
+    return 0
+end
+
+local function getToolMastery(tool)
+    if not tool then return 0 end
+    local masteryVal = tool:FindFirstChild("Mastery") or tool:FindFirstChild("Level") or tool:FindFirstChild("Exp")
+    if masteryVal and typeof(masteryVal.Value) == "number" then
+        return masteryVal.Value
+    end
+    return 0
+end
+
+local function hasActiveQuest()
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    local mainGui = playerGui and playerGui:FindFirstChild("Main")
+    local questFrame = mainGui and mainGui:FindFirstChild("Quest")
+    return questFrame and questFrame.Visible == true
+end
+
+local function getQuestForLevel(level, sea)
+    local chosen = nil
+    for _, q in ipairs(QuestData) do
+        if q.Sea == sea and level >= q.MinLv then
+            chosen = q
+            if level <= q.MaxLv then
+                return q
+            end
+        end
+    end
+    return chosen or QuestData[1]
+end
+
+-- 5. DI CHUYỂN MƯỢT & KHÔNG KẸT VÒNG LẶP
+local activeTween = nil
+local function moveTo(rootPart, targetCFrame)
+    if not rootPart or not rootPart.Parent then return end
+
+    local dist = (rootPart.Position - targetCFrame.Position).Magnitude
+    if dist < 5 then
+        if activeTween then
+            pcall(function() activeTween:Cancel() end)
+            activeTween = nil
+        end
+        pcall(function() rootPart.CFrame = targetCFrame end)
+        return
+    end
+
+    if activeTween then
+        pcall(function() activeTween:Cancel() end)
+        activeTween = nil
+    end
+
+    local duration = math.clamp(dist / math.max(Config.TweenSpeed, 60), 0.06, 4.5)
+    local ok, tw = pcall(function()
+        return TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCFrame })
+    end)
+
+    if ok and tw then
+        activeTween = tw
+        tw:Play()
+        local elapsed = 0
+        while tw.PlaybackState == Enum.PlaybackState.Playing and elapsed < duration + 0.15 do
+            if not Config.Enabled or not rootPart.Parent then
+                pcall(function() tw:Cancel() end)
+                break
+            end
+            task.wait(0.05)
+            elapsed += 0.05
+        end
+    else
+        pcall(function() rootPart.CFrame = targetCFrame end)
+    end
+end
+
+-- 6. AUTO HAKI (BUSO + OBSERVATION) & AUTO MUA ĐỒ
+local lastHakiCheck = 0
+local lastKenCheck = 0
+
+local function ensureHaki()
+    if not Config.AutoHaki then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local commF = getCommF()
+
+    if os.clock() - lastHakiCheck >= 2 then
+        lastHakiCheck = os.clock()
+        if not char:FindFirstChild("HasBuso") and commF then
+            pcall(function() commF:InvokeServer("Buso") end)
+        end
+    end
+
+    if Config.AutoObservationHaki and os.clock() - lastKenCheck >= 4 then
+        lastKenCheck = os.clock()
+        local kenActive = false
+        local obsFlag = char:FindFirstChild("KenEnabled")
+            or char:FindFirstChild("Observation")
+            or LocalPlayer:FindFirstChild("KenEnabled")
+
+        if obsFlag and (obsFlag.Value == true or obsFlag:GetAttribute("Enabled") == true) then
+            kenActive = true
+        elseif char:GetAttribute("KenEnabled") == true or char:GetAttribute("ObservationEnabled") == true then
+            kenActive = true
+        end
+
+        if not kenActive and commF then
+            pcall(function() commF:InvokeServer("Ken", true) end)
+        end
+    end
+end
+
+local lastHakiSkillBuy = 0
+local function autoBuyHakiAndSkills(state)
+    if not Config.AutoBuyHakiSkills then return end
+    if os.clock() - lastHakiSkillBuy < 4 then return end
+    lastHakiSkillBuy = os.clock()
+
+    local commF = getCommF()
+    if not commF then return end
+
+    local char = LocalPlayer.Character
+    local skillChecks = {
+        { Flag = "HasGeppo", MinBeli = 10000, Args = { "BuyHaki", "Geppo" } },
+        { Flag = "HasBuso", MinBeli = 25000, Args = { "Buso" } },
+        { Flag = "HasSoru", MinBeli = 100000, Args = { "BuyHaki", "Soru" } }
+    }
+
+    for _, sk in ipairs(skillChecks) do
+        local hasSk = char and char:FindFirstChild(sk.Flag) ~= nil
+        if not hasSk and state.Beli >= sk.MinBeli then
+            pcall(function() commF:InvokeServer(table.unpack(sk.Args)) end)
+        end
+    end
+end
+
+local lastGearBuy = 0
+local function autoBuyShopGear()
+    if not Config.AutoBuyShopGear then return end
+    if os.clock() - lastGearBuy < 5 then return end
+    lastGearBuy = os.clock()
+
+    local commF = getCommF()
+    if not commF then return end
+
+    for _, gear in ipairs(Config.PurchasableGear) do
+        if not hasItemInInventory(gear.Name) then
+            pcall(function() commF:InvokeServer(table.unpack(gear.RemoteArgs)) end)
+        end
+    end
+end
+
+local lastStatCheck = 0
+local function autoAddStats()
+    if not Config.AutoStats then return end
+    if os.clock() - lastStatCheck < 1.5 then return end
+    lastStatCheck = os.clock()
+
+    local dataFolder = LocalPlayer:FindFirstChild("Data")
+    local points = dataFolder and dataFolder:FindFirstChild("Points")
+    if points and points.Value > 0 then
+        local commF = getCommF()
+        if commF then
+            for _, statName in ipairs(Config.StatPriority) do
+                pcall(function() commF:InvokeServer("AddPoint", statName, 1) end)
+            end
+        end
+    end
+end
+
+-- 7. BRING MOB + EQUIP MELEE + FARM
+local function bringMobs(state, mobName, targetPos, radius)
+    if not Config.AutoBringMob or not state.RootPart then return end
+    radius = radius or Config.BringRadius
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not enemies or not mobName then return end
+
+    local centerPos = targetPos or state.RootPart.Position
+    local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -Config.FarmOffsetY + 1.5, -3)
+
+    for _, mob in ipairs(enemies:GetChildren()) do
+        if string.find(string.lower(mob.Name), string.lower(mobName)) then
+            local mRoot = mob:FindFirstChild("HumanoidRootPart")
+            local mHum = mob:FindFirstChildOfClass("Humanoid")
+            if mRoot and mHum and mHum.Health > 0 then
+                if (mRoot.Position - centerPos).Magnitude <= radius then
+                    pcall(function()
+                        mRoot.CanCollide = false
+                        if mob:FindFirstChild("Head") then mob.Head.CanCollide = false end
+                        mHum:ChangeState(Enum.HumanoidStateType.Physics)
+                        mRoot.CFrame = bringTargetCFrame
+                    end)
+                end
+            end
+        end
+    end
+end
+
+local function equipMelee(char, specificKeyword)
+    if not char then return nil end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    if not hum or not backpack then return nil end
+
+    if specificKeyword then
+        local kw = string.lower(specificKeyword)
+        for _, tool in ipairs(char:GetChildren()) do
+            if tool:IsA("Tool") and string.find(string.lower(tool.Name), kw) then
+                return tool
+            end
+        end
+        for _, tool in ipairs(backpack:GetChildren()) do
+            if tool:IsA("Tool") and string.find(string.lower(tool.Name), kw) then
+                pcall(function() hum:EquipTool(tool) end)
+                return tool
+            end
+        end
+    end
+
+    for _, tool in ipairs(char:GetChildren()) do
+        if tool:IsA("Tool") and tool.ToolTip == "Melee" then
+            return tool
+        end
+    end
+
+    for _, tool in ipairs(backpack:GetChildren()) do
+        if tool:IsA("Tool") and tool.ToolTip == "Melee" then
+            pcall(function() hum:EquipTool(tool) end)
+            return tool
+        end
+    end
+
+    local firstTool = backpack:FindFirstChildOfClass("Tool")
+    if firstTool then
+        pcall(function() hum:EquipTool(firstTool) end)
+        return firstTool
+    end
+    return nil
+end
+
+local function findAliveMobByName(mobName)
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not enemies or not mobName then return nil, nil, nil end
+
+    local lowerTarget = string.lower(mobName)
+    for _, mob in ipairs(enemies:GetChildren()) do
+        if string.find(string.lower(mob.Name), lowerTarget) then
+            local mRoot = mob:FindFirstChild("HumanoidRootPart")
+            local mHum = mob:FindFirstChildOfClass("Humanoid")
+            if mRoot and mHum and mHum.Health > 0 then
+                return mob, mRoot, mHum
+            end
+        end
+    end
+    return nil, nil, nil
+end
+
+local function attackTargetAtPos(state, targetPos, mobName)
+    local enemies = workspace:FindFirstChild("Enemies")
+    local bestMob, bestDist = nil, math.huge
+
+    if enemies then
+        for _, mob in ipairs(enemies:GetChildren()) do
+            if not mobName or string.find(string.lower(mob.Name), string.lower(mobName)) then
+                local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                local mHum = mob:FindFirstChildOfClass("Humanoid")
+                if mRoot and mHum and mHum.Health > 0 then
+                    local dist = (mRoot.Position - state.RootPart.Position).Magnitude
+                    if dist < bestDist then
+                        bestDist = dist
+                        bestMob = mob
+                    end
+                end
+            end
+        end
+    end
+
+    if bestMob then
+        local mRoot = bestMob:FindFirstChild("HumanoidRootPart")
+        local mHum = bestMob:FindFirstChildOfClass("Humanoid")
+        if mRoot and mHum and mHum.Health > 0 then
+            local standPos = mRoot.Position + Vector3.new(0, Config.FarmOffsetY, 0)
+            moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
+            bringMobs(state, mobName, mRoot.Position, Config.BringRadius)
+
+            for _, child in ipairs(state.Character:GetChildren()) do
+                if child:IsA("Tool") and typeof(child.Activate) == "function" then
+                    pcall(function() child:Activate() end)
+                end
+            end
+            return true
+        end
+    end
+
+    if targetPos then
+        moveTo(state.RootPart, CFrame.new(targetPos + Vector3.new(0, Config.FarmOffsetY + 6, 0)))
+    end
+    return false
+end
+
+local function takeQuest(state, quest)
+    local commF = getCommF()
+    if not commF then return end
+    setStatus("Nhận nhiệm vụ", quest.QuestName)
+    moveTo(state.RootPart, CFrame.new(quest.NpcPos + Vector3.new(0, 4, 0)))
+    pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
+end
+
+local function farmMob(state, quest)
+    setStatus("Farm quái Lv." .. tostring(state.Level), quest.MobName)
+    equipMelee(state.Character)
+    ensureHaki()
+    return attackTargetAtPos(state, quest.MobPos, quest.MobName)
+end
+
+-- 8. FAST HOP
+local FastHop = {
+    PlaceId = SeaPlaceIds.Sea3,
+    Queue = {},
+    Visited = { [game.JobId] = true },
+    LastFetchTime = 0,
+    CacheDuration = 45,
+    HopDelay = 2.5,
+    LastHopAttempt = 0,
+    ListenerConnected = false
+}
+
+local function hookTeleportFailed()
+    if FastHop.ListenerConnected then return end
+    FastHop.ListenerConnected = true
+
+    pcall(function()
+        TeleportService.TeleportInitFailed:Connect(function(player, teleportResult, errorMessage)
+            if player == LocalPlayer then
+                warn("[FastHop] Teleport lỗi:", tostring(teleportResult), tostring(errorMessage))
+                FastHop.LastHopAttempt = 0
+            end
+        end)
+    end)
+end
+
+local function refillServerQueue(targetPlaceId)
+    local httpReq = (typeof(http_request) == "function" and http_request)
+        or (typeof(request) == "function" and request)
+        or (syn and syn.request)
+    if not httpReq then return end
+
+    local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Desc&limit=100", targetPlaceId)
+    local ok, res = pcall(function() return httpReq({ Url = url, Method = "GET" }) end)
+    if not (ok and res and res.Body) then return end
+
+    local decoded = nil
+    pcall(function() decoded = HttpService:JSONDecode(res.Body) end)
+    if not (decoded and decoded.data) then return end
+
+    local pool = {}
+    for _, srv in ipairs(decoded.data) do
+        if srv.id and srv.playing and srv.maxPlayers then
+            if srv.playing < srv.maxPlayers and srv.playing >= 3 and not FastHop.Visited[srv.id] then
+                table.insert(pool, { id = srv.id, playing = srv.playing })
+            end
+        end
+    end
+
+    table.sort(pool, function(a, b) return a.playing > b.playing end)
+    FastHop.Queue = {}
+    for _, item in ipairs(pool) do
+        table.insert(FastHop.Queue, item.id)
+    end
+    FastHop.LastFetchTime = os.clock()
+end
+
+function FastHop.HopNow(customPlaceId)
+    hookTeleportFailed()
+    local targetPlace = customPlaceId or game.PlaceId
+
+    if FastHop.PlaceId ~= targetPlace then
+        FastHop.PlaceId = targetPlace
+        FastHop.Queue = {}
+        FastHop.LastFetchTime = 0
+    end
+
+    if os.clock() - FastHop.LastHopAttempt < FastHop.HopDelay then
+        return true
+    end
+
+    if #FastHop.Queue == 0 or (os.clock() - FastHop.LastFetchTime > FastHop.CacheDuration) then
+        setStatus("Đang lấy danh sách server", "FastHop")
+        refillServerQueue(targetPlace)
+    end
+
+    while #FastHop.Queue > 0 do
+        local nextJobId = table.remove(FastHop.Queue, 1)
+        if nextJobId and not FastHop.Visited[nextJobId] then
+            FastHop.Visited[nextJobId] = true
+            FastHop.LastHopAttempt = os.clock()
+            setStatus("Đang hop server", string.sub(tostring(nextJobId), 1, 8))
+
+            local ok = pcall(function()
+                TeleportService:TeleportToPlaceInstance(targetPlace, nextJobId, LocalPlayer)
+            end)
+            if ok then return true end
+        end
+    end
+
+    FastHop.LastHopAttempt = os.clock()
+    setStatus("Hop server dự phòng", tostring(targetPlace))
+    pcall(function() TeleportService:Teleport(targetPlace, LocalPlayer) end)
+    return true
+end
+
+-- 9. AUTO RAID KHI THIẾU F
+local RaidModule = {
+    LastChipBuyTime = 0,
+    LastStartTime = 0,
+    ActiveRaid = false
+}
+
+local function isInRaidInstance()
+    local mapFolder = workspace:FindFirstChild("Map")
+    if mapFolder then
+        for _, child in ipairs(mapFolder:GetChildren()) do
+            if string.find(string.lower(child.Name), "raid") then return true end
+        end
+    end
+    local enemies = workspace:FindFirstChild("Enemies")
+    if enemies then
+        for _, mob in ipairs(enemies:GetChildren()) do
+            if mob:GetAttribute("RaidBoss") or string.find(string.lower(mob.Name), "raid") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function RaidModule.ShouldRun(state)
+    if not Config.AutoRaidWhenLowF then return false end
+    if state.Sea < 2 or state.Level < Config.RaidMinLevel then return false end
+    return state.Fragments < Config.MinFragmentsNeeded
+end
+
+function RaidModule.Step(state)
+    if not RaidModule.ShouldRun(state) then
+        RaidModule.ActiveRaid = false
+        return false
+    end
+
+    setStatus("Auto Raid kiếm Fragments", tostring(state.Fragments) .. " F")
+    equipMelee(state.Character)
+    ensureHaki()
+
+    local commF = getCommF()
+    if isInRaidInstance() or RaidModule.ActiveRaid then
+        RaidModule.ActiveRaid = true
+        attackTargetAtPos(state, nil, nil)
+        return true
+    end
+
+    if commF and os.clock() - RaidModule.LastChipBuyTime > 8 then
+        RaidModule.LastChipBuyTime = os.clock()
+        pcall(function() commF:InvokeServer("RaidsNpc", "Select", "Flame") end)
+    end
+    if commF and os.clock() - RaidModule.LastStartTime > 5 then
+        RaidModule.LastStartTime = os.clock()
+        pcall(function() commF:InvokeServer("RaidsNpc", "Start") end)
+    end
+    return true
+end
+
+-- 10. CHUYỂN SEA (700 & 1500) + HOP KHI THIẾU BOSS
+local SeaTravel = {
+    MissingBossSince = nil,
+    LastSeaHopTime = 0
+}
+
+SeaTravel.Data = {
+    Sea1To2 = {
+        RequiredLevel = 700,
+        PlaceId = SeaPlaceIds.Sea1,
+        BossName = "Ice Admiral",
+        BossPos = Vector3.new(1340, 128, -1325),
+        CheckRemoteArgs = { "DressrosaQuestNpc", "Check" },
+        TravelRemoteArg = "TravelDressrosa"
+    },
+    Sea2To3 = {
+        RequiredLevel = 1500,
+        PlaceId = SeaPlaceIds.Sea2,
+        BossName = "Don Swan",
+        BossPos = Vector3.new(2285, 15, 905),
+        CheckRemoteArgs = { "ZouQuestNpc", "Check" },
+        TravelRemoteArg = "TravelZou"
+    }
+}
+
+function SeaTravel.ResetBossTimer()
+    SeaTravel.MissingBossSince = nil
+end
+
+function SeaTravel.ShouldRun(state)
+    if not Config.AutoSeaTravel then return false end
+    if state.Sea == 1 and state.Level >= SeaTravel.Data.Sea1To2.RequiredLevel then return true end
+    if state.Sea == 2 and state.Level >= SeaTravel.Data.Sea2To3.RequiredLevel then return true end
+    return false
+end
+
+local function attemptTravel(remoteArg)
+    local commF = getCommF()
+    if not commF then return false end
+    local ok, res = pcall(function() return commF:InvokeServer(remoteArg) end)
+    return ok and res ~= false
+end
+
+local function handleSeaQuestAndHop(state, info)
+    local commF = getCommF()
+    setStatus("Quest chuyển Sea", info.BossName)
+
+    if attemptTravel(info.TravelRemoteArg) then
+        SeaTravel.ResetBossTimer()
+        task.wait(2)
+        return
+    end
+
+    if commF and info.CheckRemoteArgs then
+        pcall(function() commF:InvokeServer(table.unpack(info.CheckRemoteArgs)) end)
+    end
+
+    local boss = findAliveMobByName(info.BossName)
+    if boss then
+        SeaTravel.ResetBossTimer()
+        setStatus("Đánh boss chuyển Sea", info.BossName)
+        equipMelee(state.Character)
+        ensureHaki()
+        attackTargetAtPos(state, info.BossPos, info.BossName)
+        attemptTravel(info.TravelRemoteArg)
+        return
+    end
+
+    moveTo(state.RootPart, CFrame.new(info.BossPos + Vector3.new(0, Config.FarmOffsetY + 8, 0)))
+    if not SeaTravel.MissingBossSince then
+        SeaTravel.MissingBossSince = os.clock()
+        return
+    end
+
+    local waited = os.clock() - SeaTravel.MissingBossSince
+    setStatus("Chờ boss chuyển Sea", info.BossName .. " " .. math.floor(waited) .. "s")
+
+    if waited >= Config.BossWaitBeforeHop and (os.clock() - SeaTravel.LastSeaHopTime >= Config.SeaHopCooldown) then
+        SeaTravel.LastSeaHopTime = os.clock()
+        SeaTravel.MissingBossSince = os.clock()
+        FastHop.HopNow(info.PlaceId)
+    end
+end
+
+function SeaTravel.Step(state)
+    if state.Sea == 1 and state.Level >= SeaTravel.Data.Sea1To2.RequiredLevel then
+        handleSeaQuestAndHop(state, SeaTravel.Data.Sea1To2)
+    elseif state.Sea == 2 and state.Level >= SeaTravel.Data.Sea2To3.RequiredLevel then
+        handleSeaQuestAndHop(state, SeaTravel.Data.Sea2To3)
+    end
+end
+
+-- 11. GODHUMAN & CDK
+local GodhumanModule = {
+    MaterialSources = {
+        { Name = "Dragon Scale", Need = 10, Priority = 1, Sea = 3, TravelArg = "TravelZou", MobName = "Dragon Crew", MobPos = Vector3.new(6700, 400, -7150) },
+        { Name = "Fish Tail", Need = 20, Priority = 2, Sea = 3, TravelArg = "TravelZou", MobName = "Fishman Raider", MobPos = Vector3.new(-10500, 330, -8450) },
+        { Name = "Mystic Droplet", Need = 10, Priority = 3, Sea = 2, TravelArg = "TravelDressrosa", MobName = "Water Fighter", MobPos = Vector3.new(-3380, 240, -10500) },
+        { Name = "Magma Ore", Need = 20, Priority = 4, Sea = 1, TravelArg = nil, MobName = "Military Soldier", MobPos = Vector3.new(-5400, 15, 8450) }
+    }
+}
+
+function GodhumanModule.TryBuyGodhuman()
+    local commF = getCommF()
+    if not commF then return false end
+    local ok, res = pcall(function() return commF:InvokeServer("BuyGodhuman") end)
+    return ok and res ~= false
+end
+
+local function getNextMissingMaterial()
+    local missingList = {}
+    for _, mat in ipairs(GodhumanModule.MaterialSources) do
+        local have = getMaterialCount(mat.Name)
+        if have < mat.Need then
+            table.insert(missingList, { Data = mat, Remaining = mat.Need - have })
+        end
+    end
+    table.sort(missingList, function(a, b)
+        if a.Data.Priority ~= b.Data.Priority then return a.Data.Priority < b.Data.Priority end
+        return a.Remaining > b.Remaining
+    end)
+    return missingList[1] and missingList[1].Data or nil
+end
+
+function GodhumanModule.Step(state, currentQuest)
+    if not Config.AutoGodhuman then return false end
+    local commF = getCommF()
+
+    if hasItemInInventory("Godhuman") then
+        equipMelee(state.Character, "Godhuman")
+        return false
+    end
+
+    if state.Sea == 3 and state.Level >= 1500 then
+        if GodhumanModule.TryBuyGodhuman() then
+            setStatus("Đã mua Godhuman", "")
+            task.wait(1)
+            return true
+        end
+    end
+
+    if Config.AutoBuyFightingStyles and commF then
+        for _, st in ipairs(Config.GodhumanStyles) do
+            if not hasItemInInventory(st.Name) then
+                pcall(function() commF:InvokeServer(table.unpack(st.BuyRemote)) end)
+            end
+        end
+    end
+
+    if state.Sea == 3 and state.Level >= 1500 then
+        local nextMat = getNextMissingMaterial()
+        if nextMat then
+            if state.Sea ~= nextMat.Sea and nextMat.TravelArg and commF then
+                pcall(function() commF:InvokeServer(nextMat.TravelArg) end)
+                task.wait(2)
+                return true
+            end
+            setStatus("Farm nguyên liệu Godhuman", nextMat.Name)
+            equipMelee(state.Character)
+            ensureHaki()
+            attackTargetAtPos(state, nextMat.MobPos, nextMat.MobName)
+            return true
+        end
+    end
+
+    for _, st in ipairs(Config.GodhumanStyles) do
+        local owned, toolObj = hasItemInInventory(st.Name)
+        if owned and toolObj then
+            local mastery = getToolMastery(toolObj)
+            if mastery > 0 and mastery < 400 then
+                setStatus("Kéo 400 Mastery Godhuman", st.Name .. " " .. tostring(mastery))
+                equipMelee(state.Character, st.Name)
+                ensureHaki()
+                if currentQuest then
+                    attackTargetAtPos(state, currentQuest.MobPos, currentQuest.MobName)
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+local CdkModule = {
+    RequiredLevel = 2200,
+    RequiredMastery = 350,
+    AltarPos = Vector3.new(-12350, 600, -6550),
+    FallbackMobName = "Reborn Skeleton",
+    FallbackMobPos = Vector3.new(-8760, 140, 6150)
+}
+
+local function hasWeaponWithMastery(weaponName, minMastery)
+    local owned, toolObj = hasItemInInventory(weaponName)
+    if not owned then return false, 0 end
+    local mastery = getToolMastery(toolObj)
+    return mastery >= minMastery, mastery
+end
+
+function CdkModule.ShouldRun(state)
+    if not Config.AutoCdk then return false end
+    if hasItemInInventory("Cursed Dual Katana") then return false end
+    return state.Sea == 3 and state.Level >= CdkModule.RequiredLevel
+end
+
+function CdkModule.Step(state, currentQuest)
+    if not CdkModule.ShouldRun(state) then return false end
+
+    local yamaReady = hasWeaponWithMastery("Yama", CdkModule.RequiredMastery)
+    local tushitaReady = hasWeaponWithMastery("Tushita", CdkModule.RequiredMastery)
+    local commF = getCommF()
+
+    if hasItemInInventory("Yama") and not yamaReady then
+        setStatus("Kéo Mastery Yama cho CDK", "")
+        equipMelee(state.Character, "Yama")
+        ensureHaki()
+        attackTargetAtPos(state, currentQuest and currentQuest.MobPos or CdkModule.FallbackMobPos, currentQuest and currentQuest.MobName or CdkModule.FallbackMobName)
+        return true
+    end
+
+    if hasItemInInventory("Tushita") and not tushitaReady then
+        setStatus("Kéo Mastery Tushita cho CDK", "")
+        equipMelee(state.Character, "Tushita")
+        ensureHaki()
+        attackTargetAtPos(state, currentQuest and currentQuest.MobPos or CdkModule.FallbackMobPos, currentQuest and currentQuest.MobName or CdkModule.FallbackMobName)
+        return true
+    end
+
+    if yamaReady and tushitaReady then
+        setStatus("Làm nghi thức nhận CDK", "")
+        moveTo(state.RootPart, CFrame.new(CdkModule.AltarPos + Vector3.new(0, 5, 0)))
+        if commF then
+            pcall(function() commF:InvokeServer("CDKQuest", "Progress") end)
+            pcall(function() commF:InvokeServer("CDKQuest", "Complete") end)
+        end
+        task.wait(0.6)
+        return true
+    end
+
+    setStatus("Chuẩn bị lộ trình CDK", "")
+    equipMelee(state.Character)
+    ensureHaki()
+    attackTargetAtPos(state, CdkModule.FallbackMobPos, CdkModule.FallbackMobName)
+    return true
+end
+
+-- 12. RIP INDRA HUNTER
+local RipIndraHunter = {
+    ServerScanStart = os.clock(),
+    SawBossInCurrentServer = false
+}
+
+function RipIndraHunter.OnCharacterReady()
+    RipIndraHunter.ServerScanStart = os.clock()
+    RipIndraHunter.SawBossInCurrentServer = false
+    SeaTravel.ResetBossTimer()
+end
+
+function RipIndraHunter.Step(state)
+    if not Config.AutoHuntRipIndra or state.Sea ~= 3 then
+        return false
+    end
+
+    local _, mRoot, mHum = findAliveMobByName("rip_indra")
+    if not mRoot then
+        _, mRoot, mHum = findAliveMobByName("rip indra")
+    end
+
+    if mRoot and mHum and mHum.Health > 0 then
+        RipIndraHunter.SawBossInCurrentServer = true
+        setStatus("Đang đánh Rip Indra", "")
+        equipMelee(state.Character)
+        ensureHaki()
+        local standPos = mRoot.Position + Vector3.new(0, Config.FarmOffsetY, 0)
+        moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
+
+        for _, child in ipairs(state.Character:GetChildren()) do
+            if child:IsA("Tool") and typeof(child.Activate) == "function" then
+                pcall(function() child:Activate() end)
+            end
+        end
+        return true
+    end
+
+    if not RipIndraHunter.SawBossInCurrentServer and (os.clock() - RipIndraHunter.ServerScanStart >= Config.RipIndraScanWindow) then
+        setStatus("Không có Rip Indra -> Hop", "")
+        task.wait(Config.RipIndraHopDelay)
+        FastHop.HopNow(SeaPlaceIds.Sea3)
+        return true
+    end
+
+    setStatus("Đang quét Rip Indra", "")
+    return true
+end
+
+-- 13. MENU UI TRẠNG THÁI & NÚT TẮT/BẬT
+local function createControlMenu()
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
+    if not playerGui then return end
+    if playerGui:FindFirstChild("MokoginhMenuUI") then
+        playerGui.MokoginhMenuUI:Destroy()
+    end
+
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "MokoginhMenuUI"
+    sg.ResetOnSpawn = false
+    sg.IgnoreGuiInset = true
+    sg.DisplayOrder = 100
+    sg.Parent = playerGui
+
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Size = UDim2.new(0, 240, 0, 250)
+    mainFrame.Position = UDim2.new(0, 12, 0, 12)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Active = true
+    mainFrame.Parent = sg
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = mainFrame
+
+    local header = Instance.new("Frame")
+    header.Size = UDim2.new(1, 0, 0, 28)
+    header.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
+    header.BorderSizePixel = 0
+    header.Parent = mainFrame
+
+    local hCorner = Instance.new("UICorner")
+    hCorner.CornerRadius = UDim.new(0, 8)
+    hCorner.Parent = header
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -66, 1, 0)
+    title.Position = UDim2.new(0, 8, 0, 0)
+    title.BackgroundTransparency = 1
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 12
+    title.TextColor3 = Color3.fromRGB(245, 245, 245)
+    title.Text = "MOKOGINH KAITUN"
+    title.Parent = header
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.new(0, 24, 0, 20)
+    minBtn.Position = UDim2.new(1, -54, 0.5, -10)
+    minBtn.BackgroundColor3 = Color3.fromRGB(55, 62, 78)
+    minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.TextSize = 12
+    minBtn.Text = "-"
+    minBtn.Parent = header
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 24, 0, 20)
+    closeBtn.Position = UDim2.new(1, -27, 0.5, -10)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(165, 50, 50)
+    closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.TextSize = 11
+    closeBtn.Text = "X"
+    closeBtn.Parent = header
+
+    local reopenBtn = Instance.new("TextButton")
+    reopenBtn.Size = UDim2.new(0, 96, 0, 26)
+    reopenBtn.Position = UDim2.new(0, 12, 0, 12)
+    reopenBtn.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
+    reopenBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    reopenBtn.Font = Enum.Font.GothamBold
+    reopenBtn.TextSize = 11
+    reopenBtn.Text = "Mở Kaitun UI"
+    reopenBtn.Visible = false
+    reopenBtn.Parent = sg
+
+    -- Kéo thả khung UI
+    local dragging = false
+    local dragStart, startPos
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = mainFrame.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    local body = Instance.new("Frame")
+    body.Name = "Body"
+    body.Size = UDim2.new(1, -12, 1, -36)
+    body.Position = UDim2.new(0, 6, 0, 32)
+    body.BackgroundTransparency = 1
+    body.Parent = mainFrame
+
+    local statusBox = Instance.new("TextLabel")
+    statusBox.Size = UDim2.new(1, 0, 0, 34)
+    statusBox.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
+    statusBox.TextColor3 = Color3.fromRGB(120, 235, 165)
+    statusBox.Font = Enum.Font.GothamMedium
+    statusBox.TextSize = 11
+    statusBox.TextWrapped = true
+    statusBox.Text = "Đang làm gì: " .. RuntimeStatus.Action
+    statusBox.Parent = body
+
+    local sCorner = Instance.new("UICorner")
+    sCorner.CornerRadius = UDim.new(0, 6)
+    sCorner.Parent = statusBox
+    statusLabelRef = statusBox
+
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.new(1, 0, 1, -40)
+    scroll.Position = UDim2.new(0, 0, 0, 40)
+    scroll.BackgroundTransparency = 1
+    scroll.ScrollBarThickness = 3
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 260)
+    scroll.Parent = body
+
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Padding = UDim.new(0, 4)
+    listLayout.Parent = scroll
+
+    local function addToggle(labelText, cfgKey, onChanged)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -4, 0, 24)
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 11
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Parent = scroll
+
+        local bCorner = Instance.new("UICorner")
+        bCorner.CornerRadius = UDim.new(0, 5)
+        bCorner.Parent = btn
+
+        local function refreshVisual()
+            local active = Config[cfgKey] == true
+            btn.BackgroundColor3 = active and Color3.fromRGB(38, 125, 76) or Color3.fromRGB(70, 42, 46)
+            btn.Text = (active and "[ON] " or "[OFF] ") .. labelText
+        end
+
+        refreshVisual()
+        btn.MouseButton1Click:Connect(function()
+            Config[cfgKey] = not Config[cfgKey]
+            refreshVisual()
+            if onChanged then onChanged(Config[cfgKey]) end
+        end)
+    end
+
+    addToggle("Chạy Kaitun", "Enabled")
+    addToggle("Bring Mob (Gom quái)", "AutoBringMob")
+    addToggle("Chuyển Sea + Hop Boss", "AutoSeaTravel")
+    addToggle("Auto Mua Haki/Đồ/Style", "AutoBuyShopGear")
+    addToggle("Auto Raid Khi Thiếu F", "AutoRaidWhenLowF")
+    addToggle("Lộ Trình Godhuman", "AutoGodhuman")
+    addToggle("Lộ Trình CDK", "AutoCdk")
+    addToggle("Hop Săn Rip Indra", "AutoHuntRipIndra")
+    addToggle("BlackScreen AFK", "BlackScreenAFK", updateBlackScreenOverlay)
+
+    minBtn.MouseButton1Click:Connect(function()
+        local isMinimized = not body.Visible
+        body.Visible = not isMinimized
+        mainFrame.Size = isMinimized and UDim2.new(0, 240, 0, 28) or UDim2.new(0, 240, 0, 250)
+        minBtn.Text = isMinimized and "+" or "-"
+    end)
+
+    closeBtn.MouseButton1Click:Connect(function()
+        mainFrame.Visible = false
+        reopenBtn.Visible = true
+    end)
+
+    reopenBtn.MouseButton1Click:Connect(function()
+        mainFrame.Visible = true
+        reopenBtn.Visible = false
+    end)
+end
+
+-- 14. KHỞI CHẠY
+applyAfkOptimizations()
+updateBlackScreenOverlay()
+hookTeleportFailed()
+RipIndraHunter.OnCharacterReady()
+task.spawn(createControlMenu)
+
+pcall(function()
+    LocalPlayer.CharacterAdded:Connect(function(newChar)
+        newChar:WaitForChild("HumanoidRootPart", 10)
+        RipIndraHunter.OnCharacterReady()
+        task.spawn(createControlMenu)
+    end)
+end)
+
+task.spawn(function()
+    setStatus("Chọn phe Hải Tặc", "")
+    local attempts = 0
+    while Config.Enabled and Config.AutoSelectPirates and not isPiratesTeam() and attempts < Config.MaxTeamSelectAttempts do
+        attempts += 1
+        ensurePiratesTeam()
+        task.wait(Config.SelectTeamRetryDelay)
+    end
+
+    while true do
+        local waitTime = Config.LoopDelay
+
+        if not Config.Enabled then
+            setStatus("Đã tạm dừng Kaitun", "Bật lại trên UI")
+            task.wait(0.5)
+        else
+            local ok, err = pcall(function()
+                if Config.AutoSelectPirates and not isPiratesTeam() then
+                    setStatus("Đang chọn Hải Tặc", "")
+                    ensurePiratesTeam()
+                    waitTime = 0.6
+                    return
+                end
+
+                local state = getPlayerState()
+                if not state.Alive then
+                    setStatus("Chờ hồi sinh nhân vật", "")
+                    waitTime = Config.IdleWaitDelay
+                    return
+                end
+
+                autoAddStats()
+                autoBuyHakiAndSkills(state)
+                autoBuyShopGear()
+
+                if RipIndraHunter.Step(state) then
+                    waitTime = 0.25
+                    return
+                end
+
+                if RaidModule.Step(state) then
+                    waitTime = 0.25
+                    return
+                end
+
+                if SeaTravel.ShouldRun(state) then
+                    SeaTravel.Step(state)
+                    waitTime = 0.4
+                    return
+                end
+
+                local quest = getQuestForLevel(state.Level, state.Sea)
+
+                if CdkModule.Step(state, quest) then
+                    waitTime = 0.35
+                    return
+                end
+
+                if GodhumanModule.Step(state, quest) then
+                    waitTime = 0.3
+                    return
+                end
+
+                if not hasActiveQuest() then
+                    takeQuest(state, quest)
+                    waitTime = 0.25
+                else
+                    local foundMob = farmMob(state, quest)
+                    if not foundMob then
+                        setStatus("Đang tìm quái", quest.MobName)
+                        waitTime = Config.IdleWaitDelay
+                    end
+                end
+            end)
+
+            if not ok then
+                setStatus("Lỗi vòng lặp", "Đang tự phục hồi...")
+                warn("[Mokoginh Kaitun Error]:", tostring(err))
+                waitTime = Config.IdleWaitDelay
+            end
+
+            task.wait(waitTime)
+        end
+    end
+end)
