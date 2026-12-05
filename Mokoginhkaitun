@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - NO V4 ALL-IN-ONE SYSTEM ]] --
+-- [[ MOKOGINH KAITUN - DYNAMIC ISLAND UI + NOCLIP TWEEN + FAST ATTACK ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -6,18 +6,23 @@ local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 local VirtualUser = game:GetService("VirtualUser")
 local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+
+local VirtualInputManager = nil
+pcall(function()
+    VirtualInputManager = game:GetService("VirtualInputManager")
+end)
 
 local LocalPlayer = Players.LocalPlayer
 
--- 1. CẤU HÌNH TỔNG HỢP (KHÔNG CÓ V4)
+-- 1. CẤU HÌNH TỔNG HỢP
 local Config = {
     Enabled = true,
     AutoSelectPirates = true,
     SelectTeamRetryDelay = 1.2,
-    MaxTeamSelectAttempts = 15,
+    MaxTeamSelectAttempts = 12,
 
-    WeaponType = "Melee",
     AutoBringMob = true,
     BringRadius = 320,
 
@@ -34,8 +39,9 @@ local Config = {
     AutoBuyShopGear = true,
     AutoBuyFightingStyles = true,
 
-    AutoRaidWhenLowF = true,
-    MinFragmentsNeeded = 5000,
+    -- Mặc định TẮT để không bị ép Raid khi đang có sẵn vài nghìn F; bật lại khi thật sự cần cày F
+    AutoRaidWhenLowF = false,
+    MinFragmentsNeeded = 500,
     RaidMinLevel = 1100,
 
     AutoGodhuman = true,
@@ -76,10 +82,11 @@ local Config = {
         { Name = "Bizarre Rifle", RemoteArgs = { "BuyItem", "Bizarre Rifle" } }
     },
 
-    TweenSpeed = 280,
-    FarmOffsetY = 9,
-    LoopDelay = 0.25,
-    IdleWaitDelay = 0.75,
+    TweenSpeed = 300,
+    FarmOffsetY = 8.5,
+    AttackInterval = 0.08,
+    LoopDelay = 0.2,
+    IdleWaitDelay = 0.65,
     FpsCap = 24,
     LowGraphics = true,
     BlackScreenAFK = false
@@ -92,6 +99,7 @@ local SeaPlaceIds = {
 }
 
 local QuestData = {
+    -- SEA 1
     { Sea = 1, MinLv = 1, MaxLv = 9, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 1, MobName = "Bandit", MobPos = Vector3.new(1145, 17, 1630) },
     { Sea = 1, MinLv = 10, MaxLv = 14, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 2, MobName = "Trainee", MobPos = Vector3.new(-2700, 25, 2100) },
     { Sea = 1, MinLv = 15, MaxLv = 29, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 1, MobName = "Monkey", MobPos = Vector3.new(-1490, 40, 35) },
@@ -101,33 +109,35 @@ local QuestData = {
     { Sea = 1, MinLv = 250, MaxLv = 624, NpcPos = Vector3.new(-4840, 718, -2620), QuestName = "SkyExp1Quest", QuestLine = 1, MobName = "God's Guard", MobPos = Vector3.new(-4720, 845, -1935) },
     { Sea = 1, MinLv = 625, MaxLv = 699, NpcPos = Vector3.new(-7858, 5545, -381), QuestName = "FountainQuest", QuestLine = 1, MobName = "Galley Pirate", MobPos = Vector3.new(-5580, 75, 4460) },
 
+    -- SEA 2 (Đầy đủ mốc đến 1499 để không kẹt bãi Lv.700)
     { Sea = 2, MinLv = 700, MaxLv = 724, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 1, MobName = "Raider", MobPos = Vector3.new(-746, 39, 2390) },
     { Sea = 2, MinLv = 725, MaxLv = 874, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 2, MobName = "Mercenary", MobPos = Vector3.new(-975, 73, 1420) },
     { Sea = 2, MinLv = 875, MaxLv = 999, NpcPos = Vector3.new(638, 73, 918), QuestName = "IceSideQuest", QuestLine = 1, MobName = "Snow Trooper", MobPos = Vector3.new(550, 125, -1240) },
     { Sea = 2, MinLv = 1000, MaxLv = 1424, NpcPos = Vector3.new(1380, 132, -132), QuestName = "ForgottenQuest", QuestLine = 1, MobName = "Forgotten Skeleton", MobPos = Vector3.new(1310, 132, -1330) },
     { Sea = 2, MinLv = 1425, MaxLv = 1499, NpcPos = Vector3.new(-2440, 73, -3215), QuestName = "MiniSkyQuest", QuestLine = 1, MobName = "Dark Master", MobPos = Vector3.new(-2430, 130, -3330) },
 
+    -- SEA 3
     { Sea = 3, MinLv = 1500, MaxLv = 2600, NpcPos = Vector3.new(-290, 45, 5580), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobPos = Vector3.new(-290, 45, 5580) }
 }
 
--- 2. HÀM HIỂN THỊ TRẠNG THÁI
-local RuntimeStatus = { Action = "Khởi động...", Detail = "" }
-local statusLabelRef = nil
+-- 2. TRẠNG THÁI DYNAMIC ISLAND
+local RuntimeStatus = { Action = "Khởi động", Detail = "" }
+local islandTextRef = nil
 local function setStatus(actionText, detailText)
-    RuntimeStatus.Action = actionText or "Đang chạy..."
+    RuntimeStatus.Action = actionText or "Đang chạy"
     RuntimeStatus.Detail = detailText or ""
-    if statusLabelRef then
+    if islandTextRef then
         pcall(function()
             if RuntimeStatus.Detail ~= "" then
-                statusLabelRef.Text = RuntimeStatus.Action .. " (" .. RuntimeStatus.Detail .. ")"
+                islandTextRef.Text = RuntimeStatus.Action .. " • " .. RuntimeStatus.Detail
             else
-                statusLabelRef.Text = RuntimeStatus.Action
+                islandTextRef.Text = RuntimeStatus.Action
             end
         end)
     end
 end
 
--- 3. TỐI ƯU AFK
+-- 3. TỐI ƯU AFK & CHỐNG IDLE
 local function applyAfkOptimizations()
     if typeof(setfpscap) == "function" and Config.FpsCap and Config.FpsCap > 0 then
         pcall(function() setfpscap(Config.FpsCap) end)
@@ -161,7 +171,7 @@ local function updateBlackScreenOverlay()
             sg.Name = "MokoginhBlackScreen"
             sg.ResetOnSpawn = false
             sg.IgnoreGuiInset = true
-            sg.DisplayOrder = 10
+            sg.DisplayOrder = 5
             sg.Parent = playerGui
 
             local bg = Instance.new("Frame")
@@ -169,22 +179,13 @@ local function updateBlackScreenOverlay()
             bg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
             bg.BorderSizePixel = 0
             bg.Parent = sg
-
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, -40, 0, 36)
-            lbl.Position = UDim2.new(0, 20, 0.5, -18)
-            lbl.BackgroundTransparency = 1
-            lbl.TextColor3 = Color3.fromRGB(150, 150, 150)
-            lbl.TextScaled = true
-            lbl.Text = "BlackScreen AFK - Đang tiết kiệm tài nguyên"
-            lbl.Parent = bg
         end
     elseif existing then
         existing:Destroy()
     end
 end
 
--- 4. HÀM CỐT LÕI & NHẬN DIỆN SEA CHÍNH XÁC
+-- 4. HÀM TIỆN ÍCH & NHẬN DIỆN SEA
 local function getCommF()
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     return remotes and remotes:FindFirstChild("CommF_")
@@ -198,7 +199,7 @@ local function tryClickPirateGuiButton()
     local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
     if not playerGui then return end
     for _, gui in ipairs(playerGui:GetChildren()) do
-        if gui:IsA("ScreenGui") and gui.Name ~= "MokoginhMenuUI" then
+        if gui:IsA("ScreenGui") and gui.Name ~= "MokoginhIslandUI" then
             for _, desc in ipairs(gui:GetDescendants()) do
                 if desc:IsA("TextButton") or desc:IsA("ImageButton") then
                     local txt = string.lower(desc.Name .. " " .. (desc:IsA("TextButton") and desc.Text or ""))
@@ -338,20 +339,46 @@ local function getQuestForLevel(level, sea)
     return chosen or QuestData[1]
 end
 
--- 5. DI CHUYỂN MƯỢT TWEEN
+-- 5. TWEEN XUYÊN CHƯỚNG NGẠI VẬT (NOCLIP KHI DI CHUYỂN)
 local activeTween = nil
+local isMovingWithNoclip = false
+
+local function setCharacterNoclip(char, enabled)
+    if not char then return end
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            pcall(function()
+                part.CanCollide = not enabled
+            end)
+        end
+    end
+end
+
+pcall(function()
+    RunService.Stepped:Connect(function()
+        if isMovingWithNoclip and LocalPlayer.Character then
+            setCharacterNoclip(LocalPlayer.Character, true)
+        end
+    end)
+end)
+
 local function moveTo(rootPart, targetCFrame)
     if not rootPart or not rootPart.Parent then return end
 
     local dist = (rootPart.Position - targetCFrame.Position).Magnitude
     if dist < 5 then
+        isMovingWithNoclip = false
+        setCharacterNoclip(LocalPlayer.Character, false)
         if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
         pcall(function() rootPart.CFrame = targetCFrame end)
         return
     end
 
     if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
-    local duration = math.clamp(dist / math.max(Config.TweenSpeed, 60), 0.06, 4.5)
+    isMovingWithNoclip = true
+    setCharacterNoclip(LocalPlayer.Character, true)
+
+    local duration = math.clamp(dist / math.max(Config.TweenSpeed, 80), 0.06, 4.5)
     local ok, tw = pcall(function()
         return TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCFrame })
     end)
@@ -361,16 +388,22 @@ local function moveTo(rootPart, targetCFrame)
         tw:Play()
         local elapsed = 0
         while tw.PlaybackState == Enum.PlaybackState.Playing and elapsed < duration + 0.15 do
-            if not Config.Enabled or not rootPart.Parent then pcall(function() tw:Cancel() end) break end
+            if not Config.Enabled or not rootPart.Parent then
+                pcall(function() tw:Cancel() end)
+                break
+            end
             task.wait(0.05)
             elapsed += 0.05
         end
     else
         pcall(function() rootPart.CFrame = targetCFrame end)
     end
+
+    isMovingWithNoclip = false
+    setCharacterNoclip(LocalPlayer.Character, false)
 end
 
--- 6. AUTO HAKI & MUA ĐỒ
+-- 6. AUTO HAKI, MUA ĐỒ & ĐÁNH NHANH
 local lastHakiCheck = 0
 local lastKenCheck = 0
 local function ensureHaki()
@@ -441,6 +474,26 @@ local function autoAddStats()
     end
 end
 
+local lastAttackTime = 0
+local function performFastAttack(char)
+    if not char then return end
+    if os.clock() - lastAttackTime < Config.AttackInterval then return end
+    lastAttackTime = os.clock()
+
+    for _, child in ipairs(char:GetChildren()) do
+        if child:IsA("Tool") and typeof(child.Activate) == "function" then
+            pcall(function() child:Activate() end)
+        end
+    end
+
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+        end)
+    end
+end
+
 -- 7. BRING MOB & FARM
 local function bringMobs(state, mobName, targetPos, radius)
     if not Config.AutoBringMob or not state.RootPart then return end
@@ -449,7 +502,7 @@ local function bringMobs(state, mobName, targetPos, radius)
     if not enemies or not mobName then return end
 
     local centerPos = targetPos or state.RootPart.Position
-    local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -Config.FarmOffsetY + 1.5, -3)
+    local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -Config.FarmOffsetY + 1.5, -3.5)
 
     for _, mob in ipairs(enemies:GetChildren()) do
         if string.find(string.lower(mob.Name), string.lower(mobName)) then
@@ -540,10 +593,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
             local standPos = mRoot.Position + Vector3.new(0, Config.FarmOffsetY, 0)
             moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
             bringMobs(state, mobName, mRoot.Position, Config.BringRadius)
-
-            for _, child in ipairs(state.Character:GetChildren()) do
-                if child:IsA("Tool") and typeof(child.Activate) == "function" then pcall(function() child:Activate() end) end
-            end
+            performFastAttack(state.Character)
             return true
         end
     end
@@ -561,7 +611,7 @@ local function takeQuest(state, quest)
 end
 
 local function farmMob(state, quest)
-    setStatus("Farm quái Lv." .. tostring(state.Level), quest.MobName)
+    setStatus("Farm Lv." .. tostring(state.Level), quest.MobName)
     equipMelee(state.Character)
     ensureHaki()
     return attackTargetAtPos(state, quest.MobPos, quest.MobName)
@@ -577,7 +627,7 @@ local function hookTeleportFailed()
     if FastHop.ListenerConnected then return end
     FastHop.ListenerConnected = true
     pcall(function()
-        TeleportService.TeleportInitFailed:Connect(function(player, teleportResult, errorMessage)
+        TeleportService.TeleportInitFailed:Connect(function(player)
             if player == LocalPlayer then FastHop.LastHopAttempt = 0 end
         end)
     end)
@@ -620,7 +670,7 @@ function FastHop.HopNow(customPlaceId)
     if os.clock() - FastHop.LastHopAttempt < FastHop.HopDelay then return true end
 
     if #FastHop.Queue == 0 or (os.clock() - FastHop.LastFetchTime > FastHop.CacheDuration) then
-        setStatus("Lấy danh sách server", "FastHop")
+        setStatus("Lấy server", "FastHop")
         refillServerQueue(targetPlace)
     end
 
@@ -629,19 +679,19 @@ function FastHop.HopNow(customPlaceId)
         if nextJobId and not FastHop.Visited[nextJobId] then
             FastHop.Visited[nextJobId] = true
             FastHop.LastHopAttempt = os.clock()
-            setStatus("Đang hop server", string.sub(tostring(nextJobId), 1, 8))
+            setStatus("Hop server", string.sub(tostring(nextJobId), 1, 8))
             local ok = pcall(function() TeleportService:TeleportToPlaceInstance(targetPlace, nextJobId, LocalPlayer) end)
             if ok then return true end
         end
     end
 
     FastHop.LastHopAttempt = os.clock()
-    setStatus("Hop server dự phòng", tostring(targetPlace))
+    setStatus("Hop dự phòng", tostring(targetPlace))
     pcall(function() TeleportService:Teleport(targetPlace, LocalPlayer) end)
     return true
 end
 
--- 9. AUTO RAID KHI THIẾU FRAGMENTS (F)
+-- 9. AUTO RAID (CHỈ CHẠY KHI BẬT VÀ THẬT SỰ THIẾU F)
 local RaidModule = { LastChipBuyTime = 0, LastStartTime = 0, ActiveRaid = false }
 
 local function isInRaidInstance()
@@ -671,7 +721,7 @@ function RaidModule.Step(state)
         RaidModule.ActiveRaid = false
         return false
     end
-    setStatus("Auto Raid kiếm Fragments", tostring(state.Fragments) .. " F")
+    setStatus("Auto Raid", tostring(state.Fragments) .. " F")
     equipMelee(state.Character)
     ensureHaki()
     local commF = getCommF()
@@ -691,7 +741,7 @@ function RaidModule.Step(state)
     return true
 end
 
--- 10. CHUYỂN SEA (CHỈ CHẠY KHI THỰC SỰ Ở SEA 1/2)
+-- 10. CHUYỂN SEA (700 -> SEA 2, 1500 -> SEA 3)
 local SeaTravel = { MissingBossSince = nil, LastSeaHopTime = 0 }
 SeaTravel.Data = {
     Sea1To2 = { RequiredLevel = 700, PlaceId = SeaPlaceIds.Sea1, BossName = "Ice Admiral", BossPos = Vector3.new(1340, 128, -1325), CheckRemoteArgs = { "DressrosaQuestNpc", "Check" }, TravelRemoteArg = "TravelDressrosa" },
@@ -717,14 +767,14 @@ end
 
 local function handleSeaQuestAndHop(state, info)
     local commF = getCommF()
-    setStatus("Quest chuyển Sea", info.BossName)
+    setStatus("Quest lên Sea", info.BossName)
     if attemptTravel(info.TravelRemoteArg) then SeaTravel.ResetBossTimer() task.wait(2) return end
     if commF and info.CheckRemoteArgs then pcall(function() commF:InvokeServer(table.unpack(info.CheckRemoteArgs)) end) end
 
     local boss = findAliveMobByName(info.BossName)
     if boss then
         SeaTravel.ResetBossTimer()
-        setStatus("Đánh boss chuyển Sea", info.BossName)
+        setStatus("Đánh boss Sea", info.BossName)
         equipMelee(state.Character)
         ensureHaki()
         attackTargetAtPos(state, info.BossPos, info.BossName)
@@ -736,7 +786,7 @@ local function handleSeaQuestAndHop(state, info)
     if not SeaTravel.MissingBossSince then SeaTravel.MissingBossSince = os.clock() return end
 
     local waited = os.clock() - SeaTravel.MissingBossSince
-    setStatus("Chờ boss chuyển Sea", info.BossName .. " " .. math.floor(waited) .. "s")
+    setStatus("Chờ boss", info.BossName .. " " .. math.floor(waited) .. "s")
     if waited >= Config.BossWaitBeforeHop and (os.clock() - SeaTravel.LastSeaHopTime >= Config.SeaHopCooldown) then
         SeaTravel.LastSeaHopTime = os.clock()
         SeaTravel.MissingBossSince = os.clock()
@@ -784,7 +834,7 @@ function GodhumanModule.Step(state, currentQuest)
     local commF = getCommF()
     if hasItemInInventory("Godhuman") then equipMelee(state.Character, "Godhuman") return false end
     if state.Sea == 3 and state.Level >= 1500 then
-        if GodhumanModule.TryBuyGodhuman() then setStatus("Đã mua Godhuman", "") task.wait(1) return true end
+        if GodhumanModule.TryBuyGodhuman() then setStatus("Mua Godhuman", "") task.wait(1) return true end
     end
     if Config.AutoBuyFightingStyles and commF then
         for _, st in ipairs(Config.GodhumanStyles) do
@@ -797,7 +847,7 @@ function GodhumanModule.Step(state, currentQuest)
             if state.Sea ~= nextMat.Sea and nextMat.TravelArg and commF then
                 pcall(function() commF:InvokeServer(nextMat.TravelArg) end) task.wait(2) return true
             end
-            setStatus("Farm nguyên liệu Godhuman", nextMat.Name)
+            setStatus("NL Godhuman", nextMat.Name)
             equipMelee(state.Character) ensureHaki()
             attackTargetAtPos(state, nextMat.MobPos, nextMat.MobName)
             return true
@@ -808,7 +858,7 @@ function GodhumanModule.Step(state, currentQuest)
         if owned and toolObj then
             local mastery = getToolMastery(toolObj)
             if mastery > 0 and mastery < 400 then
-                setStatus("Kéo 400 Mastery Godhuman", st.Name .. " " .. tostring(mastery))
+                setStatus("Mastery Godhuman", st.Name .. " " .. tostring(mastery))
                 equipMelee(state.Character, st.Name) ensureHaki()
                 if currentQuest then attackTargetAtPos(state, currentQuest.MobPos, currentQuest.MobName) return true end
             end
@@ -842,21 +892,21 @@ function CdkModule.Step(state, currentQuest)
     local commF = getCommF()
 
     if hasItemInInventory("Yama") and not yamaReady then
-        setStatus("Kéo Mastery Yama cho CDK", "")
+        setStatus("Mastery Yama", "CDK")
         equipMelee(state.Character, "Yama") ensureHaki()
         attackTargetAtPos(state, currentQuest and currentQuest.MobPos or CdkModule.FallbackMobPos, currentQuest and currentQuest.MobName or CdkModule.FallbackMobName)
         return true
     end
 
     if hasItemInInventory("Tushita") and not tushitaReady then
-        setStatus("Kéo Mastery Tushita cho CDK", "")
+        setStatus("Mastery Tushita", "CDK")
         equipMelee(state.Character, "Tushita") ensureHaki()
         attackTargetAtPos(state, currentQuest and currentQuest.MobPos or CdkModule.FallbackMobPos, currentQuest and currentQuest.MobName or CdkModule.FallbackMobName)
         return true
     end
 
     if yamaReady and tushitaReady then
-        setStatus("Làm nghi thức nhận CDK", "")
+        setStatus("Nhận CDK", "")
         moveTo(state.RootPart, CFrame.new(CdkModule.AltarPos + Vector3.new(0, 5, 0)))
         if commF then
             pcall(function() commF:InvokeServer("CDKQuest", "Progress") end)
@@ -866,7 +916,7 @@ function CdkModule.Step(state, currentQuest)
         return true
     end
 
-    setStatus("Chuẩn bị lộ trình CDK", "")
+    setStatus("Lộ trình CDK", "")
     equipMelee(state.Character) ensureHaki()
     attackTargetAtPos(state, CdkModule.FallbackMobPos, CdkModule.FallbackMobName)
     return true
@@ -888,122 +938,136 @@ function RipIndraHunter.Step(state)
 
     if mRoot and mHum and mHum.Health > 0 then
         RipIndraHunter.SawBossInCurrentServer = true
-        setStatus("Đang đánh Rip Indra", "")
+        setStatus("Đánh Rip Indra", "")
         equipMelee(state.Character) ensureHaki()
         local standPos = mRoot.Position + Vector3.new(0, Config.FarmOffsetY, 0)
         moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
-        for _, child in ipairs(state.Character:GetChildren()) do
-            if child:IsA("Tool") and typeof(child.Activate) == "function" then pcall(function() child:Activate() end) end
-        end
+        performFastAttack(state.Character)
         return true
     end
 
     if not RipIndraHunter.SawBossInCurrentServer and (os.clock() - RipIndraHunter.ServerScanStart >= Config.RipIndraScanWindow) then
-        setStatus("Không thấy Rip Indra -> Hop", "")
+        setStatus("Hop tìm Rip Indra", "")
         task.wait(Config.RipIndraHopDelay)
         FastHop.HopNow(SeaPlaceIds.Sea3)
         return true
     end
 
-    setStatus("Đang quét Rip Indra", "")
+    setStatus("Quét Rip Indra", "")
     return true
 end
 
--- 13. MENU UI
-local function createControlMenu()
+-- 13. UI GIỌT NƯỚC / VIÊN THUỐC KIỂU DYNAMIC ISLAND
+local function createDynamicIslandUI()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not playerGui then return end
-    if playerGui:FindFirstChild("MokoginhMenuUI") then playerGui.MokoginhMenuUI:Destroy() end
+    if playerGui:FindFirstChild("MokoginhIslandUI") then playerGui.MokoginhIslandUI:Destroy() end
 
     local sg = Instance.new("ScreenGui")
-    sg.Name = "MokoginhMenuUI"
+    sg.Name = "MokoginhIslandUI"
     sg.ResetOnSpawn = false
     sg.IgnoreGuiInset = true
     sg.DisplayOrder = 100
     sg.Parent = playerGui
 
-    local mainFrame = Instance.new("Frame")
-    mainFrame.Name = "MainFrame"
-    mainFrame.Size = UDim2.new(0, 240, 0, 230)
-    mainFrame.Position = UDim2.new(0, 12, 0, 12)
-    mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
-    mainFrame.BorderSizePixel = 0
-    mainFrame.Active = true
-    mainFrame.Parent = sg
+    -- Viên thuốc giọt nước ở giữa đỉnh màn hình
+    local islandPill = Instance.new("TextButton")
+    islandPill.Name = "IslandPill"
+    islandPill.Size = UDim2.new(0, 190, 0, 26)
+    islandPill.Position = UDim2.new(0.5, -95, 0, 8)
+    islandPill.BackgroundColor3 = Color3.fromRGB(12, 14, 18)
+    islandPill.BorderSizePixel = 0
+    islandPill.Text = RuntimeStatus.Action
+    islandPill.TextColor3 = Color3.fromRGB(235, 245, 255)
+    islandPill.Font = Enum.Font.GothamBold
+    islandPill.TextSize = 11
+    islandPill.TextTruncate = Enum.TextTruncate.AtEnd
+    islandPill.Parent = sg
 
-    local corner = Instance.new("UICorner") corner.CornerRadius = UDim.new(0, 8) corner.Parent = mainFrame
-    local header = Instance.new("Frame") header.Size = UDim2.new(1, 0, 0, 28) header.BackgroundColor3 = Color3.fromRGB(32, 36, 46) header.BorderSizePixel = 0 header.Parent = mainFrame
-    local hCorner = Instance.new("UICorner") hCorner.CornerRadius = UDim.new(0, 8) hCorner.Parent = header
+    local pillCorner = Instance.new("UICorner")
+    pillCorner.CornerRadius = UDim.new(1, 0)
+    pillCorner.Parent = islandPill
 
-    local title = Instance.new("TextLabel") title.Size = UDim2.new(1, -66, 1, 0) title.Position = UDim2.new(0, 8, 0, 0) title.BackgroundTransparency = 1 title.TextXAlignment = Enum.TextXAlignment.Left title.Font = Enum.Font.GothamBold title.TextSize = 12 title.TextColor3 = Color3.fromRGB(245, 245, 245) title.Text = "MOKOGINH KAITUN" title.Parent = header
-    local minBtn = Instance.new("TextButton") minBtn.Size = UDim2.new(0, 24, 0, 20) minBtn.Position = UDim2.new(1, -54, 0.5, -10) minBtn.BackgroundColor3 = Color3.fromRGB(55, 62, 78) minBtn.TextColor3 = Color3.fromRGB(255, 255, 255) minBtn.Font = Enum.Font.GothamBold minBtn.TextSize = 12 minBtn.Text = "-" minBtn.Parent = header
-    local closeBtn = Instance.new("TextButton") closeBtn.Size = UDim2.new(0, 24, 0, 20) closeBtn.Position = UDim2.new(1, -27, 0.5, -10) closeBtn.BackgroundColor3 = Color3.fromRGB(165, 50, 50) closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255) closeBtn.Font = Enum.Font.GothamBold closeBtn.TextSize = 11 closeBtn.Text = "X" closeBtn.Parent = header
+    local pillStroke = Instance.new("UIStroke")
+    pillStroke.Color = Color3.fromRGB(65, 75, 95)
+    pillStroke.Thickness = 1
+    pillStroke.Parent = islandPill
 
-    local reopenBtn = Instance.new("TextButton") reopenBtn.Size = UDim2.new(0, 96, 0, 26) reopenBtn.Position = UDim2.new(0, 12, 0, 12) reopenBtn.BackgroundColor3 = Color3.fromRGB(32, 36, 46) reopenBtn.TextColor3 = Color3.fromRGB(255, 255, 255) reopenBtn.Font = Enum.Font.GothamBold reopenBtn.TextSize = 11 reopenBtn.Text = "Mở Kaitun UI" reopenBtn.Visible = false reopenBtn.Parent = sg
+    islandTextRef = islandPill
 
-    local dragging = false
-    local dragStart, startPos
-    header.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true dragStart = input.Position startPos = mainFrame.Position
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        end
-    end)
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
-    end)
+    -- Bảng điều khiển gọn mở ra khi chạm vào Dynamic Island
+    local panel = Instance.new("Frame")
+    panel.Name = "IslandPanel"
+    panel.Size = UDim2.new(0, 210, 0, 214)
+    panel.Position = UDim2.new(0.5, -105, 0, 40)
+    panel.BackgroundColor3 = Color3.fromRGB(15, 17, 22)
+    panel.BorderSizePixel = 0
+    panel.Visible = false
+    panel.Parent = sg
 
-    local body = Instance.new("Frame") body.Name = "Body" body.Size = UDim2.new(1, -12, 1, -36) body.Position = UDim2.new(0, 6, 0, 32) body.BackgroundTransparency = 1 body.Parent = mainFrame
-    local statusBox = Instance.new("TextLabel") statusBox.Size = UDim2.new(1, 0, 0, 34) statusBox.BackgroundColor3 = Color3.fromRGB(14, 16, 20) statusBox.TextColor3 = Color3.fromRGB(120, 235, 165) statusBox.Font = Enum.Font.GothamMedium statusBox.TextSize = 11 statusBox.TextWrapped = true statusBox.Text = "Đang làm gì: " .. RuntimeStatus.Action statusBox.Parent = body
-    local sCorner = Instance.new("UICorner") sCorner.CornerRadius = UDim.new(0, 6) sCorner.Parent = statusBox
-    statusLabelRef = statusBox
+    local pCorner = Instance.new("UICorner")
+    pCorner.CornerRadius = UDim.new(0, 14)
+    pCorner.Parent = panel
 
-    local scroll = Instance.new("ScrollingFrame") scroll.Size = UDim2.new(1, 0, 1, -40) scroll.Position = UDim2.new(0, 0, 0, 40) scroll.BackgroundTransparency = 1 scroll.ScrollBarThickness = 3 scroll.CanvasSize = UDim2.new(0, 0, 0, 230) scroll.Parent = body
-    local listLayout = Instance.new("UIListLayout") listLayout.Padding = UDim.new(0, 4) listLayout.Parent = scroll
+    local pStroke = Instance.new("UIStroke")
+    pStroke.Color = Color3.fromRGB(55, 65, 85)
+    pStroke.Thickness = 1
+    pStroke.Parent = panel
+
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.new(1, -10, 1, -10)
+    scroll.Position = UDim2.new(0, 5, 0, 5)
+    scroll.BackgroundTransparency = 1
+    scroll.ScrollBarThickness = 2
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 225)
+    scroll.Parent = panel
+
+    local layout = Instance.new("UIListLayout")
+    layout.Padding = UDim.new(0, 4)
+    layout.Parent = scroll
 
     local function addToggle(labelText, cfgKey, onChanged)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -4, 0, 24) btn.Font = Enum.Font.GothamBold btn.TextSize = 11 btn.TextColor3 = Color3.fromRGB(255, 255, 255) btn.Parent = scroll
-        local bCorner = Instance.new("UICorner") bCorner.CornerRadius = UDim.new(0, 5) bCorner.Parent = btn
+        btn.Size = UDim2.new(1, -4, 0, 22)
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 10
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Parent = scroll
 
-        local function refreshVisual()
-            local active = Config[cfgKey] == true
-            btn.BackgroundColor3 = active and Color3.fromRGB(38, 125, 76) or Color3.fromRGB(70, 42, 46)
-            btn.Text = (active and "[ON] " or "[OFF] ") .. labelText
+        local bCorner = Instance.new("UICorner")
+        bCorner.CornerRadius = UDim.new(1, 0)
+        bCorner.Parent = btn
+
+        local function refresh()
+            local on = Config[cfgKey] == true
+            btn.BackgroundColor3 = on and Color3.fromRGB(28, 118, 74) or Color3.fromRGB(58, 36, 40)
+            btn.Text = (on and "ON • " or "OFF • ") .. labelText
         end
 
-        refreshVisual()
+        refresh()
         btn.MouseButton1Click:Connect(function()
             Config[cfgKey] = not Config[cfgKey]
-            refreshVisual()
+            refresh()
             if onChanged then onChanged(Config[cfgKey]) end
         end)
     end
 
-    addToggle("Chạy Kaitun", "Enabled")
-    addToggle("Bring Mob (Gom quái)", "AutoBringMob")
-    addToggle("Chuyển Sea + Hop Boss", "AutoSeaTravel")
-    addToggle("Auto Mua Haki/Đồ/Style", "AutoBuyShopGear")
-    addToggle("Auto Raid Khi Thiếu F", "AutoRaidWhenLowF")
-    addToggle("Lộ Trình Godhuman", "AutoGodhuman")
-    addToggle("Lộ Trình CDK", "AutoCdk")
-    addToggle("Hop Săn Rip Indra", "AutoHuntRipIndra")
+    addToggle("Kaitun Auto", "Enabled")
+    addToggle("Bring Mob", "AutoBringMob")
+    addToggle("Chuyển Sea + Hop", "AutoSeaTravel")
+    addToggle("Auto Raid (F)", "AutoRaidWhenLowF")
+    addToggle("Godhuman", "AutoGodhuman")
+    addToggle("CDK", "AutoCdk")
+    addToggle("Hop Rip Indra", "AutoHuntRipIndra")
     addToggle("BlackScreen AFK", "BlackScreenAFK", updateBlackScreenOverlay)
 
-    minBtn.MouseButton1Click:Connect(function()
-        local isMinimized = not body.Visible
-        body.Visible = not isMinimized
-        mainFrame.Size = isMinimized and UDim2.new(0, 240, 0, 28) or UDim2.new(0, 240, 0, 230)
-        minBtn.Text = isMinimized and "+" or "-"
+    islandPill.MouseButton1Click:Connect(function()
+        panel.Visible = not panel.Visible
+        TweenService:Create(islandPill, TweenInfo.new(0.15), {
+            Size = panel.Visible and UDim2.new(0, 210, 0, 26) or UDim2.new(0, 190, 0, 26),
+            Position = panel.Visible and UDim2.new(0.5, -105, 0, 8) or UDim2.new(0.5, -95, 0, 8)
+        }):Play()
     end)
-
-    closeBtn.MouseButton1Click:Connect(function() mainFrame.Visible = false reopenBtn.Visible = true end)
-    reopenBtn.MouseButton1Click:Connect(function() mainFrame.Visible = true reopenBtn.Visible = false end)
 end
 
 -- 14. LUỒNG THỰC THI CHÍNH
@@ -1011,18 +1075,19 @@ applyAfkOptimizations()
 updateBlackScreenOverlay()
 hookTeleportFailed()
 RipIndraHunter.OnCharacterReady()
-task.spawn(createControlMenu)
+task.spawn(createDynamicIslandUI)
 
 pcall(function()
     LocalPlayer.CharacterAdded:Connect(function(newChar)
         newChar:WaitForChild("HumanoidRootPart", 10)
+        isMovingWithNoclip = false
         RipIndraHunter.OnCharacterReady()
-        task.spawn(createControlMenu)
+        task.spawn(createDynamicIslandUI)
     end)
 end)
 
 task.spawn(function()
-    setStatus("Chọn phe Hải Tặc", "")
+    setStatus("Chọn Hải Tặc", "")
     local attempts = 0
     while Config.Enabled and Config.AutoSelectPirates and not isPiratesTeam() and attempts < Config.MaxTeamSelectAttempts do
         attempts += 1
@@ -1034,20 +1099,23 @@ task.spawn(function()
         local waitTime = Config.LoopDelay
 
         if not Config.Enabled then
-            setStatus("Đã tạm dừng Kaitun", "Bật lại trên UI")
-            task.wait(0.5)
+            isMovingWithNoclip = false
+            setCharacterNoclip(LocalPlayer.Character, false)
+            setStatus("Tạm dừng", "Chạm Island để bật")
+            task.wait(0.4)
         else
             local ok, err = pcall(function()
                 if Config.AutoSelectPirates and not isPiratesTeam() then
-                    setStatus("Đang chọn Hải Tặc", "")
+                    setStatus("Chọn Hải Tặc", "")
                     ensurePiratesTeam()
-                    waitTime = 0.6
+                    waitTime = 0.5
                     return
                 end
 
                 local state = getPlayerState()
                 if not state.Alive then
-                    setStatus("Chờ hồi sinh nhân vật", "")
+                    isMovingWithNoclip = false
+                    setStatus("Chờ hồi sinh", "")
                     waitTime = Config.IdleWaitDelay
                     return
                 end
@@ -1057,47 +1125,49 @@ task.spawn(function()
                 autoBuyShopGear()
 
                 if RipIndraHunter.Step(state) then
-                    waitTime = 0.25
+                    waitTime = 0.15
                     return
                 end
 
                 if RaidModule.Step(state) then
-                    waitTime = 0.25
+                    waitTime = 0.15
                     return
                 end
 
                 if SeaTravel.ShouldRun(state) then
                     SeaTravel.Step(state)
-                    waitTime = 0.4
+                    waitTime = 0.25
                     return
                 end
 
                 local quest = getQuestForLevel(state.Level, state.Sea)
 
                 if CdkModule.Step(state, quest) then
-                    waitTime = 0.35
+                    waitTime = 0.2
                     return
                 end
 
                 if GodhumanModule.Step(state, quest) then
-                    waitTime = 0.3
+                    waitTime = 0.2
                     return
                 end
 
                 if not hasActiveQuest() then
                     takeQuest(state, quest)
-                    waitTime = 0.25
+                    waitTime = 0.2
                 else
                     local foundMob = farmMob(state, quest)
                     if not foundMob then
-                        setStatus("Đang tìm quái", quest.MobName)
+                        setStatus("Tìm quái", quest.MobName)
                         waitTime = Config.IdleWaitDelay
                     end
                 end
             end)
 
             if not ok then
-                setStatus("Lỗi vòng lặp", "Tự phục hồi...")
+                isMovingWithNoclip = false
+                setCharacterNoclip(LocalPlayer.Character, false)
+                setStatus("Lỗi vòng lặp", "Đang khôi phục")
                 warn("[Mokoginh Kaitun Error]:", tostring(err))
                 waitTime = Config.IdleWaitDelay
             end
