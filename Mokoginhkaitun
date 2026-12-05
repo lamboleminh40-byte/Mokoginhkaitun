@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - AUTO ALL PIPELINE (TWEEN 250 + NO SEA-3-TO-2 LOOP + REAL GODHUMAN CHECK + CDK UNLOCKED) ]] --
+-- [[ MOKOGINH KAITUN - SEA FIX + AUTO 400M STYLE SWITCH + ALL MELEE EXCEPT SANGUINE + AUTO FRUIT ROLL/STORE/DROP ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -15,15 +15,23 @@ end)
 
 local LocalPlayer = Players.LocalPlayer
 
--- 1. CẤU HÌNH TỰ ĐỘNG HÓA
+-- 1. CẤU HÌNH TỔNG HỢP
 local Config = {
     Enabled = true,
-    AutoMode = "AUTO_ALL", -- "AUTO_ALL" | "GODHUMAN_FIRST" | "CDK_FIRST" | "FARM_ONLY"
+    AutoMode = "AUTO_ALL", -- "AUTO_ALL" | "MELEE_MASTER" | "FARM_ONLY"
     AutoSelectPirates = true,
     SelectTeamRetryDelay = 1.2,
     MaxTeamSelectAttempts = 12,
 
     AutoEquipLowestStyleOnStart = true,
+    AutoSwitchAt400Mastery = true,
+    TargetMastery = 400,
+
+    AutoUnlockAllMeleeExceptSanguine = true,
+    AutoRandomFruit = true,
+    RandomFruitCooldown = 60,
+    AutoStoreOrDropFruit = true,
+
     AutoBringMob = true,
     BringRadius = 320,
 
@@ -38,29 +46,22 @@ local Config = {
 
     AutoBuyHakiSkills = true,
     AutoBuyShopGear = true,
-    AutoBuyFightingStyles = true,
 
     MinFragmentsNeeded = 500,
     RaidMinLevel = 1100,
 
-    GodhumanTargetMastery = 400,
-    CdkRequiredLevel = 2200,
-    CdkRequiredMastery = 350,
-
-    RipIndraScanWindow = 4.5,
-    RipIndraHopDelay = 2.0,
-
-    -- Fighting Style cho Godhuman (KHÔNG bao gồm Combat)
-    GodhumanStyles = {
-        { Name = "Dark Step", BuyRemote = { "BuyBlackLeg" } },
-        { Name = "Electric", BuyRemote = { "BuyElectric" } },
-        { Name = "Water Kung Fu", BuyRemote = { "BuyWaterKungFu" } },
-        { Name = "Dragon Breath", BuyRemote = { "BuyDragonBreath" } },
-        { Name = "Superhuman", BuyRemote = { "BuySuperhuman" } },
-        { Name = "Death Step", BuyRemote = { "BuyDeathStep" } },
-        { Name = "Sharkman Karate", BuyRemote = { "BuySharkmanKarate" } },
-        { Name = "Electric Claw", BuyRemote = { "BuyElectricClaw" } },
-        { Name = "Dragon Talon", BuyRemote = { "BuyDragonTalon" } }
+    -- Toàn bộ Fighting Style (KHÔNG bao gồm Combat và KHÔNG bao gồm Sanguine Art)
+    AllMeleeStyles = {
+        { Name = "Dark Step", Sea = 1, BuyArgs = { "BuyBlackLeg" } },
+        { Name = "Electric", Sea = 1, BuyArgs = { "BuyElectric" } },
+        { Name = "Water Kung Fu", Sea = 1, BuyArgs = { "BuyWaterKungFu" } },
+        { Name = "Dragon Breath", Sea = 1, BuyArgs = { "BuyDragonBreath" } },
+        { Name = "Superhuman", Sea = 2, BuyArgs = { "BuySuperhuman" } },
+        { Name = "Death Step", Sea = 2, BuyArgs = { "BuyDeathStep" } },
+        { Name = "Sharkman Karate", Sea = 2, BuyArgs = { "BuySharkmanKarate" } },
+        { Name = "Electric Claw", Sea = 3, BuyArgs = { "BuyElectricClaw" } },
+        { Name = "Dragon Talon", Sea = 3, BuyArgs = { "BuyDragonTalon" } },
+        { Name = "Godhuman", Sea = 3, BuyArgs = { "BuyGodhuman" } }
     },
 
     PurchasableGear = {
@@ -82,7 +83,6 @@ local Config = {
         { Name = "Bizarre Rifle", RemoteArgs = { "BuyItem", "Bizarre Rifle" } }
     },
 
-    -- Tốc độ Tween chỉnh về 250 theo yêu cầu
     TweenSpeed = 250,
     FarmOffsetY = 8.5,
     AttackInterval = 0.08,
@@ -99,7 +99,6 @@ local SeaPlaceIds = {
     Sea3 = 7449423635
 }
 
--- BẢNG QUEST ĐẦY ĐỦ CHO SEA 1, SEA 2 VÀ ĐỦ 8 ĐẢO SEA 3
 local QuestData = {
     -- SEA 1
     { Sea = 1, MinLv = 1, MaxLv = 9, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 1, MobName = "Bandit", MobPos = Vector3.new(1145, 17, 1630) },
@@ -116,7 +115,7 @@ local QuestData = {
     { Sea = 2, MinLv = 725, MaxLv = 874, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 2, MobName = "Mercenary", MobPos = Vector3.new(-975, 73, 1420) },
     { Sea = 2, MinLv = 875, MaxLv = 999, NpcPos = Vector3.new(638, 73, 918), QuestName = "IceSideQuest", QuestLine = 1, MobName = "Snow Trooper", MobPos = Vector3.new(550, 125, -1240) },
     { Sea = 2, MinLv = 1000, MaxLv = 1424, NpcPos = Vector3.new(1380, 132, -132), QuestName = "ForgottenQuest", QuestLine = 1, MobName = "Forgotten Skeleton", MobPos = Vector3.new(1310, 132, -1330) },
-    { Sea = 2, MinLv = 1425, MaxLv = 1499, NpcPos = Vector3.new(-2440, 73, -3215), QuestName = "MiniSkyQuest", QuestLine = 1, MobName = "Dark Master", MobPos = Vector3.new(-2430, 130, -3330) },
+    { Sea = 2, MinLv = 1425, MaxLv = 3000, NpcPos = Vector3.new(-2440, 73, -3215), QuestName = "MiniSkyQuest", QuestLine = 1, MobName = "Dark Master", MobPos = Vector3.new(-2430, 130, -3330) },
 
     -- SEA 3 (8 ĐẢO FARM LEVEL FULL)
     { Sea = 3, MinLv = 1500, MaxLv = 1574, NpcPos = Vector3.new(-290, 45, 5580), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobPos = Vector3.new(-290, 45, 5580) },
@@ -129,7 +128,7 @@ local QuestData = {
     { Sea = 3, MinLv = 2450, MaxLv = 3000, NpcPos = Vector3.new(-16100, 10, 400), QuestName = "TikiQuest1", QuestLine = 1, MobName = "Isle Outlaw", MobPos = Vector3.new(-16350, 35, 800) }
 }
 
--- 2. TRẠNG THÁI DYNAMIC ISLAND
+-- 2. DYNAMIC ISLAND
 local RuntimeStatus = { Action = "Auto All", Detail = "Khởi động" }
 local islandTextRef = nil
 local function setStatus(actionText, detailText)
@@ -146,7 +145,7 @@ local function setStatus(actionText, detailText)
     end
 end
 
--- 3. TỐI ƯU AFK
+-- 3. AFK OPTIMIZATION
 local function applyAfkOptimizations()
     if typeof(setfpscap) == "function" and Config.FpsCap and Config.FpsCap > 0 then
         pcall(function() setfpscap(Config.FpsCap) end)
@@ -194,10 +193,18 @@ local function updateBlackScreenOverlay()
     end
 end
 
--- 4. HÀM CỐT LÕI & KHÓA SEA CHÍNH XÁC
+-- 4. NHẬN DIỆN SEA CHUẨN (ƯU TIÊN MAP / VÙNG ĐỂ KHÔNG BỊ NHẦM SEA 2 VỚI SEA 3)
 local function getCommF()
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     return remotes and remotes:FindFirstChild("CommF_")
+end
+
+local function isBlockedStyleName(name)
+    if not name then return false end
+    local lower = string.lower(name)
+    if lower == "combat" or string.find(lower, "^combat%s") ~= nil then return true end
+    if string.find(lower, "sanguine") then return true end
+    return false
 end
 
 local function isPiratesTeam()
@@ -244,29 +251,33 @@ local function getPlayerLevel()
     return 1
 end
 
-local function detectSeaFromWorkspace()
+local function detectSeaFromLocation()
+    -- Kiểm tra vị trí hoặc tên đảo/map trước
     local mapFolder = workspace:FindFirstChild("Map")
     if mapFolder then
         for _, child in ipairs(mapFolder:GetChildren()) do
             local n = string.lower(child.Name)
-            if string.find(n, "port") or string.find(n, "hydra") or string.find(n, "castle") or string.find(n, "tiki") or string.find(n, "haunted") then
+            if string.find(n, "tiki") or string.find(n, "hydra") or string.find(n, "great tree") or string.find(n, "turtle") or string.find(n, "haunted") then
                 return 3
             end
-            if string.find(n, "dressrosa") or string.find(n, "green") or string.find(n, "cafe") or string.find(n, "swan") or string.find(n, "graveyard") then
+            if string.find(n, "dressrosa") or string.find(n, "kingdom of rose") or string.find(n, "cafe") or string.find(n, "green") or string.find(n, "graveyard") then
                 return 2
             end
         end
     end
-    return nil
-end
 
-local function getCurrentSea()
+    local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if root then
+        -- Tiki Outpost / Sea 3 có tọa độ đặc trưng lớn hoặc đảo Sea 3
+        if math.abs(root.Position.Z) > 5000 and root.Position.Y > 80 then
+            return 3
+        end
+    end
+
     if game.PlaceId == SeaPlaceIds.Sea3 then return 3 end
     if game.PlaceId == SeaPlaceIds.Sea2 then return 2 end
     if game.PlaceId == SeaPlaceIds.Sea1 then return 1 end
-    local wsSea = detectSeaFromWorkspace()
-    if wsSea then return wsSea end
-    return 1
+    return 2
 end
 
 local function getPlayerState()
@@ -285,32 +296,26 @@ local function getPlayerState()
         Level = getPlayerLevel(),
         Beli = beliStat and beliStat.Value or 0,
         Fragments = fragStat and fragStat.Value or 0,
-        Sea = getCurrentSea(),
+        Sea = detectSeaFromLocation(),
         Alive = (char ~= nil and hum ~= nil and root ~= nil and hum.Health > 0)
     }
 end
 
-local function isCombatTool(name)
-    if not name then return false end
-    local lower = string.lower(name)
-    return lower == "combat" or string.find(lower, "^combat%s") ~= nil
-end
-
 local function hasItemInInventory(itemName)
-    if not itemName or isCombatTool(itemName) then return false, nil end
+    if not itemName or isBlockedStyleName(itemName) then return false, nil end
     local lowerName = string.lower(itemName)
     local backpack = LocalPlayer:FindFirstChild("Backpack")
     local char = LocalPlayer.Character
     if backpack then
         for _, item in ipairs(backpack:GetChildren()) do
-            if not isCombatTool(item.Name) and string.find(string.lower(item.Name), lowerName) then
+            if not isBlockedStyleName(item.Name) and string.find(string.lower(item.Name), lowerName) then
                 return true, item
             end
         end
     end
     if char then
         for _, item in ipairs(char:GetChildren()) do
-            if not isCombatTool(item.Name) and string.find(string.lower(item.Name), lowerName) then
+            if not isBlockedStyleName(item.Name) and string.find(string.lower(item.Name), lowerName) then
                 return true, item
             end
         end
@@ -318,30 +323,14 @@ local function hasItemInInventory(itemName)
     return false, nil
 end
 
-local function hasGodhumanReal()
-    local found, _ = hasItemInInventory("Godhuman")
-    return found == true
-end
-
-local function getMaterialCount(matName)
-    local lowerName = string.lower(matName)
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    if backpack then
-        for _, item in ipairs(backpack:GetChildren()) do
-            if string.find(string.lower(item.Name), lowerName) then
-                local countVal = item:FindFirstChild("Count") or item:FindFirstChild("Value") or item:FindFirstChild("Quantity")
-                if countVal and typeof(countVal.Value) == "number" then return countVal.Value end
-                return 1
-            end
-        end
-    end
-    return 0
-end
-
 local function getToolMastery(tool)
     if not tool then return 0 end
-    local masteryVal = tool:FindFirstChild("Mastery") or tool:FindFirstChild("Level") or tool:FindFirstChild("Exp")
-    if masteryVal and typeof(masteryVal.Value) == "number" then return masteryVal.Value end
+    for _, name in ipairs({ "Mastery", "Level", "Exp", "CurrentMastery" }) do
+        local v = tool:FindFirstChild(name)
+        if v and typeof(v.Value) == "number" then return v.Value end
+    end
+    local attr = tool:GetAttribute("Mastery") or tool:GetAttribute("Level")
+    if typeof(attr) == "number" then return attr end
     return 0
 end
 
@@ -371,7 +360,7 @@ local function getQuestForLevel(level, sea)
     return chosen
 end
 
--- 5. TWEEN TỐC ĐỘ 250 + CHỐNG RƠI NƯỚC
+-- 5. TWEEN 250 + CHỐNG RƠI NƯỚC
 local activeTween = nil
 local isMovingWithNoclip = false
 
@@ -444,7 +433,7 @@ local function moveTo(rootPart, targetCFrame)
     isMovingWithNoclip = true
     setCharacterNoclip(LocalPlayer.Character, true)
 
-    local speed = math.clamp(Config.TweenSpeed or 250, 80, 260)
+    local speed = math.clamp(Config.TweenSpeed or 250, 80, 250)
     local duration = math.clamp(dist / speed, 0.08, 12)
     local ok, tw = pcall(function()
         return TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCFrame })
@@ -469,7 +458,7 @@ local function moveTo(rootPart, targetCFrame)
     pcall(function() rootPart.AssemblyLinearVelocity = Vector3.zero end)
 end
 
--- 6. HAKI, MUA ĐỒ & ĐÁNH NHANH
+-- 6. HAKI, STATS & ĐÁNH NHANH
 local lastHakiCheck = 0
 local lastKenCheck = 0
 local function ensureHaki()
@@ -560,7 +549,213 @@ local function performFastAttack(char)
     end
 end
 
--- 7. BRING MOB, AUTO EQUIP LOWEST MASTERY MELEE & FARM
+-- 7. QUẢN LÝ MELEE: TỰ ĐỔI KHI ĐỦ 400 MASTERY & TỰ MỞ TOÀN BỘ MELEE (TRỪ SANGUINE ART)
+local function getOwnedStylesWithMastery()
+    local ownedList = {}
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local char = LocalPlayer.Character
+
+    local function collect(container)
+        if not container then return end
+        for _, tool in ipairs(container:GetChildren()) do
+            if tool:IsA("Tool") and not isBlockedStyleName(tool.Name) then
+                local matched = false
+                for _, st in ipairs(Config.AllMeleeStyles) do
+                    if string.find(string.lower(tool.Name), string.lower(st.Name)) then
+                        matched = true
+                        break
+                    end
+                end
+                if matched or tool.ToolTip == "Melee" then
+                    table.insert(ownedList, {
+                        Tool = tool,
+                        Name = tool.Name,
+                        Mastery = getToolMastery(tool)
+                    })
+                end
+            end
+        end
+    end
+
+    collect(backpack)
+    collect(char)
+    return ownedList
+end
+
+local function pickStyleForFarming()
+    local owned = getOwnedStylesWithMastery()
+    if #owned == 0 then return nil end
+
+    -- Ưu tiên các style CHƯA đạt TargetMastery (400), sắp xếp Mastery thấp nhất lên trước
+    local underTarget = {}
+    for _, item in ipairs(owned) do
+        if item.Mastery < Config.TargetMastery then
+            table.insert(underTarget, item)
+        end
+    end
+
+    if #underTarget > 0 then
+        table.sort(underTarget, function(a, b) return a.Mastery < b.Mastery end)
+        return underTarget[1]
+    end
+
+    -- Nếu tất cả style đã >= 400 Mastery thì chọn style có Mastery thấp nhất để tiếp tục
+    table.sort(owned, function(a, b) return a.Mastery < b.Mastery end)
+    return owned[1]
+end
+
+local function equipToolObj(char, tool)
+    if not char or not tool then return nil end
+    if isBlockedStyleName(tool.Name) then return nil end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return nil end
+    if tool.Parent ~= char then
+        pcall(function() hum:EquipTool(tool) end)
+    end
+    return tool
+end
+
+local function equipBestFarmMelee(char, specificKeyword)
+    if not char then return nil end
+    if specificKeyword and not isBlockedStyleName(specificKeyword) then
+        local kw = string.lower(specificKeyword)
+        for _, item in ipairs(getOwnedStylesWithMastery()) do
+            if string.find(string.lower(item.Name), kw) then
+                -- Nếu style chỉ định đã >= 400 Mastery và bật tự đổi khi đủ 400 thì chuyển sang style chưa đủ 400
+                if Config.AutoSwitchAt400Mastery and item.Mastery >= Config.TargetMastery then
+                    local nextUnder = pickStyleForFarming()
+                    if nextUnder and nextUnder.Mastery < Config.TargetMastery then
+                        return equipToolObj(char, nextUnder.Tool)
+                    end
+                end
+                return equipToolObj(char, item.Tool)
+            end
+        end
+    end
+
+    local picked = pickStyleForFarming()
+    if picked and picked.Tool then
+        return equipToolObj(char, picked.Tool)
+    end
+    return nil
+end
+
+local function autoEquipOnActivate()
+    if not Config.Enabled or not Config.AutoEquipLowestStyleOnStart then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    equipBestFarmMelee(char)
+end
+
+local lastUnlockCheck = 0
+local function autoUnlockAllMeleeExceptSanguine(state)
+    if not Config.AutoUnlockAllMeleeExceptSanguine then return false end
+    if os.clock() - lastUnlockCheck < 5 then return false end
+    lastUnlockCheck = os.clock()
+
+    local commF = getCommF()
+    if not commF then return false end
+
+    for _, st in ipairs(Config.AllMeleeStyles) do
+        if not isBlockedStyleName(st.Name) and state.Sea >= st.Sea then
+            local owned = hasItemInInventory(st.Name)
+            if not owned then
+                pcall(function()
+                    commF:InvokeServer(table.unpack(st.BuyArgs))
+                end)
+            end
+        end
+    end
+    return false
+end
+
+-- 8. AUTO RANDOM TRÁI + CẤT KHO / VỨT TRÁI ĐÃ CÓ
+local lastFruitRollTime = 0
+local lastFruitStoreCheck = 0
+
+local function isFruitTool(tool)
+    if not tool or not tool:IsA("Tool") then return false end
+    local n = string.lower(tool.Name)
+    if isBlockedStyleName(tool.Name) then return false end
+    if string.find(n, "fruit") then return true end
+    if tool:FindFirstChild("Fruit") or tool:GetAttribute("Fruit") then return true end
+    -- Một số trái tên dạng "Light Fruit" hoặc "Dough-Dough Fruit"
+    return false
+end
+
+local function dropFruitTool(tool)
+    if not tool then return end
+    pcall(function()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and tool.Parent ~= char then
+            hum:EquipTool(tool)
+            task.wait(0.15)
+        end
+        for _, desc in ipairs(tool:GetDescendants()) do
+            if desc:IsA("RemoteEvent") then
+                pcall(function() desc:FireServer("Drop") end)
+            end
+        end
+        -- Phương án rơi vật phẩm chuẩn qua Backpack / Character
+        if tool.Parent == char or tool.Parent == LocalPlayer:FindFirstChild("Backpack") then
+            tool.Parent = workspace
+        end
+    end)
+end
+
+local function autoStoreOrDropFruits()
+    if not Config.AutoStoreOrDropFruit then return end
+    if os.clock() - lastFruitStoreCheck < 2 then return end
+    lastFruitStoreCheck = os.clock()
+
+    local commF = getCommF()
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local char = LocalPlayer.Character
+
+    local function processContainer(container)
+        if not container then return end
+        for _, item in ipairs(container:GetChildren()) do
+            if isFruitTool(item) then
+                local stored = false
+                if commF then
+                    local ok, res = pcall(function()
+                        return commF:InvokeServer("StoreFruit", item.Name, item)
+                    end)
+                    if ok and res ~= false then
+                        stored = true
+                    end
+                end
+                if not stored then
+                    -- Không cất được vào kho (thường do đã có trái đó trong kho) -> vứt đi
+                    setStatus("Vứt trái trùng", item.Name)
+                    dropFruitTool(item)
+                end
+            end
+        end
+    end
+
+    processContainer(backpack)
+    processContainer(char)
+end
+
+local function autoRandomFruit(state)
+    if not Config.AutoRandomFruit then return end
+    if os.clock() - lastFruitRollTime < Config.RandomFruitCooldown then return end
+    lastFruitRollTime = os.clock()
+
+    local commF = getCommF()
+    if not commF then return end
+
+    setStatus("Random trái", "")
+    pcall(function()
+        commF:InvokeServer("Cousin", "Buy")
+    end)
+    task.wait(0.4)
+    autoStoreOrDropFruits()
+end
+
+-- 9. BRING MOB, QUEST & FARM
 local function bringMobs(state, mobName, targetPos, radius)
     if not Config.AutoBringMob or not state.RootPart then return end
     radius = radius or Config.BringRadius
@@ -586,114 +781,6 @@ local function bringMobs(state, mobName, targetPos, radius)
             end
         end
     end
-end
-
-local function findLowestMasteryStyle(excludeCombat)
-    if excludeCombat == nil then excludeCombat = true end
-
-    local candidates = {}
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local char = LocalPlayer.Character
-
-    local function scanContainer(container)
-        if not container then return end
-        for _, tool in ipairs(container:GetChildren()) do
-            if tool:IsA("Tool") then
-                local name = tool.Name
-                if not (excludeCombat and isCombatTool(name)) then
-                    local isKnownStyle = false
-                    for _, st in ipairs(Config.GodhumanStyles) do
-                        if not isCombatTool(st.Name) and string.find(string.lower(name), string.lower(st.Name)) then
-                            isKnownStyle = true
-                            break
-                        end
-                    end
-
-                    if isKnownStyle or tool.ToolTip == "Melee" then
-                        table.insert(candidates, {
-                            Tool = tool,
-                            Name = name,
-                            Mastery = getToolMastery(tool),
-                            IsKnownStyle = isKnownStyle
-                        })
-                    end
-                end
-            end
-        end
-    end
-
-    scanContainer(backpack)
-    scanContainer(char)
-
-    if #candidates == 0 then return nil end
-
-    table.sort(candidates, function(a, b)
-        if a.IsKnownStyle ~= b.IsKnownStyle then return a.IsKnownStyle end
-        if a.Mastery ~= b.Mastery then return a.Mastery < b.Mastery end
-        return a.Name < b.Name
-    end)
-
-    return candidates[1]
-end
-
-local function equipMelee(char, specificKeyword)
-    if not char then return nil end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    if not hum or not backpack then return nil end
-
-    if specificKeyword and not isCombatTool(specificKeyword) then
-        local kw = string.lower(specificKeyword)
-        for _, tool in ipairs(char:GetChildren()) do
-            if tool:IsA("Tool") and not isCombatTool(tool.Name) and string.find(string.lower(tool.Name), kw) then return tool end
-        end
-        for _, tool in ipairs(backpack:GetChildren()) do
-            if tool:IsA("Tool") and not isCombatTool(tool.Name) and string.find(string.lower(tool.Name), kw) then
-                pcall(function() hum:EquipTool(tool) end)
-                return tool
-            end
-        end
-    end
-
-    for _, tool in ipairs(char:GetChildren()) do
-        if tool:IsA("Tool") and not isCombatTool(tool.Name) and tool.ToolTip == "Melee" then return tool end
-    end
-    for _, tool in ipairs(backpack:GetChildren()) do
-        if tool:IsA("Tool") and not isCombatTool(tool.Name) and tool.ToolTip == "Melee" then
-            pcall(function() hum:EquipTool(tool) end)
-            return tool
-        end
-    end
-    for _, tool in ipairs(backpack:GetChildren()) do
-        if tool:IsA("Tool") and not isCombatTool(tool.Name) then
-            pcall(function() hum:EquipTool(tool) end)
-            return tool
-        end
-    end
-    return nil
-end
-
-local function equipLowestMasteryMelee(char)
-    if not char then return nil end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if not hum then return nil end
-
-    local picked = findLowestMasteryStyle(true)
-    if picked and picked.Tool then
-        if picked.Tool.Parent ~= char then
-            pcall(function() hum:EquipTool(picked.Tool) end)
-        end
-        return picked.Tool
-    end
-
-    return equipMelee(char)
-end
-
-local function autoEquipOnActivate()
-    if not Config.Enabled or not Config.AutoEquipLowestStyleOnStart then return end
-    local char = LocalPlayer.Character
-    if not char then return end
-    equipLowestMasteryMelee(char)
 end
 
 local function findAliveMobByName(mobName)
@@ -751,13 +838,14 @@ local function takeQuest(state, quest)
     pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
 end
 
-local function farmMob(state, quest, customKeyword)
-    setStatus("Farm Lv." .. tostring(state.Level), quest.MobName)
-    if customKeyword then
-        equipMelee(state.Character, customKeyword)
-    else
-        equipLowestMasteryMelee(state.Character)
+local function farmMob(state, quest)
+    local activeStyle = pickStyleForFarming()
+    local detail = quest.MobName
+    if activeStyle then
+        detail = activeStyle.Name .. " (" .. tostring(activeStyle.Mastery) .. ")"
     end
+    setStatus("Sea " .. tostring(state.Sea) .. " • Lv." .. tostring(state.Level), detail)
+    equipBestFarmMelee(state.Character)
     ensureHaki()
     if not hasActiveQuest() then
         takeQuest(state, quest)
@@ -765,136 +853,7 @@ local function farmMob(state, quest, customKeyword)
     return attackTargetAtPos(state, quest.MobPos, quest.MobName)
 end
 
--- 8. FAST HOP (CHỈ HOP ĐÚNG PLACE SEA HIỆN TẠI, KHÔNG KÉO SEA 3 VỀ SEA 2)
-local FastHop = {
-    PlaceId = game.PlaceId, Queue = {}, Visited = { [game.JobId] = true },
-    LastFetchTime = 0, CacheDuration = 45, HopDelay = 3.5, LastHopAttempt = 0, ListenerConnected = false
-}
-
-local function hookTeleportFailed()
-    if FastHop.ListenerConnected then return end
-    FastHop.ListenerConnected = true
-    pcall(function()
-        TeleportService.TeleportInitFailed:Connect(function(player)
-            if player == LocalPlayer then FastHop.LastHopAttempt = 0 end
-        end)
-    end)
-end
-
-local function refillServerQueue(targetPlaceId)
-    local httpReq = (typeof(http_request) == "function" and http_request) or (typeof(request) == "function" and request) or (syn and syn.request)
-    if not httpReq then return end
-
-    local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Desc&limit=100", targetPlaceId)
-    local ok, res = pcall(function() return httpReq({ Url = url, Method = "GET" }) end)
-    if not (ok and res and res.Body) then return end
-
-    local decoded = nil
-    pcall(function() decoded = HttpService:JSONDecode(res.Body) end)
-    if not (decoded and decoded.data) then return end
-
-    local pool = {}
-    for _, srv in ipairs(decoded.data) do
-        if srv.id and srv.playing and srv.maxPlayers then
-            if srv.playing < srv.maxPlayers and srv.playing >= 3 and not FastHop.Visited[srv.id] then
-                table.insert(pool, { id = srv.id, playing = srv.playing })
-            end
-        end
-    end
-    table.sort(pool, function(a, b) return a.playing > b.playing end)
-    FastHop.Queue = {}
-    for _, item in ipairs(pool) do table.insert(FastHop.Queue, item.id) end
-    FastHop.LastFetchTime = os.clock()
-end
-
-function FastHop.HopNow(customPlaceId)
-    hookTeleportFailed()
-    local currentSea = getCurrentSea()
-    local targetPlace = customPlaceId or game.PlaceId
-    -- Ngăn tuyệt đối việc đang ở Sea 3 mà bị hop sang Sea 2
-    if currentSea == 3 and targetPlace == SeaPlaceIds.Sea2 then
-        targetPlace = SeaPlaceIds.Sea3
-    end
-
-    if FastHop.PlaceId ~= targetPlace then
-        FastHop.PlaceId = targetPlace
-        FastHop.Queue = {}
-        FastHop.LastFetchTime = 0
-    end
-    if os.clock() - FastHop.LastHopAttempt < FastHop.HopDelay then return true end
-
-    if #FastHop.Queue == 0 or (os.clock() - FastHop.LastFetchTime > FastHop.CacheDuration) then
-        setStatus("Lấy server", "Sea " .. tostring(currentSea))
-        refillServerQueue(targetPlace)
-    end
-
-    while #FastHop.Queue > 0 do
-        local nextJobId = table.remove(FastHop.Queue, 1)
-        if nextJobId and not FastHop.Visited[nextJobId] then
-            FastHop.Visited[nextJobId] = true
-            FastHop.LastHopAttempt = os.clock()
-            setStatus("Hop server", string.sub(tostring(nextJobId), 1, 8))
-            local ok = pcall(function() TeleportService:TeleportToPlaceInstance(targetPlace, nextJobId, LocalPlayer) end)
-            if ok then return true end
-        end
-    end
-
-    FastHop.LastHopAttempt = os.clock()
-    setStatus("Hop dự phòng", "Sea " .. tostring(currentSea))
-    pcall(function() TeleportService:Teleport(targetPlace, LocalPlayer) end)
-    return true
-end
-
--- 9. AUTO RAID (CHỈ KHI THIẾU F Ở SEA >= 2 VÀ LV >= 1100)
-local RaidModule = { LastChipBuyTime = 0, LastStartTime = 0, ActiveRaid = false }
-
-local function isInRaidInstance()
-    local mapFolder = workspace:FindFirstChild("Map")
-    if mapFolder then
-        for _, child in ipairs(mapFolder:GetChildren()) do
-            if string.find(string.lower(child.Name), "raid") then return true end
-        end
-    end
-    local enemies = workspace:FindFirstChild("Enemies")
-    if enemies then
-        for _, mob in ipairs(enemies:GetChildren()) do
-            if mob:GetAttribute("RaidBoss") or string.find(string.lower(mob.Name), "raid") then return true end
-        end
-    end
-    return false
-end
-
-function RaidModule.ShouldRun(state)
-    if state.Sea < 2 or state.Level < Config.RaidMinLevel then return false end
-    return state.Fragments < Config.MinFragmentsNeeded
-end
-
-function RaidModule.Step(state)
-    if not RaidModule.ShouldRun(state) then
-        RaidModule.ActiveRaid = false
-        return false
-    end
-    setStatus("Auto Raid", tostring(state.Fragments) .. " F")
-    equipLowestMasteryMelee(state.Character)
-    ensureHaki()
-    local commF = getCommF()
-    if isInRaidInstance() or RaidModule.ActiveRaid then
-        RaidModule.ActiveRaid = true
-        attackTargetAtPos(state, nil, nil)
-        return true
-    end
-    if commF and os.clock() - RaidModule.LastChipBuyTime > 8 then
-        RaidModule.LastChipBuyTime = os.clock()
-        pcall(function() commF:InvokeServer("RaidsNpc", "Select", "Flame") end)
-    end
-    if commF and os.clock() - RaidModule.LastStartTime > 5 then
-        RaidModule.LastStartTime = os.clock()
-        pcall(function() commF:InvokeServer("RaidsNpc", "Start") end)
-    end
-    return true
-end
-
--- 10. CHUYỂN SEA (CHỈ ĐI TIẾN SEA 1 -> SEA 2 -> SEA 3, KHÔNG BAO GIỜ LÙI SEA)
+-- 10. CHUYỂN SEA CHỈ TIẾN (KHÔNG BAO GIỜ LÙI SEA 3 VỀ SEA 2)
 local SeaTravel = { MissingBossSince = nil, LastSeaHopTime = 0 }
 SeaTravel.Data = {
     Sea1To2 = { RequiredLevel = 700, PlaceId = SeaPlaceIds.Sea1, BossName = "Ice Admiral", BossPos = Vector3.new(1340, 128, -1325), CheckRemoteArgs = { "DressrosaQuestNpc", "Check" }, TravelRemoteArg = "TravelDressrosa" },
@@ -918,8 +877,9 @@ local function attemptTravel(remoteArg)
     return ok and res ~= false
 end
 
-local function handleSeaQuestAndHop(state, info)
+function SeaTravel.Step(state)
     if state.Sea >= 3 then return end
+    local info = (state.Sea == 1) and SeaTravel.Data.Sea1To2 or SeaTravel.Data.Sea2To3
     local commF = getCommF()
     setStatus("Quest lên Sea", info.BossName)
     if attemptTravel(info.TravelRemoteArg) then SeaTravel.ResetBossTimer() task.wait(2) return end
@@ -929,7 +889,7 @@ local function handleSeaQuestAndHop(state, info)
     if boss then
         SeaTravel.ResetBossTimer()
         setStatus("Đánh boss Sea", info.BossName)
-        equipLowestMasteryMelee(state.Character)
+        equipBestFarmMelee(state.Character)
         ensureHaki()
         attackTargetAtPos(state, info.BossPos, info.BossName)
         attemptTravel(info.TravelRemoteArg)
@@ -938,225 +898,11 @@ local function handleSeaQuestAndHop(state, info)
 
     moveTo(state.RootPart, CFrame.new(info.BossPos + Vector3.new(0, Config.FarmOffsetY + 8, 0)))
     if not SeaTravel.MissingBossSince then SeaTravel.MissingBossSince = os.clock() return end
-
     local waited = os.clock() - SeaTravel.MissingBossSince
     setStatus("Chờ boss", info.BossName .. " " .. math.floor(waited) .. "s")
-    if waited >= Config.BossWaitBeforeHop and (os.clock() - SeaTravel.LastSeaHopTime >= Config.SeaHopCooldown) then
-        SeaTravel.LastSeaHopTime = os.clock()
-        SeaTravel.MissingBossSince = os.clock()
-        FastHop.HopNow(info.PlaceId)
-    end
 end
 
-function SeaTravel.Step(state)
-    if state.Sea == 1 and state.Level >= SeaTravel.Data.Sea1To2.RequiredLevel then handleSeaQuestAndHop(state, SeaTravel.Data.Sea1To2)
-    elseif state.Sea == 2 and state.Level >= SeaTravel.Data.Sea2To3.RequiredLevel then handleSeaQuestAndHop(state, SeaTravel.Data.Sea2To3) end
-end
-
--- 11. GODHUMAN & CDK (CHỈ BÁO ĐÃ LẤY KHI THỰC SỰ CÓ TRONG TÚI, KHÔNG KÉO SEA 3 VỀ SEA 2)
-local GodhumanModule = {
-    MaterialSources = {
-        { Name = "Dragon Scale", Need = 10, Priority = 1, Sea = 3, MobName = "Dragon Crew", MobPos = Vector3.new(6700, 400, -7150) },
-        { Name = "Fish Tail", Need = 20, Priority = 2, Sea = 3, MobName = "Fishman Raider", MobPos = Vector3.new(-10500, 330, -8450) },
-        { Name = "Mystic Droplet", Need = 10, Priority = 3, Sea = 2, MobName = "Water Fighter", MobPos = Vector3.new(-3380, 240, -10500) },
-        { Name = "Magma Ore", Need = 20, Priority = 4, Sea = 1, MobName = "Military Soldier", MobPos = Vector3.new(-5400, 15, 8450) }
-    }
-}
-
-function GodhumanModule.TryBuyGodhuman()
-    if hasGodhumanReal() then return true end
-    local commF = getCommF()
-    if not commF then return false end
-    pcall(function() commF:InvokeServer("BuyGodhuman") end)
-    task.wait(0.25)
-    return hasGodhumanReal()
-end
-
--- Chỉ lấy nguyên liệu thuộc đúng Sea hiện tại để không bao giờ nhảy Sea lung tung
-local function getNextMissingMaterialInCurrentSea(currentSea)
-    local missingList = {}
-    for _, mat in ipairs(GodhumanModule.MaterialSources) do
-        if mat.Sea == currentSea then
-            local have = getMaterialCount(mat.Name)
-            if have < mat.Need then
-                table.insert(missingList, { Data = mat, Remaining = mat.Need - have })
-            end
-        end
-    end
-    table.sort(missingList, function(a, b)
-        if a.Data.Priority ~= b.Data.Priority then return a.Data.Priority < b.Data.Priority end
-        return a.Remaining > b.Remaining
-    end)
-    return missingList[1] and missingList[1].Data or nil
-end
-
-local function findNextStyleNeedingMastery()
-    local list = {}
-    for _, st in ipairs(Config.GodhumanStyles) do
-        if not isCombatTool(st.Name) then
-            local owned, toolObj = hasItemInInventory(st.Name)
-            if owned and toolObj then
-                local mastery = getToolMastery(toolObj)
-                if mastery < Config.GodhumanTargetMastery then
-                    table.insert(list, { Style = st, Mastery = mastery })
-                end
-            end
-        end
-    end
-    table.sort(list, function(a, b) return a.Mastery < b.Mastery end)
-    if list[1] then
-        return list[1].Style, list[1].Mastery
-    end
-    return nil, 0
-end
-
-local function allStylesReachMastery()
-    for _, st in ipairs(Config.GodhumanStyles) do
-        if not isCombatTool(st.Name) then
-            local owned, toolObj = hasItemInInventory(st.Name)
-            if not owned then return false end
-            if getToolMastery(toolObj) < Config.GodhumanTargetMastery then
-                return false
-            end
-        end
-    end
-    return true
-end
-
-function GodhumanModule.Step(state, currentQuest)
-    local commF = getCommF()
-
-    if hasGodhumanReal() then
-        equipMelee(state.Character, "Godhuman")
-        return false
-    end
-
-    if Config.AutoBuyFightingStyles and commF then
-        for _, st in ipairs(Config.GodhumanStyles) do
-            if not isCombatTool(st.Name) and not hasItemInInventory(st.Name) then
-                pcall(function() commF:InvokeServer(table.unpack(st.BuyRemote)) end)
-            end
-        end
-    end
-
-    -- Thử mua Godhuman ở Sea 3; chỉ báo thành công khi thực sự đã có trong túi
-    if state.Sea == 3 and state.Level >= 1500 then
-        if GodhumanModule.TryBuyGodhuman() then
-            setStatus("Đã có Godhuman", "")
-            equipMelee(state.Character, "Godhuman")
-            return false
-        end
-    end
-
-    -- Còn style < 400 Mastery (trừ Combat) thì farm kết hợp cày Mastery
-    local nextStyle, curMastery = findNextStyleNeedingMastery()
-    if nextStyle then
-        setStatus("400M Godhuman", nextStyle.Name .. " (" .. tostring(curMastery) .. ")")
-        farmMob(state, currentQuest, nextStyle.Name)
-        return true
-    end
-
-    -- Đã đủ 400 Mastery các style: nếu đang ở Sea 3 thì farm nguyên liệu ngay tại Sea 3 (không lùi Sea)
-    if state.Sea == 3 and state.Level >= 1500 and allStylesReachMastery() then
-        local nextMat = getNextMissingMaterialInCurrentSea(state.Sea)
-        if nextMat then
-            setStatus("NL Godhuman", nextMat.Name)
-            equipLowestMasteryMelee(state.Character)
-            ensureHaki()
-            attackTargetAtPos(state, nextMat.MobPos, nextMat.MobName)
-            return true
-        end
-        if GodhumanModule.TryBuyGodhuman() then
-            setStatus("Đã có Godhuman", "")
-            return false
-        end
-    end
-
-    return false
-end
-
-local CdkModule = {
-    AltarPos = Vector3.new(-12350, 600, -6550),
-    FallbackMobName = "Reborn Skeleton", FallbackMobPos = Vector3.new(-8760, 140, 6150)
-}
-
-local function hasWeaponWithMastery(weaponName, minMastery)
-    local owned, toolObj = hasItemInInventory(weaponName)
-    if not owned then return false, 0 end
-    local mastery = getToolMastery(toolObj)
-    return mastery >= minMastery, mastery
-end
-
-function CdkModule.ShouldRun(state)
-    if hasItemInInventory("Cursed Dual Katana") then return false end
-    return state.Sea == 3 and state.Level >= Config.CdkRequiredLevel
-end
-
-function CdkModule.Step(state, currentQuest)
-    if not CdkModule.ShouldRun(state) then return false end
-    local yamaReady = hasWeaponWithMastery("Yama", Config.CdkRequiredMastery)
-    local tushitaReady = hasWeaponWithMastery("Tushita", Config.CdkRequiredMastery)
-    local commF = getCommF()
-
-    if hasItemInInventory("Yama") and not yamaReady then
-        setStatus("Mastery Yama", "CDK")
-        equipMelee(state.Character, "Yama") ensureHaki()
-        attackTargetAtPos(state, currentQuest and currentQuest.MobPos or CdkModule.FallbackMobPos, currentQuest and currentQuest.MobName or CdkModule.FallbackMobName)
-        return true
-    end
-
-    if hasItemInInventory("Tushita") and not tushitaReady then
-        setStatus("Mastery Tushita", "CDK")
-        equipMelee(state.Character, "Tushita") ensureHaki()
-        attackTargetAtPos(state, currentQuest and currentQuest.MobPos or CdkModule.FallbackMobPos, currentQuest and currentQuest.MobName or CdkModule.FallbackMobName)
-        return true
-    end
-
-    if yamaReady and tushitaReady then
-        setStatus("Nhận CDK", "")
-        moveTo(state.RootPart, CFrame.new(CdkModule.AltarPos + Vector3.new(0, 5, 0)))
-        if commF then
-            pcall(function() commF:InvokeServer("CDKQuest", "Progress") end)
-            pcall(function() commF:InvokeServer("CDKQuest", "Complete") end)
-        end
-        task.wait(0.6)
-        return true
-    end
-
-    setStatus("Lộ trình CDK", "")
-    equipLowestMasteryMelee(state.Character) ensureHaki()
-    attackTargetAtPos(state, CdkModule.FallbackMobPos, CdkModule.FallbackMobName)
-    return true
-end
-
--- 12. RIP INDRA HUNTER (CHỈ CHẠY Ở SEA 3)
-local RipIndraHunter = { ServerScanStart = os.clock(), SawBossInCurrentServer = false }
-
-function RipIndraHunter.OnCharacterReady()
-    RipIndraHunter.ServerScanStart = os.clock()
-    RipIndraHunter.SawBossInCurrentServer = false
-    SeaTravel.ResetBossTimer()
-end
-
-function RipIndraHunter.Step(state)
-    if state.Sea ~= 3 then return false end
-    local _, mRoot, mHum = findAliveMobByName("rip_indra")
-    if not mRoot then _, mRoot, mHum = findAliveMobByName("rip indra") end
-
-    if mRoot and mHum and mHum.Health > 0 then
-        RipIndraHunter.SawBossInCurrentServer = true
-        setStatus("Đánh Rip Indra", "")
-        equipLowestMasteryMelee(state.Character) ensureHaki()
-        local standPos = mRoot.Position + Vector3.new(0, Config.FarmOffsetY, 0)
-        moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
-        performFastAttack(state.Character)
-        return true
-    end
-
-    return false
-end
-
--- 13. MENU TỰ ĐỘNG HÓA TOÀN BỘ (KHÔNG DÙNG CÔNG TẮC ON/OFF RỜI RẠC)
+-- 11. MENU TỰ ĐỘNG HÓA TOÀN BỘ (DYNAMIC ISLAND)
 local function createDynamicIslandUI()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not playerGui then return end
@@ -1171,8 +917,8 @@ local function createDynamicIslandUI()
 
     local islandPill = Instance.new("TextButton")
     islandPill.Name = "IslandPill"
-    islandPill.Size = UDim2.new(0, 200, 0, 26)
-    islandPill.Position = UDim2.new(0.5, -100, 0, 8)
+    islandPill.Size = UDim2.new(0, 210, 0, 26)
+    islandPill.Position = UDim2.new(0.5, -105, 0, 8)
     islandPill.BackgroundColor3 = Color3.fromRGB(12, 14, 18)
     islandPill.BorderSizePixel = 0
     islandPill.Text = RuntimeStatus.Action
@@ -1188,8 +934,8 @@ local function createDynamicIslandUI()
 
     local panel = Instance.new("Frame")
     panel.Name = "IslandPanel"
-    panel.Size = UDim2.new(0, 212, 0, 152)
-    panel.Position = UDim2.new(0.5, -106, 0, 40)
+    panel.Size = UDim2.new(0, 216, 0, 134)
+    panel.Position = UDim2.new(0.5, -108, 0, 40)
     panel.BackgroundColor3 = Color3.fromRGB(15, 17, 22)
     panel.BorderSizePixel = 0
     panel.Visible = false
@@ -1211,10 +957,9 @@ local function createDynamicIslandUI()
 
     local modeButtons = {}
     local modes = {
-        { Key = "AUTO_ALL", Label = "Tự Động Hóa Tất Cả" },
-        { Key = "GODHUMAN_FIRST", Label = "Ưu Tiên Godhuman (400M)" },
-        { Key = "CDK_FIRST", Label = "Ưu Tiên CDK" },
-        { Key = "FARM_ONLY", Label = "Chỉ Farm Level / Sea" }
+        { Key = "AUTO_ALL", Label = "Auto All (Melee + Trái + Quest)" },
+        { Key = "MELEE_MASTER", Label = "Auto 400M & Mở Melee (Trừ Sang)" },
+        { Key = "FARM_ONLY", Label = "Auto Farm Level / Chuyển Sea" }
     }
 
     local function refreshModes()
@@ -1240,7 +985,7 @@ local function createDynamicIslandUI()
             Config.Enabled = true
             Config.AutoMode = m.Key
             refreshModes()
-            setStatus("Chế độ Auto", m.Label)
+            setStatus("Auto Mode", m.Label)
             task.delay(0.2, autoEquipOnActivate)
         end)
     end
@@ -1265,17 +1010,15 @@ local function createDynamicIslandUI()
     islandPill.MouseButton1Click:Connect(function()
         panel.Visible = not panel.Visible
         TweenService:Create(islandPill, TweenInfo.new(0.15), {
-            Size = panel.Visible and UDim2.new(0, 212, 0, 26) or UDim2.new(0, 200, 0, 26),
-            Position = panel.Visible and UDim2.new(0.5, -106, 0, 8) or UDim2.new(0.5, -100, 0, 8)
+            Size = panel.Visible and UDim2.new(0, 216, 0, 26) or UDim2.new(0, 210, 0, 26),
+            Position = panel.Visible and UDim2.new(0.5, -108, 0, 8) or UDim2.new(0.5, -105, 0, 8)
         }):Play()
     end)
 end
 
--- 14. LUỒNG TỰ ĐỘNG HÓA CHÍNH
+-- 12. LUỒNG CHẠY CHÍNH
 applyAfkOptimizations()
 updateBlackScreenOverlay()
-hookTeleportFailed()
-RipIndraHunter.OnCharacterReady()
 task.spawn(createDynamicIslandUI)
 task.delay(0.35, autoEquipOnActivate)
 
@@ -1283,7 +1026,6 @@ pcall(function()
     LocalPlayer.CharacterAdded:Connect(function(newChar)
         newChar:WaitForChild("HumanoidRootPart", 10)
         isMovingWithNoclip = false
-        RipIndraHunter.OnCharacterReady()
         task.spawn(createDynamicIslandUI)
         task.delay(0.35, autoEquipOnActivate)
     end)
@@ -1302,10 +1044,7 @@ task.spawn(function()
 
     while true do
         local waitTime = Config.LoopDelay
-
-        if not Config.Enabled then
-            Config.Enabled = true
-        end
+        Config.Enabled = true
 
         local ok, err = pcall(function()
             if Config.AutoSelectPirates and not isPiratesTeam() then
@@ -1327,16 +1066,10 @@ task.spawn(function()
             autoBuyHakiAndSkills(state)
             autoBuyShopGear()
 
-            if RipIndraHunter.Step(state) then
-                waitTime = 0.15
-                return
-            end
-
-            if RaidModule.ShouldRun(state) and Config.AutoMode ~= "FARM_ONLY" then
-                if RaidModule.Step(state) then
-                    waitTime = 0.15
-                    return
-                end
+            if Config.AutoMode ~= "FARM_ONLY" then
+                autoUnlockAllMeleeExceptSanguine(state)
+                autoRandomFruit(state)
+                autoStoreOrDropFruits()
             end
 
             if SeaTravel.ShouldRun(state) then
@@ -1346,18 +1079,6 @@ task.spawn(function()
             end
 
             local quest = getQuestForLevel(state.Level, state.Sea)
-
-            if Config.AutoMode == "CDK_FIRST" then
-                if CdkModule.Step(state, quest) then waitTime = 0.2 return end
-                if GodhumanModule.Step(state, quest) then waitTime = 0.2 return end
-            elseif Config.AutoMode == "FARM_ONLY" then
-                -- Bỏ qua Godhuman/CDK, farm Level & Sea trực tiếp
-            else
-                -- AUTO_ALL hoặc GODHUMAN_FIRST: chạy Godhuman nếu còn thiếu, nhưng không khóa CDK
-                if GodhumanModule.Step(state, quest) then waitTime = 0.2 return end
-                if CdkModule.Step(state, quest) then waitTime = 0.2 return end
-            end
-
             if not hasActiveQuest() then
                 takeQuest(state, quest)
                 waitTime = 0.2
@@ -1382,4 +1103,3 @@ task.spawn(function()
         task.wait(waitTime)
     end
 end)
-
