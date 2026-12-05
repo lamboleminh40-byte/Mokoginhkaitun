@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - TWEEN 115 + NO SEA BOUNCE + AUTO FARM BELI/FRAG FOR MELEE + LUCIOUS UI ]] --
+-- [[ MOKOGINH KAITUN - SMOOTH TWEEN + REAL BELI/FRAG + FULL INVENTORY SCAN + LUCIOUS UI ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -14,13 +14,13 @@ end)
 local LocalPlayer = Players.LocalPlayer
 local ScriptStartTime = os.clock()
 
--- 1. CẤU HÌNH AUTO 100% + TỰ CÀY BELI / FRAGMENT KHI THIẾU TIỀN MUA MELEE
+-- 1. CẤU HÌNH AUTO 100%
 local AUTO_CONFIG = {
     SelectTeamRetryDelay = 1.2,
     MaxTeamSelectAttempts = 12,
 
     TargetMastery = 400,
-    UnlockRetryInterval = 4.0,
+    UnlockRetryInterval = 5.0,
 
     AutoFarmResourceForMelee = true,
     FragBossNames = { "Ice Admiral", "Don Swan", "Cursed Captain", "Stone", "Diamond", "Jeremy", "Fajita" },
@@ -31,18 +31,17 @@ local AUTO_CONFIG = {
 
     StatPriority = { "Melee", "Defense" },
 
-    -- Toàn bộ Fighting Style (KHÔNG Combat, KHÔNG Sanguine Art) kèm mốc Beli & Fragments
     AllMeleeStyles = {
-        { Name = "Dark Step", Sea = 1, MinBeli = 150000, MinFrag = 0, BuyArgsList = { { "BuyBlackLeg" }, { "BuyDarkStep" } } },
-        { Name = "Electric", Sea = 1, MinBeli = 500000, MinFrag = 0, BuyArgsList = { { "BuyElectric" } } },
-        { Name = "Water Kung Fu", Sea = 1, MinBeli = 750000, MinFrag = 0, BuyArgsList = { { "BuyWaterKungFu" } } },
-        { Name = "Dragon Breath", Sea = 1, MinBeli = 0, MinFrag = 1500, BuyArgsList = { { "BuyDragonBreath" } } },
-        { Name = "Superhuman", Sea = 2, MinBeli = 3000000, MinFrag = 0, BuyArgsList = { { "BuySuperhuman" } } },
-        { Name = "Death Step", Sea = 2, MinBeli = 2500000, MinFrag = 5000, BuyArgsList = { { "BuyDeathStep" } } },
-        { Name = "Sharkman Karate", Sea = 2, MinBeli = 2500000, MinFrag = 5000, BuyArgsList = { { "BuySharkmanKarate" } } },
-        { Name = "Electric Claw", Sea = 3, MinBeli = 3000000, MinFrag = 5000, BuyArgsList = { { "BuyElectricClaw" } } },
-        { Name = "Dragon Talon", Sea = 3, MinBeli = 3000000, MinFrag = 5000, BuyArgsList = { { "BuyDragonTalon" } } },
-        { Name = "Godhuman", Sea = 3, MinBeli = 5000000, MinFrag = 5000, BuyArgsList = { { "BuyGodhuman" } } }
+        { Name = "Dark Step", Sea = 1, MinBeli = 150000, MinFrag = 0, Aliases = { "dark step", "black leg" }, BuyArgsList = { { "BuyBlackLeg" }, { "BuyDarkStep" } } },
+        { Name = "Electric", Sea = 1, MinBeli = 500000, MinFrag = 0, Aliases = { "electric" }, BuyArgsList = { { "BuyElectric" } } },
+        { Name = "Water Kung Fu", Sea = 1, MinBeli = 750000, MinFrag = 0, Aliases = { "water kung fu", "fishman karate" }, BuyArgsList = { { "BuyWaterKungFu" } } },
+        { Name = "Dragon Breath", Sea = 1, MinBeli = 0, MinFrag = 1500, Aliases = { "dragon breath" }, BuyArgsList = { { "BuyDragonBreath" } } },
+        { Name = "Superhuman", Sea = 2, MinBeli = 3000000, MinFrag = 0, Aliases = { "superhuman" }, BuyArgsList = { { "BuySuperhuman" } } },
+        { Name = "Death Step", Sea = 2, MinBeli = 2500000, MinFrag = 5000, Aliases = { "death step" }, BuyArgsList = { { "BuyDeathStep" } } },
+        { Name = "Sharkman Karate", Sea = 2, MinBeli = 2500000, MinFrag = 5000, Aliases = { "sharkman karate" }, BuyArgsList = { { "BuySharkmanKarate" } } },
+        { Name = "Electric Claw", Sea = 3, MinBeli = 3000000, MinFrag = 5000, Aliases = { "electric claw" }, BuyArgsList = { { "BuyElectricClaw" } } },
+        { Name = "Dragon Talon", Sea = 3, MinBeli = 3000000, MinFrag = 5000, Aliases = { "dragon talon" }, BuyArgsList = { { "BuyDragonTalon" } } },
+        { Name = "Godhuman", Sea = 3, MinBeli = 5000000, MinFrag = 5000, Aliases = { "godhuman" }, BuyArgsList = { { "BuyGodhuman" } } }
     },
 
     PurchasableGear = {
@@ -64,12 +63,12 @@ local AUTO_CONFIG = {
         { Name = "Bizarre Rifle", RemoteArgs = { "BuyItem", "Bizarre Rifle" } }
     },
 
-    TweenSpeed = 115,
+    TweenSpeed = 120,
     FarmOffsetY = 8.5,
     AttackInterval = 0.08,
     LoopDelay = 0.25,
     IdleWaitDelay = 0.6,
-    FpsCap = 24,
+    FpsCap = 30,
     LowGraphics = true,
     BlackScreenAFK = false
 }
@@ -118,6 +117,15 @@ local function setStatus(actionText, detailText)
     if typeof(uiRefreshCallback) == "function" then
         pcall(uiRefreshCallback)
     end
+end
+
+local function parseStatNumber(val)
+    if typeof(val) == "number" then return val end
+    if typeof(val) == "string" then
+        local cleaned = string.gsub(val, "[^%d%.%-]", "")
+        return tonumber(cleaned) or 0
+    end
+    return 0
 end
 
 local function formatNumberShort(num)
@@ -185,7 +193,7 @@ local function updateBlackScreenOverlay()
     end
 end
 
--- 3. NHẬN DIỆN SEA & TRẠNG THÁI NGƯỜI CHƠI
+-- 3. NHẬN DIỆN SEA, BELI, FRAGMENTS & TRẠNG THÁI
 local function getCommF()
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     return remotes and remotes:FindFirstChild("CommF_")
@@ -233,14 +241,43 @@ local function ensurePiratesTeam()
     return isPiratesTeam()
 end
 
+local function readCurrency(namesList)
+    local containers = {
+        LocalPlayer:FindFirstChild("Data"),
+        LocalPlayer:FindFirstChild("leaderstats"),
+        LocalPlayer
+    }
+    for _, cont in ipairs(containers) do
+        if cont then
+            for _, keyName in ipairs(namesList) do
+                local obj = cont:FindFirstChild(keyName)
+                if obj and (obj:IsA("ValueBase") or obj:IsA("IntValue") or obj:IsA("NumberValue") or obj:IsA("StringValue")) then
+                    local n = parseStatNumber(obj.Value)
+                    if n > 0 then return n end
+                end
+            end
+        end
+    end
+
+    -- Fallback đọc số tiền từ GUI nếu ValueObject tên khác
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    if playerGui then
+        for _, lbl in ipairs(playerGui:GetDescendants()) do
+            if lbl:IsA("TextLabel") then
+                local txt = lbl.Text or ""
+                if string.find(txt, "^%$%s*[%d,]+$") then
+                    local n = parseStatNumber(txt)
+                    if n > 0 then return n end
+                end
+            end
+        end
+    end
+    return 0
+end
+
 local function getPlayerLevel()
-    local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
-    local lvStat = leaderstats and (leaderstats:FindFirstChild("Level") or leaderstats:FindFirstChild("Lv."))
-    if lvStat and typeof(lvStat.Value) == "number" then return lvStat.Value end
-    local dataFolder = LocalPlayer:FindFirstChild("Data")
-    local dataLv = dataFolder and (dataFolder:FindFirstChild("Level") or dataFolder:FindFirstChild("Lv."))
-    if dataLv and typeof(dataLv.Value) == "number" then return dataLv.Value end
-    return 1
+    local lv = readCurrency({ "Level", "Lv.", "Lv" })
+    return lv > 0 and lv or 1
 end
 
 local function getPlayerRace()
@@ -276,10 +313,6 @@ local function getPlayerState()
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     local root = char and char:FindFirstChild("HumanoidRootPart")
-    local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
-    local beliStat = leaderstats and (leaderstats:FindFirstChild("Beli") or leaderstats:FindFirstChild("Money"))
-    local dataFolder = LocalPlayer:FindFirstChild("Data")
-    local fragStat = dataFolder and dataFolder:FindFirstChild("Fragments")
 
     return {
         Character = char,
@@ -287,29 +320,54 @@ local function getPlayerState()
         RootPart = root,
         Level = getPlayerLevel(),
         Race = getPlayerRace(),
-        Beli = beliStat and beliStat.Value or 0,
-        Fragments = fragStat and fragStat.Value or 0,
+        Beli = readCurrency({ "Beli", "Money", "Cash" }),
+        Fragments = readCurrency({ "Fragments", "Frag" }),
         Sea = detectSeaFromLocation(),
         Alive = (char ~= nil and hum ~= nil and root ~= nil and hum.Health > 0)
     }
 end
 
-local function hasItemInInventory(itemName)
-    if not itemName or isBlockedStyleName(itemName) then return false, nil end
-    local lowerName = string.lower(itemName)
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local char = LocalPlayer.Character
-    if backpack then
-        for _, item in ipairs(backpack:GetChildren()) do
-            if not isBlockedStyleName(item.Name) and string.find(string.lower(item.Name), lowerName) then
-                return true, item
+local function matchesStyleName(toolName, styleEntry)
+    if not toolName or not styleEntry then return false end
+    local lowerTool = string.lower(toolName)
+    if string.find(lowerTool, string.lower(styleEntry.Name), 1, true) then
+        return true
+    end
+    if styleEntry.Aliases then
+        for _, al in ipairs(styleEntry.Aliases) do
+            if string.find(lowerTool, string.lower(al), 1, true) then
+                return true
             end
         end
     end
-    if char then
-        for _, item in ipairs(char:GetChildren()) do
-            if not isBlockedStyleName(item.Name) and string.find(string.lower(item.Name), lowerName) then
-                return true, item
+    return false
+end
+
+local function isMeleeOwned(styleEntry)
+    if not styleEntry or isBlockedStyleName(styleEntry.Name) then return false end
+    local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
+    for _, cont in ipairs(containers) do
+        if cont then
+            for _, item in ipairs(cont:GetChildren()) do
+                if item:IsA("Tool") and not isBlockedStyleName(item.Name) and matchesStyleName(item.Name, styleEntry) then
+                    return true, item
+                end
+            end
+        end
+    end
+    return false, nil
+end
+
+local function hasItemInInventory(itemName)
+    if not itemName or isBlockedStyleName(itemName) then return false, nil end
+    local lowerName = string.lower(itemName)
+    local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
+    for _, cont in ipairs(containers) do
+        if cont then
+            for _, item in ipairs(cont:GetChildren()) do
+                if not isBlockedStyleName(item.Name) and string.find(string.lower(item.Name), lowerName, 1, true) then
+                    return true, item
+                end
             end
         end
     end
@@ -323,14 +381,15 @@ local function getToolMastery(tool)
         if desc:IsA("NumberValue") or desc:IsA("IntValue") then
             local dn = string.lower(desc.Name)
             if string.find(dn, "mastery") or string.find(dn, "level") or dn == "lv" then
-                if typeof(desc.Value) == "number" and desc.Value > 0 then return desc.Value end
+                local v = parseStatNumber(desc.Value)
+                if v > 0 then return v end
             end
         end
     end
 
     for _, attrName in ipairs({ "Mastery", "Level", "CurrentMastery" }) do
-        local av = tool:GetAttribute(attrName)
-        if typeof(av) == "number" and av > 0 then return av end
+        local av = parseStatNumber(tool:GetAttribute(attrName))
+        if av > 0 then return av end
     end
 
     local numInBracket = string.match(tostring(tool.Name), "%[(%d+)%]")
@@ -368,71 +427,52 @@ local function getQuestForLevel(level, sea)
     return chosen
 end
 
--- 4. TWEEN TỐC ĐỘ 115 + CHỐNG DỊCH CHUYỂN NGƯỢC VỀ CHỖ CŨ
+-- 4. TWEEN MƯỢT, KHÔNG GIẬT, CHỐNG KÉO VỀ CHỖ CŨ
 local activeTween = nil
-local isMovingWithNoclip = false
+local currentGoalPos = nil
+local isMovingSmooth = false
 
-local function setCharacterNoclip(char, enabled)
+local function getOrCreateMoverBV(rootPart)
+    if not rootPart then return nil end
+    local bv = rootPart:FindFirstChild("MokoginhSmoothBV")
+    if not bv then
+        bv = Instance.new("BodyVelocity")
+        bv.Name = "MokoginhSmoothBV"
+        bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+        bv.Velocity = Vector3.zero
+        bv.Parent = rootPart
+    end
+    return bv
+end
+
+local function clearMoverBV(rootPart)
+    if not rootPart then return end
+    local bv = rootPart:FindFirstChild("MokoginhSmoothBV")
+    if bv then pcall(function() bv:Destroy() end) end
+end
+
+local function applyNoclipStep(char, enabled)
     if not char then return end
     for _, part in ipairs(char:GetDescendants()) do
         if part:IsA("BasePart") then
             pcall(function()
                 part.CanCollide = not enabled
-                if enabled then
-                    part.AssemblyLinearVelocity = Vector3.zero
-                    part.AssemblyAngularVelocity = Vector3.zero
-                end
             end)
         end
     end
-end
-
-local function ensureAntiFallForce(rootPart)
-    if not rootPart then return end
-    local bv = rootPart:FindFirstChild("MokoginhAntiFallBV")
-    if not bv then
-        bv = Instance.new("BodyVelocity")
-        bv.Name = "MokoginhAntiFallBV"
-        bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-        bv.Velocity = Vector3.zero
-        bv.Parent = rootPart
-    else
-        bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-        bv.Velocity = Vector3.zero
-    end
-end
-
-local function clearAntiFallForce(rootPart)
-    if not rootPart then return end
-    local bv = rootPart:FindFirstChild("MokoginhAntiFallBV")
-    if bv then pcall(function() bv:Destroy() end) end
-end
-
-local function settleAtTarget(rootPart, targetCFrame)
-    if not rootPart or not rootPart.Parent then return end
-    pcall(function()
-        if activeTween then
-            activeTween:Cancel()
-            activeTween = nil
-        end
-        isMovingWithNoclip = false
-        setCharacterNoclip(LocalPlayer.Character, false)
-        ensureAntiFallForce(rootPart)
-        rootPart.AssemblyLinearVelocity = Vector3.zero
-        rootPart.AssemblyAngularVelocity = Vector3.zero
-        rootPart.CFrame = targetCFrame
-    end)
 end
 
 pcall(function()
     RunService.Stepped:Connect(function()
         local char = LocalPlayer.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
-        if isMovingWithNoclip and char and root then
-            setCharacterNoclip(char, true)
-            ensureAntiFallForce(root)
-        elseif root then
-            clearAntiFallForce(root)
+        if isMovingSmooth and char and root then
+            applyNoclipStep(char, true)
+            local bv = getOrCreateMoverBV(root)
+            if bv then bv.Velocity = Vector3.zero end
+        else
+            if char then applyNoclipStep(char, false) end
+            if root then clearMoverBV(root) end
         end
     end)
 end)
@@ -440,11 +480,26 @@ end)
 local function moveTo(rootPart, targetCFrame)
     if not rootPart or not rootPart.Parent then return end
 
-    ensureAntiFallForce(rootPart)
     local dist = (rootPart.Position - targetCFrame.Position).Magnitude
-    if dist <= 7 then
-        settleAtTarget(rootPart, targetCFrame)
+    if dist <= 6 then
+        if activeTween then
+            pcall(function() activeTween:Cancel() end)
+            activeTween = nil
+        end
+        isMovingSmooth = false
+        currentGoalPos = nil
+        pcall(function()
+            rootPart.AssemblyLinearVelocity = Vector3.zero
+            rootPart.CFrame = targetCFrame
+        end)
         return
+    end
+
+    -- Nếu đang tween tới đúng điểm gần đích này rồi thì để tween chạy tiếp, không hủy tạo lại
+    if activeTween and activeTween.PlaybackState == Enum.PlaybackState.Playing and currentGoalPos then
+        if (currentGoalPos - targetCFrame.Position).Magnitude <= 8 then
+            return
+        end
     end
 
     if activeTween then
@@ -452,11 +507,13 @@ local function moveTo(rootPart, targetCFrame)
         activeTween = nil
     end
 
-    isMovingWithNoclip = true
-    setCharacterNoclip(LocalPlayer.Character, true)
+    isMovingSmooth = true
+    currentGoalPos = targetCFrame.Position
+    getOrCreateMoverBV(rootPart)
+    applyNoclipStep(LocalPlayer.Character, true)
 
-    local speed = math.clamp(AUTO_CONFIG.TweenSpeed or 115, 50, 160)
-    local duration = math.clamp(dist / speed, 0.15, 25)
+    local speed = math.clamp(AUTO_CONFIG.TweenSpeed or 120, 60, 160)
+    local duration = math.clamp(dist / speed, 0.2, 30)
     local ok, tw = pcall(function()
         return TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCFrame })
     end)
@@ -464,24 +521,28 @@ local function moveTo(rootPart, targetCFrame)
     if ok and tw then
         activeTween = tw
         tw:Play()
-        local elapsed = 0
-        while tw.PlaybackState == Enum.PlaybackState.Playing and elapsed < duration + 0.15 do
+        while tw.PlaybackState == Enum.PlaybackState.Playing do
             if not rootPart.Parent then
                 pcall(function() tw:Cancel() end)
                 break
             end
-            ensureAntiFallForce(rootPart)
-            if (rootPart.Position - targetCFrame.Position).Magnitude <= 7 then
+            if (rootPart.Position - targetCFrame.Position).Magnitude <= 6 then
+                pcall(function() tw:Cancel() end)
                 break
             end
-            task.wait(0.05)
-            elapsed += 0.05
+            task.wait(0.06)
         end
     else
         pcall(function() rootPart.CFrame = targetCFrame end)
     end
 
-    settleAtTarget(rootPart, targetCFrame)
+    activeTween = nil
+    currentGoalPos = nil
+    isMovingSmooth = false
+    pcall(function()
+        rootPart.AssemblyLinearVelocity = Vector3.zero
+        rootPart.CFrame = targetCFrame
+    end)
 end
 
 -- 5. HAKI, STATS & ĐÁNH NHANH
@@ -571,36 +632,45 @@ local function performFastAttack(char)
     end
 end
 
--- 6. QUẢN LÝ MELEE, MUA KHI ĐỦ TIỀN & TỰ CÀY BELI / FRAGMENT KHI THIẾU
+-- 6. QUÉT ĐỦ VÕ & CÀY BELI / FRAGMENT CHỈ KHI CHƯA CÓ VÕ VÀ THIẾU TIỀN
+local function isMeleeTool(tool)
+    if not tool or not tool:IsA("Tool") or isBlockedStyleName(tool.Name) then return false end
+    if tool.ToolTip == "Melee" then return true end
+    for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
+        if matchesStyleName(tool.Name, st) then
+            return true
+        end
+    end
+    local lower = string.lower(tool.Name)
+    if string.find(lower, "step") or string.find(lower, "karate") or string.find(lower, "claw") or string.find(lower, "talon") or string.find(lower, "kung fu") or string.find(lower, "breath") or string.find(lower, "superhuman") or string.find(lower, "godhuman") then
+        return true
+    end
+    return false
+end
+
 local function getOwnedStylesWithMastery()
     local ownedList = {}
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local char = LocalPlayer.Character
+    local seenNames = {}
+    local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
 
-    local function collect(container)
-        if not container then return end
-        for _, tool in ipairs(container:GetChildren()) do
-            if tool:IsA("Tool") and not isBlockedStyleName(tool.Name) then
-                local matched = false
-                for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
-                    if string.find(string.lower(tool.Name), string.lower(st.Name)) then
-                        matched = true
-                        break
+    for _, container in ipairs(containers) do
+        if container then
+            for _, tool in ipairs(container:GetChildren()) do
+                if isMeleeTool(tool) then
+                    local key = string.lower(tool.Name)
+                    if not seenNames[key] then
+                        seenNames[key] = true
+                        table.insert(ownedList, {
+                            Tool = tool,
+                            Name = tool.Name,
+                            Mastery = getToolMastery(tool)
+                        })
                     end
-                end
-                if matched or tool.ToolTip == "Melee" then
-                    table.insert(ownedList, {
-                        Tool = tool,
-                        Name = tool.Name,
-                        Mastery = getToolMastery(tool)
-                    })
                 end
             end
         end
     end
 
-    collect(backpack)
-    collect(char)
     return ownedList
 end
 
@@ -630,7 +700,7 @@ local function equipToolObj(char, tool)
     if not hum then return nil end
 
     for _, equipped in ipairs(char:GetChildren()) do
-        if equipped:IsA("Tool") and equipped ~= tool and equipped.ToolTip == "Melee" then
+        if equipped:IsA("Tool") and equipped ~= tool and isMeleeTool(equipped) then
             pcall(function() equipped.Parent = LocalPlayer:FindFirstChild("Backpack") end)
         end
     end
@@ -666,7 +736,7 @@ local function autoUnlockCurrentSeaMelees(state)
 
     for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
         if not isBlockedStyleName(st.Name) and state.Sea >= st.Sea then
-            if not hasItemInInventory(st.Name) then
+            if not isMeleeOwned(st) then
                 local enoughBeli = state.Beli >= (st.MinBeli or 0)
                 local enoughFrag = state.Fragments >= (st.MinFrag or 0)
                 if enoughBeli and enoughFrag then
@@ -685,7 +755,7 @@ local function findAliveMobByName(mobName)
     if not enemies or not mobName then return nil, nil, nil end
     local lowerTarget = string.lower(mobName)
     for _, mob in ipairs(enemies:GetChildren()) do
-        if string.find(string.lower(mob.Name), lowerTarget) then
+        if string.find(string.lower(mob.Name), lowerTarget, 1, true) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local mHum = mob:FindFirstChildOfClass("Humanoid")
             if mRoot and mHum and mHum.Health > 0 then return mob, mRoot, mHum end
@@ -710,9 +780,9 @@ local function handleAutoFarmForMissingMelee(state, quest)
     if not AUTO_CONFIG.AutoFarmResourceForMelee then return false end
 
     for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
-        if not isBlockedStyleName(st.Name) and state.Sea >= st.Sea and not hasItemInInventory(st.Name) then
-            local needBeli = state.Beli < (st.MinBeli or 0)
-            local needFrag = state.Fragments < (st.MinFrag or 0)
+        if not isBlockedStyleName(st.Name) and state.Sea >= st.Sea and not isMeleeOwned(st) then
+            local needFrag = (st.MinFrag or 0) > 0 and state.Fragments < st.MinFrag
+            local needBeli = (st.MinBeli or 0) > 0 and state.Beli < st.MinBeli
 
             if needFrag then
                 setStatus("Cày Frag • " .. st.Name, formatNumberShort(state.Fragments) .. "/" .. formatNumberShort(st.MinFrag))
@@ -778,7 +848,7 @@ local function findActiveFactoryTarget()
     if enemies then
         for _, obj in ipairs(enemies:GetChildren()) do
             local n = string.lower(obj.Name)
-            if string.find(n, "core") or string.find(n, "factory") then
+            if string.find(n, "core", 1, true) or string.find(n, "factory", 1, true) then
                 local root = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
                 local hum = obj:FindFirstChildOfClass("Humanoid")
                 if root and (not hum or hum.Health > 0) then
@@ -792,7 +862,7 @@ local function findActiveFactoryTarget()
     if mapFolder then
         for _, obj in ipairs(mapFolder:GetDescendants()) do
             local n = string.lower(obj.Name)
-            if n == "core" or string.find(n, "factorycore") then
+            if n == "core" or string.find(n, "factorycore", 1, true) then
                 if obj:IsA("BasePart") then
                     return obj, nil
                 end
@@ -833,7 +903,7 @@ local function isFruitTool(tool)
     if not tool or not tool:IsA("Tool") then return false end
     local n = string.lower(tool.Name)
     if isBlockedStyleName(tool.Name) then return false end
-    if string.find(n, "fruit") then return true end
+    if string.find(n, "fruit", 1, true) then return true end
     if tool:FindFirstChild("Fruit") or tool:GetAttribute("Fruit") then return true end
     return false
 end
@@ -906,7 +976,7 @@ local function bringMobs(state, mobName, targetPos, radius)
     local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -AUTO_CONFIG.FarmOffsetY + 1.5, -3.5)
 
     for _, mob in ipairs(enemies:GetChildren()) do
-        if string.find(string.lower(mob.Name), string.lower(mobName)) then
+        if string.find(string.lower(mob.Name), string.lower(mobName), 1, true) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local mHum = mob:FindFirstChildOfClass("Humanoid")
             if mRoot and mHum and mHum.Health > 0 then
@@ -929,7 +999,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
 
     if enemies then
         for _, mob in ipairs(enemies:GetChildren()) do
-            if not mobName or string.find(string.lower(mob.Name), string.lower(mobName)) then
+            if not mobName or string.find(string.lower(mob.Name), string.lower(mobName), 1, true) then
                 local mRoot = mob:FindFirstChild("HumanoidRootPart")
                 local mHum = mob:FindFirstChildOfClass("Humanoid")
                 if mRoot and mHum and mHum.Health > 0 then
@@ -945,7 +1015,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
         local mHum = bestMob:FindFirstChildOfClass("Humanoid")
         if mRoot and mHum and mHum.Health > 0 then
             local standPos = mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0)
-            if (state.RootPart.Position - standPos).Magnitude > 7 then
+            if (state.RootPart.Position - standPos).Magnitude > 6 then
                 moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
             else
                 pcall(function()
@@ -961,7 +1031,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
 
     if targetPos then
         local waitSpot = targetPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 6, 0)
-        if (state.RootPart.Position - waitSpot).Magnitude > 7 then
+        if (state.RootPart.Position - waitSpot).Magnitude > 6 then
             moveTo(state.RootPart, CFrame.new(waitSpot))
         end
     end
@@ -989,7 +1059,7 @@ local function farmMob(state, quest)
     return attackTargetAtPos(state, quest.MobPos, quest.MobName)
 end
 
--- 10. CHUYỂN SEA CHỈ TIẾN KHI ĐỦ LEVEL (KHÔNG NHẢY LÙI / KHÔNG NHẢY LẶP)
+-- 10. CHUYỂN SEA CHỈ TIẾN KHI ĐỦ LEVEL
 local SeaTravel = { LastTravelTry = 0 }
 SeaTravel.Data = {
     Sea1To2 = { RequiredLevel = 700, BossName = "Ice Admiral", BossPos = Vector3.new(1340, 128, -1325), CheckRemoteArgs = { "DressrosaQuestNpc", "Check" }, TravelRemoteArg = "TravelDressrosa" },
@@ -1034,7 +1104,23 @@ function SeaTravel.Step(state)
     setStatus("Chờ boss", info.BossName)
 end
 
--- 11. GIAO DIỆN BẢNG KIỂU LUCIOUS KAITUN
+-- 11. QUÉT ĐỦ TẤT CẢ VÕ & VẬT PHẨM TRONG KHO / NHÂN VẬT
+local function classifyTool(tool)
+    local lower = string.lower(tool.Name)
+    if isFruitTool(tool) then return "Fruit" end
+    if isMeleeTool(tool) then return "Melee" end
+    if tool.ToolTip == "Sword" or string.find(lower, "sword", 1, true) or string.find(lower, "katana", 1, true) or string.find(lower, "blade", 1, true) or string.find(lower, "bisento", 1, true) or string.find(lower, "cutlass", 1, true) or string.find(lower, "trident", 1, true) or string.find(lower, "anchor", 1, true) or string.find(lower, "cdk", 1, true) or string.find(lower, "ttk", 1, true) then
+        return "Sword"
+    end
+    if tool.ToolTip == "Gun" or string.find(lower, "gun", 1, true) or string.find(lower, "rifle", 1, true) or string.find(lower, "pistol", 1, true) or string.find(lower, "flintlock", 1, true) or string.find(lower, "musket", 1, true) or string.find(lower, "cannon", 1, true) or string.find(lower, "kabucha", 1, true) or string.find(lower, "bow", 1, true) or string.find(lower, "guitar", 1, true) then
+        return "Gun"
+    end
+    if string.find(lower, "scale", 1, true) or string.find(lower, "tail", 1, true) or string.find(lower, "ore", 1, true) or string.find(lower, "droplet", 1, true) or string.find(lower, "cocoa", 1, true) or string.find(lower, "gold", 1, true) or string.find(lower, "scrap", 1, true) or string.find(lower, "leather", 1, true) or string.find(lower, "magnet", 1, true) then
+        return "Material"
+    end
+    return "Item"
+end
+
 local function collectInventoryByCategory()
     local buckets = {
         Melee = {},
@@ -1045,41 +1131,55 @@ local function collectInventoryByCategory()
         Item = {}
     }
 
+    local seen = {}
     local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
     for _, cont in ipairs(containers) do
         if cont then
             for _, item in ipairs(cont:GetChildren()) do
                 if item:IsA("Tool") and not isBlockedStyleName(item.Name) then
-                    local entry = {
-                        Name = item.Name,
-                        Mastery = getToolMastery(item)
-                    }
-                    if isFruitTool(item) then
-                        table.insert(buckets.Fruit, entry)
-                    elseif item.ToolTip == "Melee" then
-                        table.insert(buckets.Melee, entry)
-                    elseif item.ToolTip == "Sword" then
-                        table.insert(buckets.Sword, entry)
-                    elseif item.ToolTip == "Gun" then
-                        table.insert(buckets.Gun, entry)
-                    else
-                        table.insert(buckets.Item, entry)
+                    local cat = classifyTool(item)
+                    local dedupKey = cat .. "::" .. string.lower(item.Name)
+                    if not seen[dedupKey] then
+                        seen[dedupKey] = true
+                        table.insert(buckets[cat], {
+                            Name = item.Name,
+                            Mastery = getToolMastery(item)
+                        })
                     end
                 end
             end
         end
     end
 
-    for _, mName in ipairs({ "Dragon Scale", "Fish Tail", "Mystic Droplet", "Magma Ore", "Fool's Gold", "Conjured Cocoa" }) do
-        local found = hasItemInInventory(mName)
-        if found then
-            table.insert(buckets.Material, { Name = mName, Mastery = 0 })
+    -- Quét thêm các vật phẩm/nguyên liệu nằm trong Data hoặc Backpack không phải Tool
+    local extraFolders = { LocalPlayer:FindFirstChild("Data"), LocalPlayer:FindFirstChild("Backpack") }
+    for _, folder in ipairs(extraFolders) do
+        if folder then
+            for _, child in ipairs(folder:GetChildren()) do
+                if not child:IsA("Tool") and not isBlockedStyleName(child.Name) then
+                    local qty = 1
+                    if child:IsA("ValueBase") then
+                        qty = parseStatNumber(child.Value)
+                    end
+                    if qty > 0 then
+                        local lower = string.lower(child.Name)
+                        if string.find(lower, "scale", 1, true) or string.find(lower, "tail", 1, true) or string.find(lower, "ore", 1, true) or string.find(lower, "droplet", 1, true) or string.find(lower, "cocoa", 1, true) or string.find(lower, "gold", 1, true) or string.find(lower, "scrap", 1, true) or string.find(lower, "leather", 1, true) or string.find(lower, "magnet", 1, true) then
+                            local key = "Material::" .. lower
+                            if not seen[key] then
+                                seen[key] = true
+                                table.insert(buckets.Material, { Name = child.Name .. (qty > 1 and (" (x" .. tostring(math.floor(qty)) .. ")") or ""), Mastery = 0 })
+                            end
+                        end
+                    end
+                end
+            end
         end
     end
 
     return buckets
 end
 
+-- 12. GIAO DIỆN BẢNG KIỂU LUCIOUS KAITUN
 local function createLuciousStyleUI()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not playerGui then return end
@@ -1208,7 +1308,7 @@ local function createLuciousStyleUI()
     accSub.Position = UDim2.new(0, 8, 1, -20)
     accSub.BackgroundTransparency = 1
     accSub.TextXAlignment = Enum.TextXAlignment.Left
-    accSub.Text = "Tween: 115 • Auto All"
+    accSub.Text = "Tween: 120 • Auto All"
     accSub.TextColor3 = Color3.fromRGB(115, 210, 165)
     accSub.Font = Enum.Font.Gotham
     accSub.TextSize = 9
@@ -1317,15 +1417,13 @@ local function createLuciousStyleUI()
     invListScroll.BackgroundTransparency = 1
     invListScroll.ScrollBarThickness = 3
     invListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-    local listLayout = Instance.new("UIListLayout", invListScroll)
-    listLayout.Padding = UDim.new(0, 3)
 
-    local function rebuildInventoryList()
+    local function rebuildInventoryList(buckets)
         for _, child in ipairs(invListScroll:GetChildren()) do
             if child:IsA("TextLabel") then child:Destroy() end
         end
 
-        local buckets = collectInventoryByCategory()
+        buckets = buckets or collectInventoryByCategory()
         local items = buckets[activeTab] or {}
         if #items == 0 then
             local emptyLbl = Instance.new("TextLabel", invListScroll)
@@ -1337,9 +1435,10 @@ local function createLuciousStyleUI()
             emptyLbl.TextSize = 9
             Instance.new("UICorner", emptyLbl).CornerRadius = UDim.new(0, 5)
         else
-            for _, it in ipairs(items) do
+            for idx, it in ipairs(items) do
                 local row = Instance.new("TextLabel", invListScroll)
                 row.Size = UDim2.new(1, 0, 0, 22)
+                row.Position = UDim2.new(0, 0, 0, (idx - 1) * 25)
                 row.BackgroundColor3 = Color3.fromRGB(30, 38, 52)
                 row.TextXAlignment = Enum.TextXAlignment.Left
                 row.Text = "  " .. it.Name .. (it.Mastery > 0 and ("  •  Mas " .. tostring(it.Mastery)) or "")
@@ -1349,7 +1448,7 @@ local function createLuciousStyleUI()
                 Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
             end
         end
-        invListScroll.CanvasSize = UDim2.new(0, 0, 0, #items * 25 + 6)
+        invListScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(1, #items) * 25 + 6)
     end
 
     local tabNames = { "Melee", "Sword", "Gun", "Fruit", "Material", "Item" }
@@ -1379,6 +1478,8 @@ local function createLuciousStyleUI()
 
     uiRefreshCallback = function()
         local st = getPlayerState()
+        local buckets = collectInventoryByCategory()
+
         lvBig.Text = tostring(st.Level)
         seaRaceLbl.Text = "SEA\nSea " .. tostring(st.Sea) .. "\nRACE\n" .. tostring(st.Race)
         accSub.Text = "Tween: " .. tostring(AUTO_CONFIG.TweenSpeed) .. " • " .. RuntimeStatus.Detail
@@ -1395,13 +1496,24 @@ local function createLuciousStyleUI()
         milestoneLabels[3].Text = (st.Sea == 2) and "Factory: Sea 2" or "Factory"
         milestoneLabels[4].Text = "Auto Beli/Frag"
 
-        local styles = getOwnedStylesWithMastery()
-        table.sort(styles, function(a, b) return a.Mastery > b.Mastery end)
+        -- Quét cả võ và vũ khí khác để hiển thị Top Weapons
+        local allWeapons = {}
+        for _, w in ipairs(buckets.Melee) do table.insert(allWeapons, w) end
+        for _, w in ipairs(buckets.Sword) do table.insert(allWeapons, w) end
+        for _, w in ipairs(buckets.Gun) do table.insert(allWeapons, w) end
+        table.sort(allWeapons, function(a, b) return a.Mastery > b.Mastery end)
+
         local lines = {}
-        for i = 1, math.min(3, #styles) do
-            table.insert(lines, styles[i].Name .. " • Mas " .. tostring(styles[i].Mastery))
+        for i = 1, math.min(3, #allWeapons) do
+            table.insert(lines, allWeapons[i].Name .. " • Mas " .. tostring(allWeapons[i].Mastery))
         end
-        topWepText.Text = (#lines > 0) and table.concat(lines, "\n") or "Chưa có Melee"
+        topWepText.Text = (#lines > 0) and table.concat(lines, "\n") or "Chưa có vũ khí"
+
+        -- Cập nhật số lượng trên từng tab
+        for _, tName in ipairs(tabNames) do
+            local cnt = #(buckets[tName] or {})
+            tabButtons[tName].Text = tName .. (cnt > 0 and (" (" .. tostring(cnt) .. ")") or "")
+        end
 
         local fpsNow = math.floor(1 / math.max(RunService.RenderStepped:Wait(), 0.001))
         statBoxes.BELI.Text = "BELI: " .. formatNumberShort(st.Beli)
@@ -1409,13 +1521,13 @@ local function createLuciousStyleUI()
         statBoxes.FPS.Text = "FPS: " .. tostring(math.clamp(fpsNow, 1, 240))
         statBoxes.UPTIME.Text = "TIME: " .. formatUptime(os.clock() - ScriptStartTime)
 
-        rebuildInventoryList()
+        rebuildInventoryList(buckets)
     end
 
     rebuildInventoryList()
 end
 
--- 12. LUỒNG TỰ ĐỘNG HÓA 100%
+-- 13. LUỒNG TỰ ĐỘNG HÓA 100%
 applyAfkOptimizations()
 updateBlackScreenOverlay()
 task.spawn(createLuciousStyleUI)
@@ -1424,7 +1536,8 @@ task.delay(0.35, autoEquipOnActivate)
 pcall(function()
     LocalPlayer.CharacterAdded:Connect(function(newChar)
         newChar:WaitForChild("HumanoidRootPart", 10)
-        isMovingWithNoclip = false
+        isMovingSmooth = false
+        currentGoalPos = nil
         task.spawn(createLuciousStyleUI)
         task.delay(0.35, autoEquipOnActivate)
     end)
@@ -1454,7 +1567,8 @@ task.spawn(function()
 
             local state = getPlayerState()
             if not state.Alive then
-                isMovingWithNoclip = false
+                isMovingSmooth = false
+                currentGoalPos = nil
                 setStatus("Chờ hồi sinh", "")
                 waitTime = AUTO_CONFIG.IdleWaitDelay
                 return
@@ -1498,9 +1612,10 @@ task.spawn(function()
         end)
 
         if not ok then
-            isMovingWithNoclip = false
-            setCharacterNoclip(LocalPlayer.Character, false)
-            clearAntiFallForce(LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"))
+            isMovingSmooth = false
+            currentGoalPos = nil
+            applyNoclipStep(LocalPlayer.Character, false)
+            clearMoverBV(LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"))
             setStatus("Auto 100%", "Khôi phục")
             warn("[Mokoginh Kaitun Error]:", tostring(err))
             waitTime = AUTO_CONFIG.IdleWaitDelay
