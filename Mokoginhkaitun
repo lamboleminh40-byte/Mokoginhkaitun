@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - FULL AUTO + STATUS UI + TOGGLES ]] --
+-- [[ MOKOGINH KAITUN - NO V4 ALL-IN-ONE SYSTEM ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -10,7 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local LocalPlayer = Players.LocalPlayer
 
--- 1. CẤU HÌNH TỔNG HỢP
+-- 1. CẤU HÌNH TỔNG HỢP (KHÔNG CÓ V4)
 local Config = {
     Enabled = true,
     AutoSelectPirates = true,
@@ -110,12 +110,8 @@ local QuestData = {
     { Sea = 3, MinLv = 1500, MaxLv = 2600, NpcPos = Vector3.new(-290, 45, 5580), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobPos = Vector3.new(-290, 45, 5580) }
 }
 
--- 2. TRẠNG THÁI HIỂN THỊ TRÊN UI
-local RuntimeStatus = {
-    Action = "Đang khởi động...",
-    Detail = ""
-}
-
+-- 2. HÀM HIỂN THỊ TRẠNG THÁI
+local RuntimeStatus = { Action = "Khởi động...", Detail = "" }
 local statusLabelRef = nil
 local function setStatus(actionText, detailText)
     RuntimeStatus.Action = actionText or "Đang chạy..."
@@ -131,24 +127,20 @@ local function setStatus(actionText, detailText)
     end
 end
 
--- 3. TỐI ƯU AFK & CHỐNG IDLE
+-- 3. TỐI ƯU AFK
 local function applyAfkOptimizations()
     if typeof(setfpscap) == "function" and Config.FpsCap and Config.FpsCap > 0 then
         pcall(function() setfpscap(Config.FpsCap) end)
     end
-
     if Config.LowGraphics then
         pcall(function()
             Lighting.GlobalShadows = false
             Lighting.FogEnd = 9e9
             for _, effect in ipairs(Lighting:GetChildren()) do
-                if effect:IsA("PostEffect") or effect:IsA("Atmosphere") then
-                    effect.Enabled = false
-                end
+                if effect:IsA("PostEffect") or effect:IsA("Atmosphere") then effect.Enabled = false end
             end
         end)
     end
-
     pcall(function()
         LocalPlayer.Idled:Connect(function()
             pcall(function()
@@ -162,7 +154,6 @@ end
 local function updateBlackScreenOverlay()
     local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
     if not playerGui then return end
-
     local existing = playerGui:FindFirstChild("MokoginhBlackScreen")
     if Config.BlackScreenAFK then
         if not existing then
@@ -193,7 +184,7 @@ local function updateBlackScreenOverlay()
     end
 end
 
--- 4. HÀM TIỆN ÍCH CỐT LÕI
+-- 4. HÀM CỐT LÕI & NHẬN DIỆN SEA CHÍNH XÁC
 local function getCommF()
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     return remotes and remotes:FindFirstChild("CommF_")
@@ -206,7 +197,6 @@ end
 local function tryClickPirateGuiButton()
     local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
     if not playerGui then return end
-
     for _, gui in ipairs(playerGui:GetChildren()) do
         if gui:IsA("ScreenGui") and gui.Name ~= "MokoginhMenuUI" then
             for _, desc in ipairs(gui:GetDescendants()) do
@@ -227,37 +217,46 @@ local function tryClickPirateGuiButton()
 end
 
 local function ensurePiratesTeam()
-    if not Config.AutoSelectPirates or isPiratesTeam() then
-        return true
-    end
-
+    if not Config.AutoSelectPirates or isPiratesTeam() then return true end
     local commF = getCommF()
-    if commF then
-        pcall(function() commF:InvokeServer("SetTeam", "Pirates") end)
-    end
+    if commF then pcall(function() commF:InvokeServer("SetTeam", "Pirates") end) end
     tryClickPirateGuiButton()
     return isPiratesTeam()
-end
-
-local function getCurrentSea()
-    if game.PlaceId == SeaPlaceIds.Sea1 then return 1 end
-    if game.PlaceId == SeaPlaceIds.Sea2 then return 2 end
-    if game.PlaceId == SeaPlaceIds.Sea3 then return 3 end
-    return 1
 end
 
 local function getPlayerLevel()
     local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
     local lvStat = leaderstats and (leaderstats:FindFirstChild("Level") or leaderstats:FindFirstChild("Lv."))
-    if lvStat and typeof(lvStat.Value) == "number" then
-        return lvStat.Value
-    end
-
+    if lvStat and typeof(lvStat.Value) == "number" then return lvStat.Value end
     local dataFolder = LocalPlayer:FindFirstChild("Data")
     local dataLv = dataFolder and (dataFolder:FindFirstChild("Level") or dataFolder:FindFirstChild("Lv."))
-    if dataLv and typeof(dataLv.Value) == "number" then
-        return dataLv.Value
+    if dataLv and typeof(dataLv.Value) == "number" then return dataLv.Value end
+    return 1
+end
+
+local function detectSeaFromWorkspace()
+    local mapFolder = workspace:FindFirstChild("Map")
+    if mapFolder then
+        for _, child in ipairs(mapFolder:GetChildren()) do
+            local n = string.lower(child.Name)
+            if string.find(n, "port") or string.find(n, "hydra") or string.find(n, "castle") or string.find(n, "tiki") or string.find(n, "haunted") then
+                return 3
+            end
+            if string.find(n, "dressrosa") or string.find(n, "green") or string.find(n, "cafe") or string.find(n, "swan") or string.find(n, "graveyard") then
+                return 2
+            end
+        end
     end
+    return nil
+end
+
+local function getCurrentSea()
+    local wsSea = detectSeaFromWorkspace()
+    if wsSea then return wsSea end
+    if game.PlaceId == SeaPlaceIds.Sea3 then return 3 end
+    if game.PlaceId == SeaPlaceIds.Sea2 then return 2 end
+    if game.PlaceId == SeaPlaceIds.Sea1 then return 1 end
+    if getPlayerLevel() >= 1500 then return 3 end
     return 1
 end
 
@@ -286,19 +285,14 @@ local function hasItemInInventory(itemName)
     local lowerName = string.lower(itemName)
     local backpack = LocalPlayer:FindFirstChild("Backpack")
     local char = LocalPlayer.Character
-
     if backpack then
         for _, item in ipairs(backpack:GetChildren()) do
-            if string.find(string.lower(item.Name), lowerName) then
-                return true, item
-            end
+            if string.find(string.lower(item.Name), lowerName) then return true, item end
         end
     end
     if char then
         for _, item in ipairs(char:GetChildren()) do
-            if string.find(string.lower(item.Name), lowerName) then
-                return true, item
-            end
+            if string.find(string.lower(item.Name), lowerName) then return true, item end
         end
     end
     return false, nil
@@ -311,9 +305,7 @@ local function getMaterialCount(matName)
         for _, item in ipairs(backpack:GetChildren()) do
             if string.find(string.lower(item.Name), lowerName) then
                 local countVal = item:FindFirstChild("Count") or item:FindFirstChild("Value") or item:FindFirstChild("Quantity")
-                if countVal and typeof(countVal.Value) == "number" then
-                    return countVal.Value
-                end
+                if countVal and typeof(countVal.Value) == "number" then return countVal.Value end
                 return 1
             end
         end
@@ -324,9 +316,7 @@ end
 local function getToolMastery(tool)
     if not tool then return 0 end
     local masteryVal = tool:FindFirstChild("Mastery") or tool:FindFirstChild("Level") or tool:FindFirstChild("Exp")
-    if masteryVal and typeof(masteryVal.Value) == "number" then
-        return masteryVal.Value
-    end
+    if masteryVal and typeof(masteryVal.Value) == "number" then return masteryVal.Value end
     return 0
 end
 
@@ -342,34 +332,25 @@ local function getQuestForLevel(level, sea)
     for _, q in ipairs(QuestData) do
         if q.Sea == sea and level >= q.MinLv then
             chosen = q
-            if level <= q.MaxLv then
-                return q
-            end
+            if level <= q.MaxLv then return q end
         end
     end
     return chosen or QuestData[1]
 end
 
--- 5. DI CHUYỂN MƯỢT & KHÔNG KẸT VÒNG LẶP
+-- 5. DI CHUYỂN MƯỢT TWEEN
 local activeTween = nil
 local function moveTo(rootPart, targetCFrame)
     if not rootPart or not rootPart.Parent then return end
 
     local dist = (rootPart.Position - targetCFrame.Position).Magnitude
     if dist < 5 then
-        if activeTween then
-            pcall(function() activeTween:Cancel() end)
-            activeTween = nil
-        end
+        if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
         pcall(function() rootPart.CFrame = targetCFrame end)
         return
     end
 
-    if activeTween then
-        pcall(function() activeTween:Cancel() end)
-        activeTween = nil
-    end
-
+    if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
     local duration = math.clamp(dist / math.max(Config.TweenSpeed, 60), 0.06, 4.5)
     local ok, tw = pcall(function()
         return TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCFrame })
@@ -380,10 +361,7 @@ local function moveTo(rootPart, targetCFrame)
         tw:Play()
         local elapsed = 0
         while tw.PlaybackState == Enum.PlaybackState.Playing and elapsed < duration + 0.15 do
-            if not Config.Enabled or not rootPart.Parent then
-                pcall(function() tw:Cancel() end)
-                break
-            end
+            if not Config.Enabled or not rootPart.Parent then pcall(function() tw:Cancel() end) break end
             task.wait(0.05)
             elapsed += 0.05
         end
@@ -392,10 +370,9 @@ local function moveTo(rootPart, targetCFrame)
     end
 end
 
--- 6. AUTO HAKI (BUSO + OBSERVATION) & AUTO MUA ĐỒ
+-- 6. AUTO HAKI & MUA ĐỒ
 local lastHakiCheck = 0
 local lastKenCheck = 0
-
 local function ensureHaki()
     if not Config.AutoHaki then return end
     local char = LocalPlayer.Character
@@ -404,27 +381,16 @@ local function ensureHaki()
 
     if os.clock() - lastHakiCheck >= 2 then
         lastHakiCheck = os.clock()
-        if not char:FindFirstChild("HasBuso") and commF then
-            pcall(function() commF:InvokeServer("Buso") end)
-        end
+        if not char:FindFirstChild("HasBuso") and commF then pcall(function() commF:InvokeServer("Buso") end) end
     end
 
     if Config.AutoObservationHaki and os.clock() - lastKenCheck >= 4 then
         lastKenCheck = os.clock()
         local kenActive = false
-        local obsFlag = char:FindFirstChild("KenEnabled")
-            or char:FindFirstChild("Observation")
-            or LocalPlayer:FindFirstChild("KenEnabled")
-
-        if obsFlag and (obsFlag.Value == true or obsFlag:GetAttribute("Enabled") == true) then
-            kenActive = true
-        elseif char:GetAttribute("KenEnabled") == true or char:GetAttribute("ObservationEnabled") == true then
-            kenActive = true
-        end
-
-        if not kenActive and commF then
-            pcall(function() commF:InvokeServer("Ken", true) end)
-        end
+        local obsFlag = char:FindFirstChild("KenEnabled") or char:FindFirstChild("Observation") or LocalPlayer:FindFirstChild("KenEnabled")
+        if obsFlag and (obsFlag.Value == true or obsFlag:GetAttribute("Enabled") == true) then kenActive = true
+        elseif char:GetAttribute("KenEnabled") == true or char:GetAttribute("ObservationEnabled") == true then kenActive = true end
+        if not kenActive and commF then pcall(function() commF:InvokeServer("Ken", true) end) end
     end
 end
 
@@ -433,7 +399,6 @@ local function autoBuyHakiAndSkills(state)
     if not Config.AutoBuyHakiSkills then return end
     if os.clock() - lastHakiSkillBuy < 4 then return end
     lastHakiSkillBuy = os.clock()
-
     local commF = getCommF()
     if not commF then return end
 
@@ -443,12 +408,9 @@ local function autoBuyHakiAndSkills(state)
         { Flag = "HasBuso", MinBeli = 25000, Args = { "Buso" } },
         { Flag = "HasSoru", MinBeli = 100000, Args = { "BuyHaki", "Soru" } }
     }
-
     for _, sk in ipairs(skillChecks) do
         local hasSk = char and char:FindFirstChild(sk.Flag) ~= nil
-        if not hasSk and state.Beli >= sk.MinBeli then
-            pcall(function() commF:InvokeServer(table.unpack(sk.Args)) end)
-        end
+        if not hasSk and state.Beli >= sk.MinBeli then pcall(function() commF:InvokeServer(table.unpack(sk.Args)) end) end
     end
 end
 
@@ -457,14 +419,10 @@ local function autoBuyShopGear()
     if not Config.AutoBuyShopGear then return end
     if os.clock() - lastGearBuy < 5 then return end
     lastGearBuy = os.clock()
-
     local commF = getCommF()
     if not commF then return end
-
     for _, gear in ipairs(Config.PurchasableGear) do
-        if not hasItemInInventory(gear.Name) then
-            pcall(function() commF:InvokeServer(table.unpack(gear.RemoteArgs)) end)
-        end
+        if not hasItemInInventory(gear.Name) then pcall(function() commF:InvokeServer(table.unpack(gear.RemoteArgs)) end) end
     end
 end
 
@@ -473,20 +431,17 @@ local function autoAddStats()
     if not Config.AutoStats then return end
     if os.clock() - lastStatCheck < 1.5 then return end
     lastStatCheck = os.clock()
-
     local dataFolder = LocalPlayer:FindFirstChild("Data")
     local points = dataFolder and dataFolder:FindFirstChild("Points")
     if points and points.Value > 0 then
         local commF = getCommF()
         if commF then
-            for _, statName in ipairs(Config.StatPriority) do
-                pcall(function() commF:InvokeServer("AddPoint", statName, 1) end)
-            end
+            for _, statName in ipairs(Config.StatPriority) do pcall(function() commF:InvokeServer("AddPoint", statName, 1) end) end
         end
     end
 end
 
--- 7. BRING MOB + EQUIP MELEE + FARM
+-- 7. BRING MOB & FARM
 local function bringMobs(state, mobName, targetPos, radius)
     if not Config.AutoBringMob or not state.RootPart then return end
     radius = radius or Config.BringRadius
@@ -523,9 +478,7 @@ local function equipMelee(char, specificKeyword)
     if specificKeyword then
         local kw = string.lower(specificKeyword)
         for _, tool in ipairs(char:GetChildren()) do
-            if tool:IsA("Tool") and string.find(string.lower(tool.Name), kw) then
-                return tool
-            end
+            if tool:IsA("Tool") and string.find(string.lower(tool.Name), kw) then return tool end
         end
         for _, tool in ipairs(backpack:GetChildren()) do
             if tool:IsA("Tool") and string.find(string.lower(tool.Name), kw) then
@@ -536,38 +489,28 @@ local function equipMelee(char, specificKeyword)
     end
 
     for _, tool in ipairs(char:GetChildren()) do
-        if tool:IsA("Tool") and tool.ToolTip == "Melee" then
-            return tool
-        end
+        if tool:IsA("Tool") and tool.ToolTip == "Melee" then return tool end
     end
-
     for _, tool in ipairs(backpack:GetChildren()) do
         if tool:IsA("Tool") and tool.ToolTip == "Melee" then
             pcall(function() hum:EquipTool(tool) end)
             return tool
         end
     end
-
     local firstTool = backpack:FindFirstChildOfClass("Tool")
-    if firstTool then
-        pcall(function() hum:EquipTool(firstTool) end)
-        return firstTool
-    end
+    if firstTool then pcall(function() hum:EquipTool(firstTool) end) return firstTool end
     return nil
 end
 
 local function findAliveMobByName(mobName)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies or not mobName then return nil, nil, nil end
-
     local lowerTarget = string.lower(mobName)
     for _, mob in ipairs(enemies:GetChildren()) do
         if string.find(string.lower(mob.Name), lowerTarget) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local mHum = mob:FindFirstChildOfClass("Humanoid")
-            if mRoot and mHum and mHum.Health > 0 then
-                return mob, mRoot, mHum
-            end
+            if mRoot and mHum and mHum.Health > 0 then return mob, mRoot, mHum end
         end
     end
     return nil, nil, nil
@@ -584,10 +527,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
                 local mHum = mob:FindFirstChildOfClass("Humanoid")
                 if mRoot and mHum and mHum.Health > 0 then
                     local dist = (mRoot.Position - state.RootPart.Position).Magnitude
-                    if dist < bestDist then
-                        bestDist = dist
-                        bestMob = mob
-                    end
+                    if dist < bestDist then bestDist = dist bestMob = mob end
                 end
             end
         end
@@ -602,24 +542,20 @@ local function attackTargetAtPos(state, targetPos, mobName)
             bringMobs(state, mobName, mRoot.Position, Config.BringRadius)
 
             for _, child in ipairs(state.Character:GetChildren()) do
-                if child:IsA("Tool") and typeof(child.Activate) == "function" then
-                    pcall(function() child:Activate() end)
-                end
+                if child:IsA("Tool") and typeof(child.Activate) == "function" then pcall(function() child:Activate() end) end
             end
             return true
         end
     end
 
-    if targetPos then
-        moveTo(state.RootPart, CFrame.new(targetPos + Vector3.new(0, Config.FarmOffsetY + 6, 0)))
-    end
+    if targetPos then moveTo(state.RootPart, CFrame.new(targetPos + Vector3.new(0, Config.FarmOffsetY + 6, 0))) end
     return false
 end
 
 local function takeQuest(state, quest)
     local commF = getCommF()
     if not commF then return end
-    setStatus("Nhận nhiệm vụ", quest.QuestName)
+    setStatus("Nhận quest", quest.QuestName)
     moveTo(state.RootPart, CFrame.new(quest.NpcPos + Vector3.new(0, 4, 0)))
     pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
 end
@@ -633,34 +569,22 @@ end
 
 -- 8. FAST HOP
 local FastHop = {
-    PlaceId = SeaPlaceIds.Sea3,
-    Queue = {},
-    Visited = { [game.JobId] = true },
-    LastFetchTime = 0,
-    CacheDuration = 45,
-    HopDelay = 2.5,
-    LastHopAttempt = 0,
-    ListenerConnected = false
+    PlaceId = SeaPlaceIds.Sea3, Queue = {}, Visited = { [game.JobId] = true },
+    LastFetchTime = 0, CacheDuration = 45, HopDelay = 2.5, LastHopAttempt = 0, ListenerConnected = false
 }
 
 local function hookTeleportFailed()
     if FastHop.ListenerConnected then return end
     FastHop.ListenerConnected = true
-
     pcall(function()
         TeleportService.TeleportInitFailed:Connect(function(player, teleportResult, errorMessage)
-            if player == LocalPlayer then
-                warn("[FastHop] Teleport lỗi:", tostring(teleportResult), tostring(errorMessage))
-                FastHop.LastHopAttempt = 0
-            end
+            if player == LocalPlayer then FastHop.LastHopAttempt = 0 end
         end)
     end)
 end
 
 local function refillServerQueue(targetPlaceId)
-    local httpReq = (typeof(http_request) == "function" and http_request)
-        or (typeof(request) == "function" and request)
-        or (syn and syn.request)
+    local httpReq = (typeof(http_request) == "function" and http_request) or (typeof(request) == "function" and request) or (syn and syn.request)
     if not httpReq then return end
 
     local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Desc&limit=100", targetPlaceId)
@@ -679,31 +603,24 @@ local function refillServerQueue(targetPlaceId)
             end
         end
     end
-
     table.sort(pool, function(a, b) return a.playing > b.playing end)
     FastHop.Queue = {}
-    for _, item in ipairs(pool) do
-        table.insert(FastHop.Queue, item.id)
-    end
+    for _, item in ipairs(pool) do table.insert(FastHop.Queue, item.id) end
     FastHop.LastFetchTime = os.clock()
 end
 
 function FastHop.HopNow(customPlaceId)
     hookTeleportFailed()
     local targetPlace = customPlaceId or game.PlaceId
-
     if FastHop.PlaceId ~= targetPlace then
         FastHop.PlaceId = targetPlace
         FastHop.Queue = {}
         FastHop.LastFetchTime = 0
     end
-
-    if os.clock() - FastHop.LastHopAttempt < FastHop.HopDelay then
-        return true
-    end
+    if os.clock() - FastHop.LastHopAttempt < FastHop.HopDelay then return true end
 
     if #FastHop.Queue == 0 or (os.clock() - FastHop.LastFetchTime > FastHop.CacheDuration) then
-        setStatus("Đang lấy danh sách server", "FastHop")
+        setStatus("Lấy danh sách server", "FastHop")
         refillServerQueue(targetPlace)
     end
 
@@ -713,10 +630,7 @@ function FastHop.HopNow(customPlaceId)
             FastHop.Visited[nextJobId] = true
             FastHop.LastHopAttempt = os.clock()
             setStatus("Đang hop server", string.sub(tostring(nextJobId), 1, 8))
-
-            local ok = pcall(function()
-                TeleportService:TeleportToPlaceInstance(targetPlace, nextJobId, LocalPlayer)
-            end)
+            local ok = pcall(function() TeleportService:TeleportToPlaceInstance(targetPlace, nextJobId, LocalPlayer) end)
             if ok then return true end
         end
     end
@@ -727,12 +641,8 @@ function FastHop.HopNow(customPlaceId)
     return true
 end
 
--- 9. AUTO RAID KHI THIẾU F
-local RaidModule = {
-    LastChipBuyTime = 0,
-    LastStartTime = 0,
-    ActiveRaid = false
-}
+-- 9. AUTO RAID KHI THIẾU FRAGMENTS (F)
+local RaidModule = { LastChipBuyTime = 0, LastStartTime = 0, ActiveRaid = false }
 
 local function isInRaidInstance()
     local mapFolder = workspace:FindFirstChild("Map")
@@ -744,9 +654,7 @@ local function isInRaidInstance()
     local enemies = workspace:FindFirstChild("Enemies")
     if enemies then
         for _, mob in ipairs(enemies:GetChildren()) do
-            if mob:GetAttribute("RaidBoss") or string.find(string.lower(mob.Name), "raid") then
-                return true
-            end
+            if mob:GetAttribute("RaidBoss") or string.find(string.lower(mob.Name), "raid") then return true end
         end
     end
     return false
@@ -763,18 +671,15 @@ function RaidModule.Step(state)
         RaidModule.ActiveRaid = false
         return false
     end
-
     setStatus("Auto Raid kiếm Fragments", tostring(state.Fragments) .. " F")
     equipMelee(state.Character)
     ensureHaki()
-
     local commF = getCommF()
     if isInRaidInstance() or RaidModule.ActiveRaid then
         RaidModule.ActiveRaid = true
         attackTargetAtPos(state, nil, nil)
         return true
     end
-
     if commF and os.clock() - RaidModule.LastChipBuyTime > 8 then
         RaidModule.LastChipBuyTime = os.clock()
         pcall(function() commF:InvokeServer("RaidsNpc", "Select", "Flame") end)
@@ -786,37 +691,18 @@ function RaidModule.Step(state)
     return true
 end
 
--- 10. CHUYỂN SEA (700 & 1500) + HOP KHI THIẾU BOSS
-local SeaTravel = {
-    MissingBossSince = nil,
-    LastSeaHopTime = 0
-}
-
+-- 10. CHUYỂN SEA (CHỈ CHẠY KHI THỰC SỰ Ở SEA 1/2)
+local SeaTravel = { MissingBossSince = nil, LastSeaHopTime = 0 }
 SeaTravel.Data = {
-    Sea1To2 = {
-        RequiredLevel = 700,
-        PlaceId = SeaPlaceIds.Sea1,
-        BossName = "Ice Admiral",
-        BossPos = Vector3.new(1340, 128, -1325),
-        CheckRemoteArgs = { "DressrosaQuestNpc", "Check" },
-        TravelRemoteArg = "TravelDressrosa"
-    },
-    Sea2To3 = {
-        RequiredLevel = 1500,
-        PlaceId = SeaPlaceIds.Sea2,
-        BossName = "Don Swan",
-        BossPos = Vector3.new(2285, 15, 905),
-        CheckRemoteArgs = { "ZouQuestNpc", "Check" },
-        TravelRemoteArg = "TravelZou"
-    }
+    Sea1To2 = { RequiredLevel = 700, PlaceId = SeaPlaceIds.Sea1, BossName = "Ice Admiral", BossPos = Vector3.new(1340, 128, -1325), CheckRemoteArgs = { "DressrosaQuestNpc", "Check" }, TravelRemoteArg = "TravelDressrosa" },
+    Sea2To3 = { RequiredLevel = 1500, PlaceId = SeaPlaceIds.Sea2, BossName = "Don Swan", BossPos = Vector3.new(2285, 15, 905), CheckRemoteArgs = { "ZouQuestNpc", "Check" }, TravelRemoteArg = "TravelZou" }
 }
 
-function SeaTravel.ResetBossTimer()
-    SeaTravel.MissingBossSince = nil
-end
+function SeaTravel.ResetBossTimer() SeaTravel.MissingBossSince = nil end
 
 function SeaTravel.ShouldRun(state)
     if not Config.AutoSeaTravel then return false end
+    if state.Sea >= 3 then return false end
     if state.Sea == 1 and state.Level >= SeaTravel.Data.Sea1To2.RequiredLevel then return true end
     if state.Sea == 2 and state.Level >= SeaTravel.Data.Sea2To3.RequiredLevel then return true end
     return false
@@ -832,16 +718,8 @@ end
 local function handleSeaQuestAndHop(state, info)
     local commF = getCommF()
     setStatus("Quest chuyển Sea", info.BossName)
-
-    if attemptTravel(info.TravelRemoteArg) then
-        SeaTravel.ResetBossTimer()
-        task.wait(2)
-        return
-    end
-
-    if commF and info.CheckRemoteArgs then
-        pcall(function() commF:InvokeServer(table.unpack(info.CheckRemoteArgs)) end)
-    end
+    if attemptTravel(info.TravelRemoteArg) then SeaTravel.ResetBossTimer() task.wait(2) return end
+    if commF and info.CheckRemoteArgs then pcall(function() commF:InvokeServer(table.unpack(info.CheckRemoteArgs)) end) end
 
     local boss = findAliveMobByName(info.BossName)
     if boss then
@@ -855,14 +733,10 @@ local function handleSeaQuestAndHop(state, info)
     end
 
     moveTo(state.RootPart, CFrame.new(info.BossPos + Vector3.new(0, Config.FarmOffsetY + 8, 0)))
-    if not SeaTravel.MissingBossSince then
-        SeaTravel.MissingBossSince = os.clock()
-        return
-    end
+    if not SeaTravel.MissingBossSince then SeaTravel.MissingBossSince = os.clock() return end
 
     local waited = os.clock() - SeaTravel.MissingBossSince
     setStatus("Chờ boss chuyển Sea", info.BossName .. " " .. math.floor(waited) .. "s")
-
     if waited >= Config.BossWaitBeforeHop and (os.clock() - SeaTravel.LastSeaHopTime >= Config.SeaHopCooldown) then
         SeaTravel.LastSeaHopTime = os.clock()
         SeaTravel.MissingBossSince = os.clock()
@@ -871,11 +745,8 @@ local function handleSeaQuestAndHop(state, info)
 end
 
 function SeaTravel.Step(state)
-    if state.Sea == 1 and state.Level >= SeaTravel.Data.Sea1To2.RequiredLevel then
-        handleSeaQuestAndHop(state, SeaTravel.Data.Sea1To2)
-    elseif state.Sea == 2 and state.Level >= SeaTravel.Data.Sea2To3.RequiredLevel then
-        handleSeaQuestAndHop(state, SeaTravel.Data.Sea2To3)
-    end
+    if state.Sea == 1 and state.Level >= SeaTravel.Data.Sea1To2.RequiredLevel then handleSeaQuestAndHop(state, SeaTravel.Data.Sea1To2)
+    elseif state.Sea == 2 and state.Level >= SeaTravel.Data.Sea2To3.RequiredLevel then handleSeaQuestAndHop(state, SeaTravel.Data.Sea2To3) end
 end
 
 -- 11. GODHUMAN & CDK
@@ -899,9 +770,7 @@ local function getNextMissingMaterial()
     local missingList = {}
     for _, mat in ipairs(GodhumanModule.MaterialSources) do
         local have = getMaterialCount(mat.Name)
-        if have < mat.Need then
-            table.insert(missingList, { Data = mat, Remaining = mat.Need - have })
-        end
+        if have < mat.Need then table.insert(missingList, { Data = mat, Remaining = mat.Need - have }) end
     end
     table.sort(missingList, function(a, b)
         if a.Data.Priority ~= b.Data.Priority then return a.Data.Priority < b.Data.Priority end
@@ -913,56 +782,35 @@ end
 function GodhumanModule.Step(state, currentQuest)
     if not Config.AutoGodhuman then return false end
     local commF = getCommF()
-
-    if hasItemInInventory("Godhuman") then
-        equipMelee(state.Character, "Godhuman")
-        return false
-    end
-
+    if hasItemInInventory("Godhuman") then equipMelee(state.Character, "Godhuman") return false end
     if state.Sea == 3 and state.Level >= 1500 then
-        if GodhumanModule.TryBuyGodhuman() then
-            setStatus("Đã mua Godhuman", "")
-            task.wait(1)
-            return true
-        end
+        if GodhumanModule.TryBuyGodhuman() then setStatus("Đã mua Godhuman", "") task.wait(1) return true end
     end
-
     if Config.AutoBuyFightingStyles and commF then
         for _, st in ipairs(Config.GodhumanStyles) do
-            if not hasItemInInventory(st.Name) then
-                pcall(function() commF:InvokeServer(table.unpack(st.BuyRemote)) end)
-            end
+            if not hasItemInInventory(st.Name) then pcall(function() commF:InvokeServer(table.unpack(st.BuyRemote)) end) end
         end
     end
-
     if state.Sea == 3 and state.Level >= 1500 then
         local nextMat = getNextMissingMaterial()
         if nextMat then
             if state.Sea ~= nextMat.Sea and nextMat.TravelArg and commF then
-                pcall(function() commF:InvokeServer(nextMat.TravelArg) end)
-                task.wait(2)
-                return true
+                pcall(function() commF:InvokeServer(nextMat.TravelArg) end) task.wait(2) return true
             end
             setStatus("Farm nguyên liệu Godhuman", nextMat.Name)
-            equipMelee(state.Character)
-            ensureHaki()
+            equipMelee(state.Character) ensureHaki()
             attackTargetAtPos(state, nextMat.MobPos, nextMat.MobName)
             return true
         end
     end
-
     for _, st in ipairs(Config.GodhumanStyles) do
         local owned, toolObj = hasItemInInventory(st.Name)
         if owned and toolObj then
             local mastery = getToolMastery(toolObj)
             if mastery > 0 and mastery < 400 then
                 setStatus("Kéo 400 Mastery Godhuman", st.Name .. " " .. tostring(mastery))
-                equipMelee(state.Character, st.Name)
-                ensureHaki()
-                if currentQuest then
-                    attackTargetAtPos(state, currentQuest.MobPos, currentQuest.MobName)
-                    return true
-                end
+                equipMelee(state.Character, st.Name) ensureHaki()
+                if currentQuest then attackTargetAtPos(state, currentQuest.MobPos, currentQuest.MobName) return true end
             end
         end
     end
@@ -970,11 +818,8 @@ function GodhumanModule.Step(state, currentQuest)
 end
 
 local CdkModule = {
-    RequiredLevel = 2200,
-    RequiredMastery = 350,
-    AltarPos = Vector3.new(-12350, 600, -6550),
-    FallbackMobName = "Reborn Skeleton",
-    FallbackMobPos = Vector3.new(-8760, 140, 6150)
+    RequiredLevel = 2200, RequiredMastery = 350, AltarPos = Vector3.new(-12350, 600, -6550),
+    FallbackMobName = "Reborn Skeleton", FallbackMobPos = Vector3.new(-8760, 140, 6150)
 }
 
 local function hasWeaponWithMastery(weaponName, minMastery)
@@ -992,23 +837,20 @@ end
 
 function CdkModule.Step(state, currentQuest)
     if not CdkModule.ShouldRun(state) then return false end
-
     local yamaReady = hasWeaponWithMastery("Yama", CdkModule.RequiredMastery)
     local tushitaReady = hasWeaponWithMastery("Tushita", CdkModule.RequiredMastery)
     local commF = getCommF()
 
     if hasItemInInventory("Yama") and not yamaReady then
         setStatus("Kéo Mastery Yama cho CDK", "")
-        equipMelee(state.Character, "Yama")
-        ensureHaki()
+        equipMelee(state.Character, "Yama") ensureHaki()
         attackTargetAtPos(state, currentQuest and currentQuest.MobPos or CdkModule.FallbackMobPos, currentQuest and currentQuest.MobName or CdkModule.FallbackMobName)
         return true
     end
 
     if hasItemInInventory("Tushita") and not tushitaReady then
         setStatus("Kéo Mastery Tushita cho CDK", "")
-        equipMelee(state.Character, "Tushita")
-        ensureHaki()
+        equipMelee(state.Character, "Tushita") ensureHaki()
         attackTargetAtPos(state, currentQuest and currentQuest.MobPos or CdkModule.FallbackMobPos, currentQuest and currentQuest.MobName or CdkModule.FallbackMobName)
         return true
     end
@@ -1025,17 +867,13 @@ function CdkModule.Step(state, currentQuest)
     end
 
     setStatus("Chuẩn bị lộ trình CDK", "")
-    equipMelee(state.Character)
-    ensureHaki()
+    equipMelee(state.Character) ensureHaki()
     attackTargetAtPos(state, CdkModule.FallbackMobPos, CdkModule.FallbackMobName)
     return true
 end
 
 -- 12. RIP INDRA HUNTER
-local RipIndraHunter = {
-    ServerScanStart = os.clock(),
-    SawBossInCurrentServer = false
-}
+local RipIndraHunter = { ServerScanStart = os.clock(), SawBossInCurrentServer = false }
 
 function RipIndraHunter.OnCharacterReady()
     RipIndraHunter.ServerScanStart = os.clock()
@@ -1044,33 +882,24 @@ function RipIndraHunter.OnCharacterReady()
 end
 
 function RipIndraHunter.Step(state)
-    if not Config.AutoHuntRipIndra or state.Sea ~= 3 then
-        return false
-    end
-
+    if not Config.AutoHuntRipIndra or state.Sea ~= 3 then return false end
     local _, mRoot, mHum = findAliveMobByName("rip_indra")
-    if not mRoot then
-        _, mRoot, mHum = findAliveMobByName("rip indra")
-    end
+    if not mRoot then _, mRoot, mHum = findAliveMobByName("rip indra") end
 
     if mRoot and mHum and mHum.Health > 0 then
         RipIndraHunter.SawBossInCurrentServer = true
         setStatus("Đang đánh Rip Indra", "")
-        equipMelee(state.Character)
-        ensureHaki()
+        equipMelee(state.Character) ensureHaki()
         local standPos = mRoot.Position + Vector3.new(0, Config.FarmOffsetY, 0)
         moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
-
         for _, child in ipairs(state.Character:GetChildren()) do
-            if child:IsA("Tool") and typeof(child.Activate) == "function" then
-                pcall(function() child:Activate() end)
-            end
+            if child:IsA("Tool") and typeof(child.Activate) == "function" then pcall(function() child:Activate() end) end
         end
         return true
     end
 
     if not RipIndraHunter.SawBossInCurrentServer and (os.clock() - RipIndraHunter.ServerScanStart >= Config.RipIndraScanWindow) then
-        setStatus("Không có Rip Indra -> Hop", "")
+        setStatus("Không thấy Rip Indra -> Hop", "")
         task.wait(Config.RipIndraHopDelay)
         FastHop.HopNow(SeaPlaceIds.Sea3)
         return true
@@ -1080,13 +909,11 @@ function RipIndraHunter.Step(state)
     return true
 end
 
--- 13. MENU UI TRẠNG THÁI & NÚT TẮT/BẬT
+-- 13. MENU UI
 local function createControlMenu()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not playerGui then return end
-    if playerGui:FindFirstChild("MokoginhMenuUI") then
-        playerGui.MokoginhMenuUI:Destroy()
-    end
+    if playerGui:FindFirstChild("MokoginhMenuUI") then playerGui.MokoginhMenuUI:Destroy() end
 
     local sg = Instance.new("ScreenGui")
     sg.Name = "MokoginhMenuUI"
@@ -1097,77 +924,28 @@ local function createControlMenu()
 
     local mainFrame = Instance.new("Frame")
     mainFrame.Name = "MainFrame"
-    mainFrame.Size = UDim2.new(0, 240, 0, 250)
+    mainFrame.Size = UDim2.new(0, 240, 0, 230)
     mainFrame.Position = UDim2.new(0, 12, 0, 12)
     mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
     mainFrame.BorderSizePixel = 0
     mainFrame.Active = true
     mainFrame.Parent = sg
 
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 8)
-    corner.Parent = mainFrame
+    local corner = Instance.new("UICorner") corner.CornerRadius = UDim.new(0, 8) corner.Parent = mainFrame
+    local header = Instance.new("Frame") header.Size = UDim2.new(1, 0, 0, 28) header.BackgroundColor3 = Color3.fromRGB(32, 36, 46) header.BorderSizePixel = 0 header.Parent = mainFrame
+    local hCorner = Instance.new("UICorner") hCorner.CornerRadius = UDim.new(0, 8) hCorner.Parent = header
 
-    local header = Instance.new("Frame")
-    header.Size = UDim2.new(1, 0, 0, 28)
-    header.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
-    header.BorderSizePixel = 0
-    header.Parent = mainFrame
+    local title = Instance.new("TextLabel") title.Size = UDim2.new(1, -66, 1, 0) title.Position = UDim2.new(0, 8, 0, 0) title.BackgroundTransparency = 1 title.TextXAlignment = Enum.TextXAlignment.Left title.Font = Enum.Font.GothamBold title.TextSize = 12 title.TextColor3 = Color3.fromRGB(245, 245, 245) title.Text = "MOKOGINH KAITUN" title.Parent = header
+    local minBtn = Instance.new("TextButton") minBtn.Size = UDim2.new(0, 24, 0, 20) minBtn.Position = UDim2.new(1, -54, 0.5, -10) minBtn.BackgroundColor3 = Color3.fromRGB(55, 62, 78) minBtn.TextColor3 = Color3.fromRGB(255, 255, 255) minBtn.Font = Enum.Font.GothamBold minBtn.TextSize = 12 minBtn.Text = "-" minBtn.Parent = header
+    local closeBtn = Instance.new("TextButton") closeBtn.Size = UDim2.new(0, 24, 0, 20) closeBtn.Position = UDim2.new(1, -27, 0.5, -10) closeBtn.BackgroundColor3 = Color3.fromRGB(165, 50, 50) closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255) closeBtn.Font = Enum.Font.GothamBold closeBtn.TextSize = 11 closeBtn.Text = "X" closeBtn.Parent = header
 
-    local hCorner = Instance.new("UICorner")
-    hCorner.CornerRadius = UDim.new(0, 8)
-    hCorner.Parent = header
+    local reopenBtn = Instance.new("TextButton") reopenBtn.Size = UDim2.new(0, 96, 0, 26) reopenBtn.Position = UDim2.new(0, 12, 0, 12) reopenBtn.BackgroundColor3 = Color3.fromRGB(32, 36, 46) reopenBtn.TextColor3 = Color3.fromRGB(255, 255, 255) reopenBtn.Font = Enum.Font.GothamBold reopenBtn.TextSize = 11 reopenBtn.Text = "Mở Kaitun UI" reopenBtn.Visible = false reopenBtn.Parent = sg
 
-    local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, -66, 1, 0)
-    title.Position = UDim2.new(0, 8, 0, 0)
-    title.BackgroundTransparency = 1
-    title.TextXAlignment = Enum.TextXAlignment.Left
-    title.Font = Enum.Font.GothamBold
-    title.TextSize = 12
-    title.TextColor3 = Color3.fromRGB(245, 245, 245)
-    title.Text = "MOKOGINH KAITUN"
-    title.Parent = header
-
-    local minBtn = Instance.new("TextButton")
-    minBtn.Size = UDim2.new(0, 24, 0, 20)
-    minBtn.Position = UDim2.new(1, -54, 0.5, -10)
-    minBtn.BackgroundColor3 = Color3.fromRGB(55, 62, 78)
-    minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    minBtn.Font = Enum.Font.GothamBold
-    minBtn.TextSize = 12
-    minBtn.Text = "-"
-    minBtn.Parent = header
-
-    local closeBtn = Instance.new("TextButton")
-    closeBtn.Size = UDim2.new(0, 24, 0, 20)
-    closeBtn.Position = UDim2.new(1, -27, 0.5, -10)
-    closeBtn.BackgroundColor3 = Color3.fromRGB(165, 50, 50)
-    closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    closeBtn.Font = Enum.Font.GothamBold
-    closeBtn.TextSize = 11
-    closeBtn.Text = "X"
-    closeBtn.Parent = header
-
-    local reopenBtn = Instance.new("TextButton")
-    reopenBtn.Size = UDim2.new(0, 96, 0, 26)
-    reopenBtn.Position = UDim2.new(0, 12, 0, 12)
-    reopenBtn.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
-    reopenBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    reopenBtn.Font = Enum.Font.GothamBold
-    reopenBtn.TextSize = 11
-    reopenBtn.Text = "Mở Kaitun UI"
-    reopenBtn.Visible = false
-    reopenBtn.Parent = sg
-
-    -- Kéo thả khung UI
     local dragging = false
     local dragStart, startPos
     header.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            startPos = mainFrame.Position
+            dragging = true dragStart = input.Position startPos = mainFrame.Position
         end
     end)
     UserInputService.InputChanged:Connect(function(input)
@@ -1177,56 +955,21 @@ local function createControlMenu()
         end
     end)
     UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
     end)
 
-    local body = Instance.new("Frame")
-    body.Name = "Body"
-    body.Size = UDim2.new(1, -12, 1, -36)
-    body.Position = UDim2.new(0, 6, 0, 32)
-    body.BackgroundTransparency = 1
-    body.Parent = mainFrame
-
-    local statusBox = Instance.new("TextLabel")
-    statusBox.Size = UDim2.new(1, 0, 0, 34)
-    statusBox.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
-    statusBox.TextColor3 = Color3.fromRGB(120, 235, 165)
-    statusBox.Font = Enum.Font.GothamMedium
-    statusBox.TextSize = 11
-    statusBox.TextWrapped = true
-    statusBox.Text = "Đang làm gì: " .. RuntimeStatus.Action
-    statusBox.Parent = body
-
-    local sCorner = Instance.new("UICorner")
-    sCorner.CornerRadius = UDim.new(0, 6)
-    sCorner.Parent = statusBox
+    local body = Instance.new("Frame") body.Name = "Body" body.Size = UDim2.new(1, -12, 1, -36) body.Position = UDim2.new(0, 6, 0, 32) body.BackgroundTransparency = 1 body.Parent = mainFrame
+    local statusBox = Instance.new("TextLabel") statusBox.Size = UDim2.new(1, 0, 0, 34) statusBox.BackgroundColor3 = Color3.fromRGB(14, 16, 20) statusBox.TextColor3 = Color3.fromRGB(120, 235, 165) statusBox.Font = Enum.Font.GothamMedium statusBox.TextSize = 11 statusBox.TextWrapped = true statusBox.Text = "Đang làm gì: " .. RuntimeStatus.Action statusBox.Parent = body
+    local sCorner = Instance.new("UICorner") sCorner.CornerRadius = UDim.new(0, 6) sCorner.Parent = statusBox
     statusLabelRef = statusBox
 
-    local scroll = Instance.new("ScrollingFrame")
-    scroll.Size = UDim2.new(1, 0, 1, -40)
-    scroll.Position = UDim2.new(0, 0, 0, 40)
-    scroll.BackgroundTransparency = 1
-    scroll.ScrollBarThickness = 3
-    scroll.CanvasSize = UDim2.new(0, 0, 0, 260)
-    scroll.Parent = body
-
-    local listLayout = Instance.new("UIListLayout")
-    listLayout.Padding = UDim.new(0, 4)
-    listLayout.Parent = scroll
+    local scroll = Instance.new("ScrollingFrame") scroll.Size = UDim2.new(1, 0, 1, -40) scroll.Position = UDim2.new(0, 0, 0, 40) scroll.BackgroundTransparency = 1 scroll.ScrollBarThickness = 3 scroll.CanvasSize = UDim2.new(0, 0, 0, 230) scroll.Parent = body
+    local listLayout = Instance.new("UIListLayout") listLayout.Padding = UDim.new(0, 4) listLayout.Parent = scroll
 
     local function addToggle(labelText, cfgKey, onChanged)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -4, 0, 24)
-        btn.Font = Enum.Font.GothamBold
-        btn.TextSize = 11
-        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        btn.Parent = scroll
-
-        local bCorner = Instance.new("UICorner")
-        bCorner.CornerRadius = UDim.new(0, 5)
-        bCorner.Parent = btn
+        btn.Size = UDim2.new(1, -4, 0, 24) btn.Font = Enum.Font.GothamBold btn.TextSize = 11 btn.TextColor3 = Color3.fromRGB(255, 255, 255) btn.Parent = scroll
+        local bCorner = Instance.new("UICorner") bCorner.CornerRadius = UDim.new(0, 5) bCorner.Parent = btn
 
         local function refreshVisual()
             local active = Config[cfgKey] == true
@@ -1255,22 +998,15 @@ local function createControlMenu()
     minBtn.MouseButton1Click:Connect(function()
         local isMinimized = not body.Visible
         body.Visible = not isMinimized
-        mainFrame.Size = isMinimized and UDim2.new(0, 240, 0, 28) or UDim2.new(0, 240, 0, 250)
+        mainFrame.Size = isMinimized and UDim2.new(0, 240, 0, 28) or UDim2.new(0, 240, 0, 230)
         minBtn.Text = isMinimized and "+" or "-"
     end)
 
-    closeBtn.MouseButton1Click:Connect(function()
-        mainFrame.Visible = false
-        reopenBtn.Visible = true
-    end)
-
-    reopenBtn.MouseButton1Click:Connect(function()
-        mainFrame.Visible = true
-        reopenBtn.Visible = false
-    end)
+    closeBtn.MouseButton1Click:Connect(function() mainFrame.Visible = false reopenBtn.Visible = true end)
+    reopenBtn.MouseButton1Click:Connect(function() mainFrame.Visible = true reopenBtn.Visible = false end)
 end
 
--- 14. KHỞI CHẠY
+-- 14. LUỒNG THỰC THI CHÍNH
 applyAfkOptimizations()
 updateBlackScreenOverlay()
 hookTeleportFailed()
@@ -1361,7 +1097,7 @@ task.spawn(function()
             end)
 
             if not ok then
-                setStatus("Lỗi vòng lặp", "Đang tự phục hồi...")
+                setStatus("Lỗi vòng lặp", "Tự phục hồi...")
                 warn("[Mokoginh Kaitun Error]:", tostring(err))
                 waitTime = Config.IdleWaitDelay
             end
