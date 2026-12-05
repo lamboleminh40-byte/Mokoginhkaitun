@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - FULL ALL-IN-ONE (SEA 3 FULL 8 ISLANDS + SMART GODHUMAN + ANTI-FALL) ]] --
+-- [[ MOKOGINH KAITUN - FULL ALL-IN-ONE (AUTO LOW-MASTERY MELEE + 8 ISLANDS SEA 3 + GODHUMAN + DYNAMIC ISLAND) ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -22,6 +22,7 @@ local Config = {
     SelectTeamRetryDelay = 1.2,
     MaxTeamSelectAttempts = 12,
 
+    AutoEquipLowestStyleOnStart = true,
     AutoBringMob = true,
     BringRadius = 320,
 
@@ -50,7 +51,7 @@ local Config = {
     RipIndraScanWindow = 4.5,
     RipIndraHopDelay = 2.0,
 
-    -- Fighting Style cho Godhuman (KHÔNG chứa Combat)
+    -- Danh sách Fighting Style cho Godhuman (KHÔNG chứa Combat)
     GodhumanStyles = {
         { Name = "Dark Step", BuyRemote = { "BuyBlackLeg" } },
         { Name = "Electric", BuyRemote = { "BuyElectric" } },
@@ -145,7 +146,7 @@ local function setStatus(actionText, detailText)
     end
 end
 
--- 3. TỐI ƯU AFK
+-- 3. TỐI ƯU AFK & CHỐNG IDLE
 local function applyAfkOptimizations()
     if typeof(setfpscap) == "function" and Config.FpsCap and Config.FpsCap > 0 then
         pcall(function() setfpscap(Config.FpsCap) end)
@@ -193,7 +194,7 @@ local function updateBlackScreenOverlay()
     end
 end
 
--- 4. HÀM CỐT LÕI
+-- 4. HÀM CỐT LÕI & NHẬN DIỆN SEA
 local function getCommF()
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     return remotes and remotes:FindFirstChild("CommF_")
@@ -365,7 +366,7 @@ local function getQuestForLevel(level, sea)
     return chosen
 end
 
--- 5. TWEEN CHỐNG RƠI NƯỚC (ANTI-FALL)
+-- 5. TWEEN CHỐNG RƠI NƯỚC & XUYÊN VẬT CẢN
 local activeTween = nil
 local isMovingWithNoclip = false
 
@@ -462,7 +463,7 @@ local function moveTo(rootPart, targetCFrame)
     pcall(function() rootPart.AssemblyLinearVelocity = Vector3.zero end)
 end
 
--- 6. HAKI & TẤN CÔNG
+-- 6. HAKI, MUA ĐỒ & ĐÁNH NHANH
 local lastHakiCheck = 0
 local lastKenCheck = 0
 local function ensureHaki()
@@ -553,7 +554,7 @@ local function performFastAttack(char)
     end
 end
 
--- 7. BRING MOB & FARM
+-- 7. BRING MOB, AUTO EQUIP LOWEST MASTERY MELEE & FARM
 local function bringMobs(state, mobName, targetPos, radius)
     if not Config.AutoBringMob or not state.RootPart then return end
     radius = radius or Config.BringRadius
@@ -579,6 +580,54 @@ local function bringMobs(state, mobName, targetPos, radius)
             end
         end
     end
+end
+
+local function findLowestMasteryStyle(excludeCombat)
+    if excludeCombat == nil then excludeCombat = true end
+
+    local candidates = {}
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local char = LocalPlayer.Character
+
+    local function scanContainer(container)
+        if not container then return end
+        for _, tool in ipairs(container:GetChildren()) do
+            if tool:IsA("Tool") then
+                local name = tool.Name
+                if not (excludeCombat and isCombatTool(name)) then
+                    local isKnownStyle = false
+                    for _, st in ipairs(Config.GodhumanStyles) do
+                        if not isCombatTool(st.Name) and string.find(string.lower(name), string.lower(st.Name)) then
+                            isKnownStyle = true
+                            break
+                        end
+                    end
+
+                    if isKnownStyle or tool.ToolTip == "Melee" then
+                        table.insert(candidates, {
+                            Tool = tool,
+                            Name = name,
+                            Mastery = getToolMastery(tool),
+                            IsKnownStyle = isKnownStyle
+                        })
+                    end
+                end
+            end
+        end
+    end
+
+    scanContainer(backpack)
+    scanContainer(char)
+
+    if #candidates == 0 then return nil end
+
+    table.sort(candidates, function(a, b)
+        if a.IsKnownStyle ~= b.IsKnownStyle then return a.IsKnownStyle end
+        if a.Mastery ~= b.Mastery then return a.Mastery < b.Mastery end
+        return a.Name < b.Name
+    end)
+
+    return candidates[1]
 end
 
 local function equipMelee(char, specificKeyword)
@@ -616,6 +665,29 @@ local function equipMelee(char, specificKeyword)
         end
     end
     return nil
+end
+
+local function equipLowestMasteryMelee(char)
+    if not char then return nil end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return nil end
+
+    local picked = findLowestMasteryStyle(true)
+    if picked and picked.Tool then
+        if picked.Tool.Parent ~= char then
+            pcall(function() hum:EquipTool(picked.Tool) end)
+        end
+        return picked.Tool
+    end
+
+    return equipMelee(char)
+end
+
+local function autoEquipOnActivate()
+    if not Config.Enabled or not Config.AutoEquipLowestStyleOnStart then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    equipLowestMasteryMelee(char)
 end
 
 local function findAliveMobByName(mobName)
@@ -675,7 +747,11 @@ end
 
 local function farmMob(state, quest, customKeyword)
     setStatus("Farm Lv." .. tostring(state.Level), quest.MobName)
-    equipMelee(state.Character, customKeyword)
+    if customKeyword then
+        equipMelee(state.Character, customKeyword)
+    else
+        equipLowestMasteryMelee(state.Character)
+    end
     ensureHaki()
     if not hasActiveQuest() then
         takeQuest(state, quest)
@@ -788,7 +864,7 @@ function RaidModule.Step(state)
         return false
     end
     setStatus("Auto Raid", tostring(state.Fragments) .. " F")
-    equipMelee(state.Character)
+    equipLowestMasteryMelee(state.Character)
     ensureHaki()
     local commF = getCommF()
     if isInRaidInstance() or RaidModule.ActiveRaid then
@@ -841,7 +917,7 @@ local function handleSeaQuestAndHop(state, info)
     if boss then
         SeaTravel.ResetBossTimer()
         setStatus("Đánh boss Sea", info.BossName)
-        equipMelee(state.Character)
+        equipLowestMasteryMelee(state.Character)
         ensureHaki()
         attackTargetAtPos(state, info.BossPos, info.BossName)
         attemptTravel(info.TravelRemoteArg)
@@ -865,7 +941,7 @@ function SeaTravel.Step(state)
     elseif state.Sea == 2 and state.Level >= SeaTravel.Data.Sea2To3.RequiredLevel then handleSeaQuestAndHop(state, SeaTravel.Data.Sea2To3) end
 end
 
--- 11. GODHUMAN MODULE (FARM MASTERY 400 TRỪ COMBAT)
+-- 11. GODHUMAN & CDK
 local GodhumanModule = {
     MaterialSources = {
         { Name = "Dragon Scale", Need = 10, Priority = 1, Sea = 3, TravelArg = "TravelZou", MobName = "Dragon Crew", MobPos = Vector3.new(6700, 400, -7150) },
@@ -896,16 +972,21 @@ local function getNextMissingMaterial()
 end
 
 local function findNextStyleNeedingMastery()
+    local list = {}
     for _, st in ipairs(Config.GodhumanStyles) do
         if not isCombatTool(st.Name) then
             local owned, toolObj = hasItemInInventory(st.Name)
             if owned and toolObj then
                 local mastery = getToolMastery(toolObj)
                 if mastery < Config.GodhumanTargetMastery then
-                    return st, mastery
+                    table.insert(list, { Style = st, Mastery = mastery })
                 end
             end
         end
+    end
+    table.sort(list, function(a, b) return a.Mastery < b.Mastery end)
+    if list[1] then
+        return list[1].Style, list[1].Mastery
     end
     return nil, 0
 end
@@ -964,7 +1045,7 @@ function GodhumanModule.Step(state, currentQuest)
                 return true
             end
             setStatus("NL Godhuman", nextMat.Name)
-            equipMelee(state.Character)
+            equipLowestMasteryMelee(state.Character)
             ensureHaki()
             attackTargetAtPos(state, nextMat.MobPos, nextMat.MobName)
             return true
@@ -1025,7 +1106,7 @@ function CdkModule.Step(state, currentQuest)
     end
 
     setStatus("Lộ trình CDK", "")
-    equipMelee(state.Character) ensureHaki()
+    equipLowestMasteryMelee(state.Character) ensureHaki()
     attackTargetAtPos(state, CdkModule.FallbackMobPos, CdkModule.FallbackMobName)
     return true
 end
@@ -1047,7 +1128,7 @@ function RipIndraHunter.Step(state)
     if mRoot and mHum and mHum.Health > 0 then
         RipIndraHunter.SawBossInCurrentServer = true
         setStatus("Đánh Rip Indra", "")
-        equipMelee(state.Character) ensureHaki()
+        equipLowestMasteryMelee(state.Character) ensureHaki()
         local standPos = mRoot.Position + Vector3.new(0, Config.FarmOffsetY, 0)
         moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
         performFastAttack(state.Character)
@@ -1065,7 +1146,7 @@ function RipIndraHunter.Step(state)
     return true
 end
 
--- 13. UI DYNAMIC ISLAND (VIÊN THUỐC GIỌT NƯỚC GỌN MÀN HÌNH)
+-- 13. UI DYNAMIC ISLAND
 local function createDynamicIslandUI()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not playerGui then return end
@@ -1133,6 +1214,9 @@ local function createDynamicIslandUI()
             Config[cfgKey] = not Config[cfgKey]
             refresh()
             if onChanged then onChanged(Config[cfgKey]) end
+            if cfgKey == "Enabled" and Config.Enabled then
+                task.delay(0.2, autoEquipOnActivate)
+            end
         end)
     end
 
@@ -1160,6 +1244,7 @@ updateBlackScreenOverlay()
 hookTeleportFailed()
 RipIndraHunter.OnCharacterReady()
 task.spawn(createDynamicIslandUI)
+task.delay(0.35, autoEquipOnActivate)
 
 pcall(function()
     LocalPlayer.CharacterAdded:Connect(function(newChar)
@@ -1167,6 +1252,7 @@ pcall(function()
         isMovingWithNoclip = false
         RipIndraHunter.OnCharacterReady()
         task.spawn(createDynamicIslandUI)
+        task.delay(0.35, autoEquipOnActivate)
     end)
 end)
 
@@ -1178,6 +1264,8 @@ task.spawn(function()
         ensurePiratesTeam()
         task.wait(Config.SelectTeamRetryDelay)
     end
+
+    autoEquipOnActivate()
 
     while true do
         local waitTime = Config.LoopDelay
