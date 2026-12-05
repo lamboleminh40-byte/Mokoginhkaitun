@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - FIXED SYNTAX + AUTO ALL + SEA 2 MELEE TRIP + TWEEN SNAP + 400M SWITCH ]] --
+-- [[ MOKOGINH KAITUN - 100% AUTO + AUTO FACTORY + CLEAN SEA 2 MELEE TRIP ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -13,39 +13,26 @@ end)
 
 local LocalPlayer = Players.LocalPlayer
 
--- 1. CẤU HÌNH TỔNG HỢP
-local Config = {
-    Enabled = true,
+-- 1. THÔNG SỐ TỰ ĐỘNG HÓA 100% (KHÔNG CÓ CÔNG TẮC ON/OFF)
+local AUTO_CONFIG = {
     AutoMode = "AUTO_ALL", -- "AUTO_ALL" | "MELEE_MASTER" | "FARM_ONLY"
-    AutoSelectPirates = true,
     SelectTeamRetryDelay = 1.2,
     MaxTeamSelectAttempts = 12,
 
-    AutoEquipLowestStyleOnStart = true,
-    AutoSwitchAt400Mastery = true,
     TargetMastery = 400,
-
-    AutoUnlockAllMeleeExceptSanguine = true,
     UnlockRetryInterval = 4.0,
 
-    AutoBackToSea2ForMelee = true,
-    Sea2RoundCooldown = 90,
-    Sea2MaxStayTime = 25,
+    -- Cấu hình chuyến xuống Sea 2 lấy Melee & chống nhảy Sea 3 ngược lại
+    Sea2StayDuration = 45,     -- Thời gian ở Sea 2 để mua Melee (giây)
+    Sea2TripCooldown = 180,    -- Thời gian chờ trước chuyến xuống Sea 2 tiếp theo (giây)
 
-    AutoRandomFruit = true,
     RandomFruitCooldown = 60,
-    AutoStoreOrDropFruit = true,
-
-    AutoBringMob = true,
     BringRadius = 320,
 
-    AutoSeaTravel = true,
-    AutoStats = true,
+    -- Tọa độ trung tâm Nhà Máy (Dressrosa Factory - Sea 2)
+    FactoryPos = Vector3.new(448, 198, -435),
+
     StatPriority = { "Melee", "Defense" },
-    AutoHaki = true,
-    AutoObservationHaki = true,
-    AutoBuyHakiSkills = true,
-    AutoBuyShopGear = true,
 
     -- Toàn bộ Fighting Style (KHÔNG Combat, KHÔNG Sanguine Art)
     AllMeleeStyles = {
@@ -126,10 +113,10 @@ local QuestData = {
 }
 
 -- 2. DYNAMIC ISLAND
-local RuntimeStatus = { Action = "Auto All", Detail = "Khởi động" }
+local RuntimeStatus = { Action = "Auto 100%", Detail = "Khởi động" }
 local islandTextRef = nil
 local function setStatus(actionText, detailText)
-    RuntimeStatus.Action = actionText or "Auto All"
+    RuntimeStatus.Action = actionText or "Auto 100%"
     RuntimeStatus.Detail = detailText or ""
     if islandTextRef then
         pcall(function()
@@ -144,10 +131,10 @@ end
 
 -- 3. AFK
 local function applyAfkOptimizations()
-    if typeof(setfpscap) == "function" and Config.FpsCap and Config.FpsCap > 0 then
-        pcall(function() setfpscap(Config.FpsCap) end)
+    if typeof(setfpscap) == "function" and AUTO_CONFIG.FpsCap and AUTO_CONFIG.FpsCap > 0 then
+        pcall(function() setfpscap(AUTO_CONFIG.FpsCap) end)
     end
-    if Config.LowGraphics then
+    if AUTO_CONFIG.LowGraphics then
         pcall(function()
             Lighting.GlobalShadows = false
             Lighting.FogEnd = 9e9
@@ -170,7 +157,7 @@ local function updateBlackScreenOverlay()
     local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
     if not playerGui then return end
     local existing = playerGui:FindFirstChild("MokoginhBlackScreen")
-    if Config.BlackScreenAFK then
+    if AUTO_CONFIG.BlackScreenAFK then
         if not existing then
             local sg = Instance.new("ScreenGui")
             sg.Name = "MokoginhBlackScreen"
@@ -231,7 +218,7 @@ local function tryClickPirateGuiButton()
 end
 
 local function ensurePiratesTeam()
-    if not Config.AutoSelectPirates or isPiratesTeam() then return true end
+    if isPiratesTeam() then return true end
     local commF = getCommF()
     if commF then pcall(function() commF:InvokeServer("SetTeam", "Pirates") end) end
     tryClickPirateGuiButton()
@@ -464,7 +451,7 @@ local function moveTo(rootPart, targetCFrame)
     isMovingWithNoclip = true
     setCharacterNoclip(LocalPlayer.Character, true)
 
-    local speed = math.clamp(Config.TweenSpeed or 180, 60, 220)
+    local speed = math.clamp(AUTO_CONFIG.TweenSpeed or 180, 60, 220)
     local duration = math.clamp(dist / speed, 0.1, 18)
     local ok, tw = pcall(function()
         return TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCFrame })
@@ -475,7 +462,7 @@ local function moveTo(rootPart, targetCFrame)
         tw:Play()
         local elapsed = 0
         while tw.PlaybackState == Enum.PlaybackState.Playing and elapsed < duration + 0.15 do
-            if not Config.Enabled or not rootPart.Parent then
+            if not rootPart.Parent then
                 pcall(function() tw:Cancel() end)
                 break
             end
@@ -495,7 +482,6 @@ end
 local lastHakiCheck = 0
 local lastKenCheck = 0
 local function ensureHaki()
-    if not Config.AutoHaki then return end
     local char = LocalPlayer.Character
     if not char then return end
     local commF = getCommF()
@@ -505,7 +491,7 @@ local function ensureHaki()
         if not char:FindFirstChild("HasBuso") and commF then pcall(function() commF:InvokeServer("Buso") end) end
     end
 
-    if Config.AutoObservationHaki and os.clock() - lastKenCheck >= 4 then
+    if os.clock() - lastKenCheck >= 4 then
         lastKenCheck = os.clock()
         local kenActive = false
         local obsFlag = char:FindFirstChild("KenEnabled") or char:FindFirstChild("Observation") or LocalPlayer:FindFirstChild("KenEnabled")
@@ -517,7 +503,6 @@ end
 
 local lastHakiSkillBuy = 0
 local function autoBuyHakiAndSkills(state)
-    if not Config.AutoBuyHakiSkills then return end
     if os.clock() - lastHakiSkillBuy < 4 then return end
     lastHakiSkillBuy = os.clock()
     local commF = getCommF()
@@ -537,19 +522,17 @@ end
 
 local lastGearBuy = 0
 local function autoBuyShopGear()
-    if not Config.AutoBuyShopGear then return end
     if os.clock() - lastGearBuy < 5 then return end
     lastGearBuy = os.clock()
     local commF = getCommF()
     if not commF then return end
-    for _, gear in ipairs(Config.PurchasableGear) do
+    for _, gear in ipairs(AUTO_CONFIG.PurchasableGear) do
         if not hasItemInInventory(gear.Name) then pcall(function() commF:InvokeServer(table.unpack(gear.RemoteArgs)) end) end
     end
 end
 
 local lastStatCheck = 0
 local function autoAddStats()
-    if not Config.AutoStats then return end
     if os.clock() - lastStatCheck < 1.5 then return end
     lastStatCheck = os.clock()
     local dataFolder = LocalPlayer:FindFirstChild("Data")
@@ -557,7 +540,7 @@ local function autoAddStats()
     if points and points.Value > 0 then
         local commF = getCommF()
         if commF then
-            for _, statName in ipairs(Config.StatPriority) do pcall(function() commF:InvokeServer("AddPoint", statName, 1) end) end
+            for _, statName in ipairs(AUTO_CONFIG.StatPriority) do pcall(function() commF:InvokeServer("AddPoint", statName, 1) end) end
         end
     end
 end
@@ -565,7 +548,7 @@ end
 local lastAttackTime = 0
 local function performFastAttack(char)
     if not char then return end
-    if os.clock() - lastAttackTime < Config.AttackInterval then return end
+    if os.clock() - lastAttackTime < AUTO_CONFIG.AttackInterval then return end
     lastAttackTime = os.clock()
 
     for _, child in ipairs(char:GetChildren()) do
@@ -593,7 +576,7 @@ local function getOwnedStylesWithMastery()
         for _, tool in ipairs(container:GetChildren()) do
             if tool:IsA("Tool") and not isBlockedStyleName(tool.Name) then
                 local matched = false
-                for _, st in ipairs(Config.AllMeleeStyles) do
+                for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
                     if string.find(string.lower(tool.Name), string.lower(st.Name)) then
                         matched = true
                         break
@@ -621,7 +604,7 @@ local function pickStyleForFarming()
 
     local under400 = {}
     for _, item in ipairs(owned) do
-        if item.Mastery < Config.TargetMastery then
+        if item.Mastery < AUTO_CONFIG.TargetMastery then
             table.insert(under400, item)
         end
     end
@@ -663,7 +646,6 @@ local function equipBestFarmMelee(char)
 end
 
 local function autoEquipOnActivate()
-    if not Config.Enabled or not Config.AutoEquipLowestStyleOnStart then return end
     local char = LocalPlayer.Character
     if not char then return end
     equipBestFarmMelee(char)
@@ -671,17 +653,15 @@ end
 
 local lastUnlockCheck = 0
 local function autoUnlockOtherMelees(state)
-    if not Config.AutoUnlockAllMeleeExceptSanguine then return false end
-    if os.clock() - lastUnlockCheck < Config.UnlockRetryInterval then return false end
+    if os.clock() - lastUnlockCheck < AUTO_CONFIG.UnlockRetryInterval then return false end
     lastUnlockCheck = os.clock()
 
     local commF = getCommF()
     if not commF then return false end
 
-    for _, st in ipairs(Config.AllMeleeStyles) do
+    for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
         if not isBlockedStyleName(st.Name) and state.Sea >= st.Sea then
-            local owned = hasItemInInventory(st.Name)
-            if not owned then
+            if not hasItemInInventory(st.Name) then
                 setStatus("Lấy Melee", st.Name)
                 for _, args in ipairs(st.BuyArgsList) do
                     pcall(function() commF:InvokeServer(table.unpack(args)) end)
@@ -696,15 +676,22 @@ local function autoUnlockOtherMelees(state)
     return false
 end
 
--- 8. LUỒNG TỰ VỀ SEA 2 LẤY MELEE CÒN THIẾU RỒI TRỞ LẠI SEA 3
+-- 8. CHUYẾN XUỐNG SEA 2 LẤY MELEE (KHÓA PHA RÕ RÀNG, KHÔNG NHẢY LÊN SEA 3 SỚM)
 local Sea2MeleeLoop = {
-    ActiveTrip = false,
-    TripStartTime = 0,
-    LastTripEndTime = 0
+    Phase = "NONE", -- "NONE" | "GOING_SEA2" | "IN_SEA2_BUYING" | "RETURNING_SEA3"
+    PhaseStartTime = 0,
+    LastTripEndTime = 0,
+    LastTravelAttempt = 0
 }
 
+local function isInSea2MeleeTrip()
+    return Sea2MeleeLoop.Phase == "GOING_SEA2"
+        or Sea2MeleeLoop.Phase == "IN_SEA2_BUYING"
+        or Sea2MeleeLoop.Phase == "RETURNING_SEA3"
+end
+
 local function hasMissingSea2Melees()
-    for _, st in ipairs(Config.AllMeleeStyles) do
+    for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
         if st.Sea == 2 and not isBlockedStyleName(st.Name) then
             if not hasItemInInventory(st.Name) then
                 return true
@@ -714,60 +701,148 @@ local function hasMissingSea2Melees()
     return false
 end
 
-local function travelToSea2()
+local function callTravelRemote(argName)
+    if os.clock() - Sea2MeleeLoop.LastTravelAttempt < 3 then return end
+    Sea2MeleeLoop.LastTravelAttempt = os.clock()
     local commF = getCommF()
-    if not commF then return false end
-    return pcall(function() commF:InvokeServer("TravelDressrosa") end)
-end
-
-local function travelBackToSea3()
-    local commF = getCommF()
-    if not commF then return false end
-    return pcall(function() commF:InvokeServer("TravelZou") end)
+    if commF then
+        pcall(function() commF:InvokeServer(argName) end)
+    end
 end
 
 local function handleSea2MeleeTrip(state)
-    if not Config.AutoBackToSea2ForMelee or Config.AutoMode == "FARM_ONLY" then return false end
+    if AUTO_CONFIG.AutoMode == "FARM_ONLY" then
+        Sea2MeleeLoop.Phase = "NONE"
+        return false
+    end
+
     local now = os.clock()
 
-    if state.Sea == 3 then
-        if Sea2MeleeLoop.ActiveTrip then
-            Sea2MeleeLoop.ActiveTrip = false
-            Sea2MeleeLoop.LastTripEndTime = now
-            return false
-        end
-
-        if hasMissingSea2Melees() and (now - Sea2MeleeLoop.LastTripEndTime >= Config.Sea2RoundCooldown) then
-            Sea2MeleeLoop.ActiveTrip = true
-            Sea2MeleeLoop.TripStartTime = now
-            setStatus("Về Sea 2 lấy Melee", "")
-            travelToSea2()
-            task.wait(1.5)
+    if Sea2MeleeLoop.Phase == "NONE" then
+        if state.Sea == 3 and hasMissingSea2Melees() and (now - Sea2MeleeLoop.LastTripEndTime >= AUTO_CONFIG.Sea2TripCooldown) then
+            Sea2MeleeLoop.Phase = "GOING_SEA2"
+            Sea2MeleeLoop.PhaseStartTime = now
+            setStatus("Xuống Sea 2 lấy Melee", "")
+            callTravelRemote("TravelDressrosa")
             return true
         end
         return false
     end
 
-    if state.Sea == 2 and Sea2MeleeLoop.ActiveTrip then
+    if Sea2MeleeLoop.Phase == "GOING_SEA2" then
+        if state.Sea == 2 then
+            Sea2MeleeLoop.Phase = "IN_SEA2_BUYING"
+            Sea2MeleeLoop.PhaseStartTime = now
+            setStatus("Đang lấy Melee Sea 2", "")
+            return true
+        end
+        if now - Sea2MeleeLoop.PhaseStartTime > 20 then
+            Sea2MeleeLoop.Phase = "NONE"
+            Sea2MeleeLoop.LastTripEndTime = now
+            return false
+        end
+        setStatus("Đang về Sea 2", "")
+        callTravelRemote("TravelDressrosa")
+        return true
+    end
+
+    if Sea2MeleeLoop.Phase == "IN_SEA2_BUYING" then
+        if state.Sea ~= 2 then
+            Sea2MeleeLoop.Phase = "NONE"
+            Sea2MeleeLoop.LastTripEndTime = now
+            return false
+        end
+
         autoUnlockOtherMelees(state)
         local stillMissing = hasMissingSea2Melees()
-        local elapsed = now - Sea2MeleeLoop.TripStartTime
+        local elapsedInSea2 = now - Sea2MeleeLoop.PhaseStartTime
 
-        if (not stillMissing) or (elapsed >= Config.Sea2MaxStayTime) then
+        if (not stillMissing) or (elapsedInSea2 >= AUTO_CONFIG.Sea2StayDuration) then
+            Sea2MeleeLoop.Phase = "RETURNING_SEA3"
+            Sea2MeleeLoop.PhaseStartTime = now
             setStatus("Lên lại Sea 3", "")
-            travelBackToSea3()
-            task.wait(1.5)
+            callTravelRemote("TravelZou")
             return true
         end
 
-        setStatus("Lấy Melee Sea 2", math.floor(Config.Sea2MaxStayTime - elapsed) .. "s")
+        setStatus("Lấy Melee Sea 2", math.max(0, math.floor(AUTO_CONFIG.Sea2StayDuration - elapsedInSea2)) .. "s")
+        return true
+    end
+
+    if Sea2MeleeLoop.Phase == "RETURNING_SEA3" then
+        if state.Sea == 3 then
+            Sea2MeleeLoop.Phase = "NONE"
+            Sea2MeleeLoop.LastTripEndTime = now
+            setStatus("Đã về Sea 3", "")
+            return false
+        end
+        if now - Sea2MeleeLoop.PhaseStartTime > 20 then
+            Sea2MeleeLoop.Phase = "IN_SEA2_BUYING"
+            Sea2MeleeLoop.PhaseStartTime = now
+            return true
+        end
+        setStatus("Đang lên Sea 3", "")
+        callTravelRemote("TravelZou")
         return true
     end
 
     return false
 end
 
--- 9. RANDOM TRÁI + CẤT/VỨT TRÁI TRÙNG
+-- 9. AUTO ĐÁNH NHÀ FACTORY Ở SEA 2
+local function findActiveFactoryTarget()
+    local enemies = workspace:FindFirstChild("Enemies")
+    if enemies then
+        for _, obj in ipairs(enemies:GetChildren()) do
+            local n = string.lower(obj.Name)
+            if string.find(n, "core") or string.find(n, "factory") then
+                local root = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
+                local hum = obj:FindFirstChildOfClass("Humanoid")
+                if root and (not hum or hum.Health > 0) then
+                    return root, hum
+                end
+            end
+        end
+    end
+
+    local mapFolder = workspace:FindFirstChild("Map")
+    if mapFolder then
+        for _, obj in ipairs(mapFolder:GetDescendants()) do
+            local n = string.lower(obj.Name)
+            if n == "core" or string.find(n, "factorycore") then
+                if obj:IsA("BasePart") then
+                    return obj, nil
+                end
+            end
+        end
+    end
+
+    return nil, nil
+end
+
+local function handleAutoFactory(state)
+    if state.Sea ~= 2 or isInSea2MeleeTrip() then return false end
+    local targetPart, targetHum = findActiveFactoryTarget()
+    if not targetPart then return false end
+
+    setStatus("Auto Nhà Máy", "Sea 2")
+    equipBestFarmMelee(state.Character)
+    ensureHaki()
+
+    local standPos = targetPart.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0)
+    if (state.RootPart.Position - standPos).Magnitude > 6 then
+        moveTo(state.RootPart, CFrame.lookAt(standPos, targetPart.Position))
+    else
+        pcall(function()
+            state.RootPart.AssemblyLinearVelocity = Vector3.zero
+            state.RootPart.CFrame = CFrame.lookAt(standPos, targetPart.Position)
+        end)
+    end
+    performFastAttack(state.Character)
+    return true
+end
+
+-- 10. RANDOM TRÁI + CẤT/VỨT TRÁI TRÙNG
 local lastFruitRollTime = 0
 local lastFruitStoreCheck = 0
 
@@ -799,7 +874,6 @@ local function dropFruitTool(tool)
 end
 
 local function autoStoreOrDropFruits()
-    if not Config.AutoStoreOrDropFruit then return end
     if os.clock() - lastFruitStoreCheck < 2 then return end
     lastFruitStoreCheck = os.clock()
 
@@ -829,8 +903,7 @@ local function autoStoreOrDropFruits()
 end
 
 local function autoRandomFruit()
-    if not Config.AutoRandomFruit then return end
-    if os.clock() - lastFruitRollTime < Config.RandomFruitCooldown then return end
+    if os.clock() - lastFruitRollTime < AUTO_CONFIG.RandomFruitCooldown then return end
     lastFruitRollTime = os.clock()
 
     local commF = getCommF()
@@ -842,15 +915,14 @@ local function autoRandomFruit()
     autoStoreOrDropFruits()
 end
 
--- 10. BRING MOB, QUEST & FARM
+-- 11. BRING MOB, QUEST & FARM
 local function bringMobs(state, mobName, targetPos, radius)
-    if not Config.AutoBringMob or not state.RootPart then return end
-    radius = radius or Config.BringRadius
+    radius = radius or AUTO_CONFIG.BringRadius
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies or not mobName then return end
 
     local centerPos = targetPos or state.RootPart.Position
-    local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -Config.FarmOffsetY + 1.5, -3.5)
+    local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -AUTO_CONFIG.FarmOffsetY + 1.5, -3.5)
 
     for _, mob in ipairs(enemies:GetChildren()) do
         if string.find(string.lower(mob.Name), string.lower(mobName)) then
@@ -905,7 +977,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
         local mRoot = bestMob:FindFirstChild("HumanoidRootPart")
         local mHum = bestMob:FindFirstChildOfClass("Humanoid")
         if mRoot and mHum and mHum.Health > 0 then
-            local standPos = mRoot.Position + Vector3.new(0, Config.FarmOffsetY, 0)
+            local standPos = mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0)
             if (state.RootPart.Position - standPos).Magnitude > 6 then
                 moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
             else
@@ -914,14 +986,14 @@ local function attackTargetAtPos(state, targetPos, mobName)
                     state.RootPart.CFrame = CFrame.lookAt(standPos, mRoot.Position)
                 end)
             end
-            bringMobs(state, mobName, mRoot.Position, Config.BringRadius)
+            bringMobs(state, mobName, mRoot.Position, AUTO_CONFIG.BringRadius)
             performFastAttack(state.Character)
             return true
         end
     end
 
     if targetPos then
-        local waitSpot = targetPos + Vector3.new(0, Config.FarmOffsetY + 6, 0)
+        local waitSpot = targetPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 6, 0)
         if (state.RootPart.Position - waitSpot).Magnitude > 6 then
             moveTo(state.RootPart, CFrame.new(waitSpot))
         end
@@ -950,7 +1022,7 @@ local function farmMob(state, quest)
     return attackTargetAtPos(state, quest.MobPos, quest.MobName)
 end
 
--- 11. CHUYỂN SEA TIẾN THÔNG THƯỜNG (SEA 1 -> 2 -> 3)
+-- 12. CHUYỂN SEA TIẾN (BỊ TẠM DỪNG KHI ĐANG TRONG CHUYẾN LẤY MELEE SEA 2)
 local SeaTravel = {}
 SeaTravel.Data = {
     Sea1To2 = { RequiredLevel = 700, BossName = "Ice Admiral", BossPos = Vector3.new(1340, 128, -1325), CheckRemoteArgs = { "DressrosaQuestNpc", "Check" }, TravelRemoteArg = "TravelDressrosa" },
@@ -958,7 +1030,7 @@ SeaTravel.Data = {
 }
 
 function SeaTravel.ShouldRun(state)
-    if not Config.AutoSeaTravel then return false end
+    if isInSea2MeleeTrip() then return false end
     if state.Sea >= 3 then return false end
     if state.Sea == 1 and state.Level >= SeaTravel.Data.Sea1To2.RequiredLevel then return true end
     if state.Sea == 2 and state.Level >= SeaTravel.Data.Sea2To3.RequiredLevel then return true end
@@ -973,7 +1045,7 @@ local function attemptTravel(remoteArg)
 end
 
 function SeaTravel.Step(state)
-    if state.Sea >= 3 then return end
+    if state.Sea >= 3 or isInSea2MeleeTrip() then return end
     local info = (state.Sea == 1) and SeaTravel.Data.Sea1To2 or SeaTravel.Data.Sea2To3
     local commF = getCommF()
     setStatus("Quest lên Sea", info.BossName)
@@ -990,11 +1062,11 @@ function SeaTravel.Step(state)
         return
     end
 
-    moveTo(state.RootPart, CFrame.new(info.BossPos + Vector3.new(0, Config.FarmOffsetY + 8, 0)))
+    moveTo(state.RootPart, CFrame.new(info.BossPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 8, 0)))
     setStatus("Chờ boss", info.BossName)
 end
 
--- 12. DYNAMIC ISLAND MENU
+-- 13. DYNAMIC ISLAND TRẠNG THÁI TỰ ĐỘNG 100% (KHÔNG CÓ NÚT BẬT/TẮT)
 local function createDynamicIslandUI()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not playerGui then return end
@@ -1009,8 +1081,8 @@ local function createDynamicIslandUI()
 
     local islandPill = Instance.new("TextButton")
     islandPill.Name = "IslandPill"
-    islandPill.Size = UDim2.new(0, 210, 0, 26)
-    islandPill.Position = UDim2.new(0.5, -105, 0, 8)
+    islandPill.Size = UDim2.new(0, 214, 0, 26)
+    islandPill.Position = UDim2.new(0.5, -107, 0, 8)
     islandPill.BackgroundColor3 = Color3.fromRGB(12, 14, 18)
     islandPill.BorderSizePixel = 0
     islandPill.Text = RuntimeStatus.Action
@@ -1026,8 +1098,8 @@ local function createDynamicIslandUI()
 
     local panel = Instance.new("Frame")
     panel.Name = "IslandPanel"
-    panel.Size = UDim2.new(0, 216, 0, 134)
-    panel.Position = UDim2.new(0.5, -108, 0, 40)
+    panel.Size = UDim2.new(0, 220, 0, 126)
+    panel.Position = UDim2.new(0.5, -110, 0, 40)
     panel.BackgroundColor3 = Color3.fromRGB(15, 17, 22)
     panel.BorderSizePixel = 0
     panel.Visible = false
@@ -1049,16 +1121,16 @@ local function createDynamicIslandUI()
 
     local modeButtons = {}
     local modes = {
-        { Key = "AUTO_ALL", Label = "Auto All (Melee + Trái + Quest)" },
-        { Key = "MELEE_MASTER", Label = "Auto 400M & Lấy Melee (Trừ Sang)" },
-        { Key = "FARM_ONLY", Label = "Auto Farm Level / Chuyển Sea" }
+        { Key = "AUTO_ALL", Label = "Auto 100% Full Luồng" },
+        { Key = "MELEE_MASTER", Label = "Auto 400M & Lấy Melee" },
+        { Key = "FARM_ONLY", Label = "Auto Farm & Nhà Máy" }
     }
 
     local function refreshModes()
         for key, btn in pairs(modeButtons) do
-            local active = (Config.AutoMode == key)
+            local active = (AUTO_CONFIG.AutoMode == key)
             btn.BackgroundColor3 = active and Color3.fromRGB(28, 118, 74) or Color3.fromRGB(36, 42, 54)
-            btn.Text = (active and "AUTO • " or "LUỒNG • ") .. btn:GetAttribute("ModeLabel")
+            btn.Text = (active and "AUTO 100% • " or "LUỒNG • ") .. btn:GetAttribute("ModeLabel")
         end
     end
 
@@ -1074,10 +1146,9 @@ local function createDynamicIslandUI()
         modeButtons[m.Key] = btn
 
         btn.MouseButton1Click:Connect(function()
-            Config.Enabled = true
-            Config.AutoMode = m.Key
+            AUTO_CONFIG.AutoMode = m.Key
             refreshModes()
-            setStatus("Auto Mode", m.Label)
+            setStatus("Auto 100%", m.Label)
             task.delay(0.2, autoEquipOnActivate)
         end)
     end
@@ -1092,9 +1163,9 @@ local function createDynamicIslandUI()
     blackBtn.Parent = panel
     local bbCorner = Instance.new("UICorner") bbCorner.CornerRadius = UDim.new(1, 0) bbCorner.Parent = blackBtn
     blackBtn.MouseButton1Click:Connect(function()
-        Config.BlackScreenAFK = not Config.BlackScreenAFK
+        AUTO_CONFIG.BlackScreenAFK = not AUTO_CONFIG.BlackScreenAFK
         updateBlackScreenOverlay()
-        blackBtn.Text = Config.BlackScreenAFK and "Màn Đen: Đang Bật (Chạm Tắt)" or "Màn Đen Tiết Kiệm Pin"
+        blackBtn.Text = AUTO_CONFIG.BlackScreenAFK and "Màn Đen: Đang Bật (Chạm Tắt)" or "Màn Đen Tiết Kiệm Pin"
     end)
 
     refreshModes()
@@ -1102,13 +1173,13 @@ local function createDynamicIslandUI()
     islandPill.MouseButton1Click:Connect(function()
         panel.Visible = not panel.Visible
         TweenService:Create(islandPill, TweenInfo.new(0.15), {
-            Size = panel.Visible and UDim2.new(0, 216, 0, 26) or UDim2.new(0, 210, 0, 26),
-            Position = panel.Visible and UDim2.new(0.5, -108, 0, 8) or UDim2.new(0.5, -105, 0, 8)
+            Size = panel.Visible and UDim2.new(0, 220, 0, 26) or UDim2.new(0, 214, 0, 26),
+            Position = panel.Visible and UDim2.new(0.5, -110, 0, 8) or UDim2.new(0.5, -107, 0, 8)
         }):Play()
     end)
 end
 
--- 13. LUỒNG CHẠY CHÍNH
+-- 14. LUỒNG CHẠY TỰ ĐỘNG 100%
 applyAfkOptimizations()
 updateBlackScreenOverlay()
 task.spawn(createDynamicIslandUI)
@@ -1124,23 +1195,22 @@ pcall(function()
 end)
 
 task.spawn(function()
-    setStatus("Chọn Hải Tặc", "")
+    setStatus("Auto 100%", "Chọn Hải Tặc")
     local attempts = 0
-    while Config.Enabled and Config.AutoSelectPirates and not isPiratesTeam() and attempts < Config.MaxTeamSelectAttempts do
+    while not isPiratesTeam() and attempts < AUTO_CONFIG.MaxTeamSelectAttempts do
         attempts += 1
         ensurePiratesTeam()
-        task.wait(Config.SelectTeamRetryDelay)
+        task.wait(AUTO_CONFIG.SelectTeamRetryDelay)
     end
 
     autoEquipOnActivate()
 
     while true do
-        local waitTime = Config.LoopDelay
-        Config.Enabled = true
+        local waitTime = AUTO_CONFIG.LoopDelay
 
         local ok, err = pcall(function()
-            if Config.AutoSelectPirates and not isPiratesTeam() then
-                setStatus("Chọn Hải Tặc", "")
+            if not isPiratesTeam() then
+                setStatus("Auto 100%", "Chọn Hải Tặc")
                 ensurePiratesTeam()
                 waitTime = 0.5
                 return
@@ -1150,7 +1220,7 @@ task.spawn(function()
             if not state.Alive then
                 isMovingWithNoclip = false
                 setStatus("Chờ hồi sinh", "")
-                waitTime = Config.IdleWaitDelay
+                waitTime = AUTO_CONFIG.IdleWaitDelay
                 return
             end
 
@@ -1158,7 +1228,7 @@ task.spawn(function()
             autoBuyHakiAndSkills(state)
             autoBuyShopGear()
 
-            if Config.AutoMode ~= "FARM_ONLY" then
+            if AUTO_CONFIG.AutoMode ~= "FARM_ONLY" then
                 autoUnlockOtherMelees(state)
                 autoRandomFruit()
                 autoStoreOrDropFruits()
@@ -1166,6 +1236,11 @@ task.spawn(function()
 
             if handleSea2MeleeTrip(state) then
                 waitTime = 0.3
+                return
+            end
+
+            if handleAutoFactory(state) then
+                waitTime = 0.2
                 return
             end
 
@@ -1183,7 +1258,7 @@ task.spawn(function()
                 local foundMob = farmMob(state, quest)
                 if not foundMob then
                     setStatus("Tìm quái", quest.MobName)
-                    waitTime = Config.IdleWaitDelay
+                    waitTime = AUTO_CONFIG.IdleWaitDelay
                 end
             end
         end)
@@ -1192,9 +1267,9 @@ task.spawn(function()
             isMovingWithNoclip = false
             setCharacterNoclip(LocalPlayer.Character, false)
             clearAntiFallForce(LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"))
-            setStatus("Auto All", "Khôi phục")
+            setStatus("Auto 100%", "Khôi phục")
             warn("[Mokoginh Kaitun Error]:", tostring(err))
-            waitTime = Config.IdleWaitDelay
+            waitTime = AUTO_CONFIG.IdleWaitDelay
         end
 
         task.wait(waitTime)
