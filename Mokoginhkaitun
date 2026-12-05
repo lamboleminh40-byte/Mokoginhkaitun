@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - SMOOTH TWEEN + REAL BELI/FRAG + FULL INVENTORY SCAN + LUCIOUS UI ]] --
+-- [[ MOKOGINH KAITUN - STABLE TWEEN + RIP & KATA V2 MILESTONES + LUCIOUS UI ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -27,7 +27,6 @@ local AUTO_CONFIG = {
 
     RandomFruitCooldown = 60,
     BringRadius = 320,
-    FactoryPos = Vector3.new(448, 198, -435),
 
     StatPriority = { "Melee", "Defense" },
 
@@ -63,8 +62,8 @@ local AUTO_CONFIG = {
         { Name = "Bizarre Rifle", RemoteArgs = { "BuyItem", "Bizarre Rifle" } }
     },
 
-    TweenSpeed = 120,
-    FarmOffsetY = 8.5,
+    TweenSpeed = 125,
+    FarmOffsetY = 9.0,
     AttackInterval = 0.08,
     LoopDelay = 0.25,
     IdleWaitDelay = 0.6,
@@ -259,7 +258,6 @@ local function readCurrency(namesList)
         end
     end
 
-    -- Fallback đọc số tiền từ GUI nếu ValueObject tên khác
     local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
     if playerGui then
         for _, lbl in ipairs(playerGui:GetDescendants()) do
@@ -427,122 +425,132 @@ local function getQuestForLevel(level, sea)
     return chosen
 end
 
--- 4. TWEEN MƯỢT, KHÔNG GIẬT, CHỐNG KÉO VỀ CHỖ CŨ
-local activeTween = nil
-local currentGoalPos = nil
-local isMovingSmooth = false
+-- 4. TWEEN ỔN ĐỊNH, GIỮ THĂNG BẰNG KHI BAY & KHÔNG RỚT NƯỚC ĐỘT NGỘT
+local currentTween = nil
+local currentGoal = nil
+local isFlyingTween = false
 
-local function getOrCreateMoverBV(rootPart)
-    if not rootPart then return nil end
-    local bv = rootPart:FindFirstChild("MokoginhSmoothBV")
-    if not bv then
-        bv = Instance.new("BodyVelocity")
-        bv.Name = "MokoginhSmoothBV"
-        bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-        bv.Velocity = Vector3.zero
-        bv.Parent = rootPart
-    end
-    return bv
-end
+local function setFlightStabilizer(char, root, active)
+    if not char or not root then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
 
-local function clearMoverBV(rootPart)
-    if not rootPart then return end
-    local bv = rootPart:FindFirstChild("MokoginhSmoothBV")
-    if bv then pcall(function() bv:Destroy() end) end
-end
-
-local function applyNoclipStep(char, enabled)
-    if not char then return end
     for _, part in ipairs(char:GetDescendants()) do
         if part:IsA("BasePart") then
             pcall(function()
-                part.CanCollide = not enabled
+                part.CanCollide = not active
+                if active then
+                    part.AssemblyLinearVelocity = Vector3.zero
+                    part.AssemblyAngularVelocity = Vector3.zero
+                end
+            end)
+        end
+    end
+
+    local bv = root:FindFirstChild("MokoginhHoverBV")
+    if active then
+        if not bv then
+            bv = Instance.new("BodyVelocity")
+            bv.Name = "MokoginhHoverBV"
+            bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+            bv.P = 1250
+            bv.Parent = root
+        end
+        bv.Velocity = Vector3.zero
+        if hum and hum.Sit then
+            pcall(function() hum.Sit = false end)
+        end
+    else
+        if bv then
+            pcall(function() bv:Destroy() end)
+        end
+    end
+end
+
+RunService.Stepped:Connect(function()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if isFlyingTween and char and root then
+        setFlightStabilizer(char, root, true)
+    end
+end)
+
+local function stopFlightTween(root, snapCFrame)
+    if currentTween then
+        pcall(function() currentTween:Cancel() end)
+        currentTween = nil
+    end
+    currentGoal = nil
+    isFlyingTween = false
+
+    local char = LocalPlayer.Character
+    if root and root.Parent then
+        setFlightStabilizer(char, root, false)
+        if snapCFrame then
+            pcall(function()
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+                root.CFrame = snapCFrame
             end)
         end
     end
 end
 
-pcall(function()
-    RunService.Stepped:Connect(function()
-        local char = LocalPlayer.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if isMovingSmooth and char and root then
-            applyNoclipStep(char, true)
-            local bv = getOrCreateMoverBV(root)
-            if bv then bv.Velocity = Vector3.zero end
-        else
-            if char then applyNoclipStep(char, false) end
-            if root then clearMoverBV(root) end
-        end
-    end)
-end)
-
 local function moveTo(rootPart, targetCFrame)
     if not rootPart or not rootPart.Parent then return end
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return end
 
     local dist = (rootPart.Position - targetCFrame.Position).Magnitude
     if dist <= 6 then
-        if activeTween then
-            pcall(function() activeTween:Cancel() end)
-            activeTween = nil
-        end
-        isMovingSmooth = false
-        currentGoalPos = nil
-        pcall(function()
-            rootPart.AssemblyLinearVelocity = Vector3.zero
-            rootPart.CFrame = targetCFrame
-        end)
+        stopFlightTween(rootPart, targetCFrame)
         return
     end
 
-    -- Nếu đang tween tới đúng điểm gần đích này rồi thì để tween chạy tiếp, không hủy tạo lại
-    if activeTween and activeTween.PlaybackState == Enum.PlaybackState.Playing and currentGoalPos then
-        if (currentGoalPos - targetCFrame.Position).Magnitude <= 8 then
+    -- Giữ nguyên tween hiện tại nếu đích mới cách đích đang bay <= 10 studs
+    if currentTween and currentTween.PlaybackState == Enum.PlaybackState.Playing and currentGoal then
+        if (currentGoal - targetCFrame.Position).Magnitude <= 10 then
             return
         end
     end
 
-    if activeTween then
-        pcall(function() activeTween:Cancel() end)
-        activeTween = nil
+    if currentTween then
+        pcall(function() currentTween:Cancel() end)
+        currentTween = nil
     end
 
-    isMovingSmooth = true
-    currentGoalPos = targetCFrame.Position
-    getOrCreateMoverBV(rootPart)
-    applyNoclipStep(LocalPlayer.Character, true)
+    isFlyingTween = true
+    currentGoal = targetCFrame.Position
+    setFlightStabilizer(char, rootPart, true)
 
-    local speed = math.clamp(AUTO_CONFIG.TweenSpeed or 120, 60, 160)
-    local duration = math.clamp(dist / speed, 0.2, 30)
+    local speed = math.clamp(AUTO_CONFIG.TweenSpeed or 125, 60, 170)
+    local duration = math.clamp(dist / speed, 0.25, 35)
+
     local ok, tw = pcall(function()
-        return TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCFrame })
+        return TweenService:Create(
+            rootPart,
+            TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
+            { CFrame = targetCFrame }
+        )
     end)
 
     if ok and tw then
-        activeTween = tw
+        currentTween = tw
         tw:Play()
         while tw.PlaybackState == Enum.PlaybackState.Playing do
-            if not rootPart.Parent then
-                pcall(function() tw:Cancel() end)
+            if not rootPart.Parent or not hum.Parent or hum.Health <= 0 then
                 break
             end
             if (rootPart.Position - targetCFrame.Position).Magnitude <= 6 then
-                pcall(function() tw:Cancel() end)
                 break
             end
-            task.wait(0.06)
+            task.wait(0.05)
         end
     else
         pcall(function() rootPart.CFrame = targetCFrame end)
     end
 
-    activeTween = nil
-    currentGoalPos = nil
-    isMovingSmooth = false
-    pcall(function()
-        rootPart.AssemblyLinearVelocity = Vector3.zero
-        rootPart.CFrame = targetCFrame
-    end)
+    stopFlightTween(rootPart, targetCFrame)
 end
 
 -- 5. HAKI, STATS & ĐÁNH NHANH
@@ -842,60 +850,7 @@ local function handleAutoFarmForMissingMelee(state, quest)
     return false
 end
 
--- 7. AUTO ĐÁNH NHÀ MÁY Ở SEA 2
-local function findActiveFactoryTarget()
-    local enemies = workspace:FindFirstChild("Enemies")
-    if enemies then
-        for _, obj in ipairs(enemies:GetChildren()) do
-            local n = string.lower(obj.Name)
-            if string.find(n, "core", 1, true) or string.find(n, "factory", 1, true) then
-                local root = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
-                local hum = obj:FindFirstChildOfClass("Humanoid")
-                if root and (not hum or hum.Health > 0) then
-                    return root, hum
-                end
-            end
-        end
-    end
-
-    local mapFolder = workspace:FindFirstChild("Map")
-    if mapFolder then
-        for _, obj in ipairs(mapFolder:GetDescendants()) do
-            local n = string.lower(obj.Name)
-            if n == "core" or string.find(n, "factorycore", 1, true) then
-                if obj:IsA("BasePart") then
-                    return obj, nil
-                end
-            end
-        end
-    end
-
-    return nil, nil
-end
-
-local function handleAutoFactory(state)
-    if state.Sea ~= 2 then return false end
-    local targetPart = findActiveFactoryTarget()
-    if not targetPart then return false end
-
-    setStatus("Auto Nhà Máy", "Sea 2")
-    equipBestFarmMelee(state.Character)
-    ensureHaki()
-
-    local standPos = targetPart.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0)
-    if (state.RootPart.Position - standPos).Magnitude > 6 then
-        moveTo(state.RootPart, CFrame.lookAt(standPos, targetPart.Position))
-    else
-        pcall(function()
-            state.RootPart.AssemblyLinearVelocity = Vector3.zero
-            state.RootPart.CFrame = CFrame.lookAt(standPos, targetPart.Position)
-        end)
-    end
-    performFastAttack(state.Character)
-    return true
-end
-
--- 8. RANDOM TRÁI + CẤT KHO / VỨT TRÁI ĐÃ CÓ
+-- 7. RANDOM TRÁI + CẤT KHO / VỨT TRÁI ĐÃ CÓ
 local lastFruitRollTime = 0
 local lastFruitStoreCheck = 0
 
@@ -966,7 +921,7 @@ local function autoRandomFruit()
     autoStoreOrDropFruits()
 end
 
--- 9. BRING MOB, QUEST & FARM
+-- 8. BRING MOB, QUEST & FARM
 local function bringMobs(state, mobName, targetPos, radius)
     radius = radius or AUTO_CONFIG.BringRadius
     local enemies = workspace:FindFirstChild("Enemies")
@@ -1018,10 +973,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
             if (state.RootPart.Position - standPos).Magnitude > 6 then
                 moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
             else
-                pcall(function()
-                    state.RootPart.AssemblyLinearVelocity = Vector3.zero
-                    state.RootPart.CFrame = CFrame.lookAt(standPos, mRoot.Position)
-                end)
+                stopFlightTween(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
             end
             bringMobs(state, mobName, mRoot.Position, AUTO_CONFIG.BringRadius)
             performFastAttack(state.Character)
@@ -1030,7 +982,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
     end
 
     if targetPos then
-        local waitSpot = targetPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 6, 0)
+        local waitSpot = targetPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 7, 0)
         if (state.RootPart.Position - waitSpot).Magnitude > 6 then
             moveTo(state.RootPart, CFrame.new(waitSpot))
         end
@@ -1059,7 +1011,7 @@ local function farmMob(state, quest)
     return attackTargetAtPos(state, quest.MobPos, quest.MobName)
 end
 
--- 10. CHUYỂN SEA CHỈ TIẾN KHI ĐỦ LEVEL
+-- 9. CHUYỂN SEA CHỈ TIẾN KHI ĐỦ LEVEL
 local SeaTravel = { LastTravelTry = 0 }
 SeaTravel.Data = {
     Sea1To2 = { RequiredLevel = 700, BossName = "Ice Admiral", BossPos = Vector3.new(1340, 128, -1325), CheckRemoteArgs = { "DressrosaQuestNpc", "Check" }, TravelRemoteArg = "TravelDressrosa" },
@@ -1104,7 +1056,7 @@ function SeaTravel.Step(state)
     setStatus("Chờ boss", info.BossName)
 end
 
--- 11. QUÉT ĐỦ TẤT CẢ VÕ & VẬT PHẨM TRONG KHO / NHÂN VẬT
+-- 10. QUÉT ĐỦ TẤT CẢ VÕ & VẬT PHẨM TRONG KHO / NHÂN VẬT
 local function classifyTool(tool)
     local lower = string.lower(tool.Name)
     if isFruitTool(tool) then return "Fruit" end
@@ -1151,7 +1103,6 @@ local function collectInventoryByCategory()
         end
     end
 
-    -- Quét thêm các vật phẩm/nguyên liệu nằm trong Data hoặc Backpack không phải Tool
     local extraFolders = { LocalPlayer:FindFirstChild("Data"), LocalPlayer:FindFirstChild("Backpack") }
     for _, folder in ipairs(extraFolders) do
         if folder then
@@ -1179,7 +1130,41 @@ local function collectInventoryByCategory()
     return buckets
 end
 
--- 12. GIAO DIỆN BẢNG KIỂU LUCIOUS KAITUN
+local function hasRipProgress()
+    if hasItemInInventory("Dark Dagger") or hasItemInInventory("Tushita") or hasItemInInventory("Cursed Dual Katana") or hasItemInInventory("Rip") then
+        return true
+    end
+    local dataFolder = LocalPlayer:FindFirstChild("Data")
+    if dataFolder then
+        for _, child in ipairs(dataFolder:GetChildren()) do
+            local n = string.lower(child.Name)
+            if string.find(n, "rip", 1, true) or string.find(n, "indra", 1, true) then
+                if child:IsA("BoolValue") and child.Value == true then return true end
+                if child:IsA("ValueBase") and parseStatNumber(child.Value) > 0 then return true end
+            end
+        end
+    end
+    return false
+end
+
+local function hasKataV2Progress()
+    if hasItemInInventory("Spikey Trident") or hasItemInInventory("Buddy Sword") or hasItemInInventory("Godhuman") then
+        return true
+    end
+    local dataFolder = LocalPlayer:FindFirstChild("Data")
+    if dataFolder then
+        for _, child in ipairs(dataFolder:GetChildren()) do
+            local n = string.lower(child.Name)
+            if string.find(n, "katakuri", 1, true) or string.find(n, "kata", 1, true) then
+                if child:IsA("BoolValue") and child.Value == true then return true end
+                if child:IsA("ValueBase") and parseStatNumber(child.Value) > 0 then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- 11. GIAO DIỆN BẢNG KIỂU LUCIOUS KAITUN
 local function createLuciousStyleUI()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not playerGui then return end
@@ -1308,7 +1293,7 @@ local function createLuciousStyleUI()
     accSub.Position = UDim2.new(0, 8, 1, -20)
     accSub.BackgroundTransparency = 1
     accSub.TextXAlignment = Enum.TextXAlignment.Left
-    accSub.Text = "Tween: 120 • Auto All"
+    accSub.Text = "Tween: 125 • Auto All"
     accSub.TextColor3 = Color3.fromRGB(115, 210, 165)
     accSub.Font = Enum.Font.Gotham
     accSub.TextSize = 9
@@ -1333,7 +1318,7 @@ local function createLuciousStyleUI()
     mLayout.CellPadding = UDim2.new(0.03, 0, 0, 4)
 
     local milestoneLabels = {}
-    for idx, mName in ipairs({ "Godhuman", "CDK", "Factory", "Beli / Frag" }) do
+    for idx, mName in ipairs({ "Godhuman", "CDK", "RIP", "Kata V2" }) do
         local chip = Instance.new("TextLabel", mileGrid)
         chip.BackgroundColor3 = Color3.fromRGB(32, 40, 54)
         chip.Text = mName
@@ -1487,16 +1472,21 @@ local function createLuciousStyleUI()
 
         local hasGh = hasItemInInventory("Godhuman")
         local hasCdk = hasItemInInventory("Cursed Dual Katana")
+        local hasRip = hasRipProgress()
+        local hasKata2 = hasKataV2Progress()
+
         milestoneLabels[1].Text = hasGh and "Godhuman [DONE]" or "Godhuman"
         milestoneLabels[1].BackgroundColor3 = hasGh and Color3.fromRGB(26, 104, 68) or Color3.fromRGB(32, 40, 54)
 
         milestoneLabels[2].Text = hasCdk and "CDK [DONE]" or "CDK"
         milestoneLabels[2].BackgroundColor3 = hasCdk and Color3.fromRGB(26, 104, 68) or Color3.fromRGB(32, 40, 54)
 
-        milestoneLabels[3].Text = (st.Sea == 2) and "Factory: Sea 2" or "Factory"
-        milestoneLabels[4].Text = "Auto Beli/Frag"
+        milestoneLabels[3].Text = hasRip and "RIP [DONE]" or "RIP"
+        milestoneLabels[3].BackgroundColor3 = hasRip and Color3.fromRGB(26, 104, 68) or Color3.fromRGB(32, 40, 54)
 
-        -- Quét cả võ và vũ khí khác để hiển thị Top Weapons
+        milestoneLabels[4].Text = hasKata2 and "Kata V2 [DONE]" or "Kata V2"
+        milestoneLabels[4].BackgroundColor3 = hasKata2 and Color3.fromRGB(26, 104, 68) or Color3.fromRGB(32, 40, 54)
+
         local allWeapons = {}
         for _, w in ipairs(buckets.Melee) do table.insert(allWeapons, w) end
         for _, w in ipairs(buckets.Sword) do table.insert(allWeapons, w) end
@@ -1509,7 +1499,6 @@ local function createLuciousStyleUI()
         end
         topWepText.Text = (#lines > 0) and table.concat(lines, "\n") or "Chưa có vũ khí"
 
-        -- Cập nhật số lượng trên từng tab
         for _, tName in ipairs(tabNames) do
             local cnt = #(buckets[tName] or {})
             tabButtons[tName].Text = tName .. (cnt > 0 and (" (" .. tostring(cnt) .. ")") or "")
@@ -1527,7 +1516,7 @@ local function createLuciousStyleUI()
     rebuildInventoryList()
 end
 
--- 13. LUỒNG TỰ ĐỘNG HÓA 100%
+-- 12. LUỒNG TỰ ĐỘNG HÓA 100%
 applyAfkOptimizations()
 updateBlackScreenOverlay()
 task.spawn(createLuciousStyleUI)
@@ -1536,8 +1525,7 @@ task.delay(0.35, autoEquipOnActivate)
 pcall(function()
     LocalPlayer.CharacterAdded:Connect(function(newChar)
         newChar:WaitForChild("HumanoidRootPart", 10)
-        isMovingSmooth = false
-        currentGoalPos = nil
+        stopFlightTween(newChar:FindFirstChild("HumanoidRootPart"), nil)
         task.spawn(createLuciousStyleUI)
         task.delay(0.35, autoEquipOnActivate)
     end)
@@ -1567,8 +1555,7 @@ task.spawn(function()
 
             local state = getPlayerState()
             if not state.Alive then
-                isMovingSmooth = false
-                currentGoalPos = nil
+                stopFlightTween(state.RootPart, nil)
                 setStatus("Chờ hồi sinh", "")
                 waitTime = AUTO_CONFIG.IdleWaitDelay
                 return
@@ -1580,11 +1567,6 @@ task.spawn(function()
             autoUnlockCurrentSeaMelees(state)
             autoRandomFruit()
             autoStoreOrDropFruits()
-
-            if handleAutoFactory(state) then
-                waitTime = 0.2
-                return
-            end
 
             local quest = getQuestForLevel(state.Level, state.Sea)
 
@@ -1612,10 +1594,7 @@ task.spawn(function()
         end)
 
         if not ok then
-            isMovingSmooth = false
-            currentGoalPos = nil
-            applyNoclipStep(LocalPlayer.Character, false)
-            clearMoverBV(LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"))
+            stopFlightTween(LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"), nil)
             setStatus("Auto 100%", "Khôi phục")
             warn("[Mokoginh Kaitun Error]:", tostring(err))
             waitTime = AUTO_CONFIG.IdleWaitDelay
