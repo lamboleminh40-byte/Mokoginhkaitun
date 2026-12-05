@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - AUTO ALL + SEA 2 MELEE TRIP + FIX TWEEN & 400M SWITCH ]] --
+-- [[ MOKOGINH KAITUN - FIXED SYNTAX + AUTO ALL + SEA 2 MELEE TRIP + TWEEN SNAP + 400M SWITCH ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -28,10 +28,9 @@ local Config = {
     AutoUnlockAllMeleeExceptSanguine = true,
     UnlockRetryInterval = 4.0,
 
-    -- TÍNH NĂNG TỰ VỀ SEA 2 LẤY MELEE CÒN THIẾU
     AutoBackToSea2ForMelee = true,
-    Sea2RoundCooldown = 90, -- Cooldown nghỉ 90s giữa các lượt nhảy Sea để chống loop
-    Sea2MaxStayTime = 25,   -- Ở tối đa 25s ở Sea 2 để mua Melee rồi tự về lại Sea 3
+    Sea2RoundCooldown = 90,
+    Sea2MaxStayTime = 25,
 
     AutoRandomFruit = true,
     RandomFruitCooldown = 60,
@@ -542,7 +541,7 @@ local function autoBuyShopGear()
     if os.clock() - lastGearBuy < 5 then return end
     lastGearBuy = os.clock()
     local commF = getCommF()
-    if not commF me then return end
+    if not commF then return end
     for _, gear in ipairs(Config.PurchasableGear) do
         if not hasItemInInventory(gear.Name) then pcall(function() commF:InvokeServer(table.unpack(gear.RemoteArgs)) end) end
     end
@@ -718,15 +717,13 @@ end
 local function travelToSea2()
     local commF = getCommF()
     if not commF then return false end
-    local ok = pcall(function() commF:InvokeServer("TravelDressrosa") end)
-    return ok
+    return pcall(function() commF:InvokeServer("TravelDressrosa") end)
 end
 
 local function travelBackToSea3()
     local commF = getCommF()
     if not commF then return false end
-    local ok = pcall(function() commF:InvokeServer("TravelZou") end)
-    return ok
+    return pcall(function() commF:InvokeServer("TravelZou") end)
 end
 
 local function handleSea2MeleeTrip(state)
@@ -1167,7 +1164,6 @@ task.spawn(function()
                 autoStoreOrDropFruits()
             end
 
-            -- ƯU TIÊN VỀ SEA 2 LẤY MELEE NẾU THIẾU
             if handleSea2MeleeTrip(state) then
                 waitTime = 0.3
                 return
