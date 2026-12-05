@@ -429,7 +429,18 @@ local function safeStartup(fns)
 end
 -- vd: safeStartup({ applyAfkOptimizations, updateBlackScreenOverlay })
 
-return {
+-- Tuong thich voi code goc: ham cu moveTo(rootPart, targetCFrame) va releaseFlightState()
+-- (chu ky cu khong co opts, nen khong can sua cac cho goi cu)
+function moveTo(rootPart, targetCFrame, opts)
+    return Flight.moveTo(targetCFrame, opts)
+end
+function releaseFlightState()
+    Flight.release()
+end
+
+-- KHONG dung "return" o cuoi: neu dan file nay vao giua script goc,
+-- "return" se ket thuc ca script ngay tai do (script im lang khong chay gi).
+env.MokoginhPatch = {
     Instance = Instance_, Flight = Flight, track = track,
     getContainers = getContainers, nameMatches = nameMatches,
     findAliveMobByName = findAliveMobByName, detectSea = detectSea,
