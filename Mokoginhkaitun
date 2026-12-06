@@ -38,7 +38,7 @@ end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 300,
-    FarmOffsetY = 8.0,       -- bay cao hon bai quai bao nhieu stud khi toi noi
+    FarmOffsetY = 20.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
     BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
     BringDrop = 4.0,         -- quai bi keo nam duoi nhan vat bao nhieu stud
@@ -72,7 +72,9 @@ local CFG = {
     -- Code se chay lai SAU KHI chuyen Sea (queue_on_teleport). Vi du:
     --   ReloadSource = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/.../file"))()'
     -- De trong = bot khong tu chuyen Sea.
-    ReloadSource = "",
+    -- MAC DINH: chay lai dung file tren GitHub cua ban. PHAI upload ban moi nhat len link nay,
+    -- neu khong sau khi chuyen Sea se chay ban cu.
+    ReloadSource = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/Mokoginhkaitun"))()',
     -- true = ban da dat script vao thu muc autoexec cua executor (tu chay lai sau khi chuyen Sea),
     -- nen khong can ReloadSource / queue_on_teleport.
     UseAutoExec = false
@@ -816,7 +818,7 @@ local function bringMobs(state, matcher)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies then return end
     local root = state.RootPart
-    local target = root.CFrame * CFrame.new(0, -CFG.BringDrop, 0)
+    local target = root.CFrame * CFrame.new(0, -CFG.BringDrop, -3)
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
@@ -835,18 +837,25 @@ local function bringMobs(state, matcher)
 end
 
 -- Xa quai -> bay len tren bai quai. Gan quai -> dung yen tren cao, keo quai ve duoi chan, danh.
+local engageAnchor = nil   -- diem lo lung co dinh tren bai quai (khong bam theo quai bi keo -> khong troi len)
+
 local function engage(state, mob, mRoot, matcher)
     local rootPos = state.RootPart.Position
-    local d = (rootPos - mRoot.Position).Magnitude
 
-    if d > CFG.BringRadius * 0.8 then
-        local standPos = mRoot.Position + Vector3.new(0, CFG.FarmOffsetY, 0)
+    -- Dat diem neo moi khi bat dau bai quai moi (quai nam xa diem neo cu)
+    if not engageAnchor
+        or (mRoot.Position - engageAnchor).Magnitude > CFG.BringRadius * 0.8 + CFG.FarmOffsetY then
+        engageAnchor = mRoot.Position + Vector3.new(0, CFG.FarmOffsetY, 0)
+    end
+
+    local dA = (rootPos - engageAnchor).Magnitude
+    if dA > 6 then
         if Mode == "fly" then
-            flyTarget = standPos
+            flyTarget = engageAnchor
         else
-            flyTo(standPos)
+            flyTo(engageAnchor)
         end
-        setHud("Bay toi quai", mob.Name, d)
+        setHud("Bay len bai quai", mob.Name, dA)
         return
     end
 
@@ -1195,12 +1204,24 @@ end
 local lastFruitRoll = 0
 local lastFruitClean = 0
 
+-- Trai ac quy DANG AN (suc manh cua ban than, vd Loi-Loi) cung la Tool "Blox Fruit" nhung KHONG phai
+-- trai de cat/vut. Trai chua an co EatRemote; trai dang an thi trung ten voi Data.DevilFruit.
+local function isEatenFruitPower(tool)
+    local data = LocalPlayer:FindFirstChild("Data")
+    local df = data and data:FindFirstChild("DevilFruit")
+    local eaten = (df and df:IsA("ValueBase")) and tostring(df.Value) or ""
+    if eaten ~= "" and (tool.Name == eaten or tool:GetAttribute("OriginalName") == eaten) then
+        return true
+    end
+    return false
+end
+
 local function isFruitTool(tool)
     if not tool or not tool:IsA("Tool") then return false end
-    if tool:GetAttribute("OriginalName") ~= nil then return true end
-    if tool.ToolTip == "Blox Fruit" then return true end
-    if string.find(string.lower(tool.Name), "fruit", 1, true) then return true end
-    return false
+    if tool.ToolTip ~= "Blox Fruit" then return false end       -- melee/kiem/sung/... khong bao gio bi dung toi
+    if not tool:FindFirstChild("EatRemote") then return false end -- khong co EatRemote = suc manh dang an, bo qua
+    if isEatenFruitPower(tool) then return false end
+    return true
 end
 
 local function fruitInternalName(tool)
