@@ -1,8 +1,7 @@
--- [[ MOKOGINH KAITUN - HEADLESS MODE + NO BLACK SCREEN + ULTRA CFRAME FLY ]] --
+-- [[ MOKOGINH KAITUN - NO CAM JERK + SMOOTH FLY + AUTO EQUIP & FARM ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
-local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
@@ -12,22 +11,19 @@ pcall(function()
 end)
 
 local LocalPlayer = Players.LocalPlayer
-local ScriptStartTime = os.clock()
 local lastFrameDt = 1 / 30
 
 RunService.RenderStepped:Connect(function(dt)
-    if typeof(dt) == "number" and dt > 0 then lastFrameDt = dt end
+    if typeof(dt) == "number" and dt > 0 and dt < 1 then
+        lastFrameDt = dt
+    end
 end)
 
 local AUTO_CONFIG = {
-    SelectTeamRetryDelay = 1.2,
-    MaxTeamSelectAttempts = 12,
-    TargetMastery = 400,
-    FlySpeed = 310,
-    FarmOffsetY = 10.0,
-    AttackInterval = 0.09,
-    LoopDelay = 0.25,
-    IdleWaitDelay = 0.6
+    FlySpeed = 280,
+    FarmOffsetY = 9.0,
+    LoopDelay = 0.3,
+    QuestRetryCooldown = 3.0
 }
 
 local SeaPlaceIds = { Sea1 = 2753915549, Sea2 = 4442272183, Sea3 = 7449423635 }
@@ -61,38 +57,42 @@ local QuestData = {
     { Sea = 3, MinLv = 2450, MaxLv = 3000, NpcPos = Vector3.new(-16100, 10, 400), QuestName = "TikiQuest1", QuestLine = 1, MobName = "Isle Outlaw", MobPos = Vector3.new(-16350, 35, 800) }
 }
 
+pcall(function()
+    LocalPlayer.Idled:Connect(function()
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end)
+end)
+
 local function notify(title, text)
     pcall(function()
-        StarterGui:SetCore("SendNotification", {
-            Title = title,
-            Text = text,
-            Duration = 3
-        })
+        StarterGui:SetCore("SendNotification", { Title = title, Text = text, Duration = 3 })
     end)
 end
 
--- 1. DI CHUYỂN BẰNG CFRAME VÀ BODYVELOCITY GIỮ ĐỘ CAO (KHÔNG GIẬT)
+-- 1. DI CHUYỂN MƯỢT KHÔNG GIẬT CAMERA
 local isMovingCF = false
-local currentTargetCF = nil
+local currentTargetPos = nil
 
-local function getOrCreatePermanentBV(root)
-    if not root then return nil end
-    local bv = root:FindFirstChild("MokoginhPermanentBV")
+local function ensureHover(root)
+    if not root or not root.Parent then return end
+    local bv = root:FindFirstChild("MokoginhHoverBV")
     if not bv then
         bv = Instance.new("BodyVelocity")
-        bv.Name = "MokoginhPermanentBV"
-        bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+        bv.Name = "MokoginhHoverBV"
+        bv.MaxForce = Vector3.new(0, 1e6, 0)
         bv.Velocity = Vector3.zero
         bv.Parent = root
     end
-    return bv
 end
 
 RunService.Stepped:Connect(function()
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
-    if char and root then
-        getOrCreatePermanentBV(root)
+    if char and root and isMovingCF then
+        ensureHover(root)
         for _, part in ipairs(char:GetChildren()) do
             if part:IsA("BasePart") then
                 part.CanCollide = false
@@ -101,43 +101,45 @@ RunService.Stepped:Connect(function()
     end
 end)
 
-local function moveTo(rootPart, targetCFrame)
-    if not rootPart or not rootPart.Parent then return end
+local function moveToPos(rootPart, targetPos)
+    if not rootPart or not rootPart.Parent or typeof(targetPos) ~= "Vector3" then return end
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return end
 
-    local dist = (rootPart.Position - targetCFrame.Position).Magnitude
-    if dist <= 6 then
-        rootPart.CFrame = targetCFrame
+    if (rootPart.Position - targetPos).Magnitude <= 6 then
+        currentTargetPos = nil
+        isMovingCF = false
         return
     end
 
-    currentTargetCF = targetCFrame
+    currentTargetPos = targetPos
     if isMovingCF then return end
     isMovingCF = true
 
     task.spawn(function()
-        while isMovingCF and rootPart and rootPart.Parent and currentTargetCF do
-            local currentPos = rootPart.Position
-            local targetPos = currentTargetCF.Position
-            local stepDist = (currentPos - targetPos).Magnitude
+        while isMovingCF and rootPart and rootPart.Parent and currentTargetPos do
+            local h = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if not h or h.Health <= 0 then break end
 
-            if stepDist <= 6 then
-                rootPart.CFrame = currentTargetCF
+            local cur = rootPart.Position
+            local goal = currentTargetPos
+            local dist = (goal - cur).Magnitude
+            if dist <= 6 then
                 break
             end
 
-            local moveSpeed = AUTO_CONFIG.FlySpeed or 310
-            local stepVector = (targetPos - currentPos).Unit * math.min(stepDist, moveSpeed * lastFrameDt)
-            rootPart.CFrame = CFrame.lookAt(currentPos + stepVector, targetPos)
+            local stepLen = math.min(dist, (AUTO_CONFIG.FlySpeed or 280) * lastFrameDt)
+            local nextPos = cur + ((goal - cur).Unit * stepLen)
+            rootPart.CFrame = CFrame.new(nextPos) * rootPart.CFrame.Rotation
             task.wait()
         end
         isMovingCF = false
+        currentTargetPos = nil
     end)
 end
 
--- 2. HÀM GAMEPLAY VÀ TỰ ĐỘNG
+-- 2. HÀM GAMEPLAY
 local function getCommF()
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     return remotes and remotes:FindFirstChild("CommF_")
@@ -154,84 +156,80 @@ local function ensurePiratesTeam()
     return isPiratesTeam()
 end
 
-local function parseStatNumber(val)
-    if typeof(val) == "number" then return val end
-    if typeof(val) == "string" then return tonumber(string.gsub(val, "[^%d%.%-]", "")) or 0 end
-    return 0
-end
-
-local function readCurrency(namesList)
-    local containers = { LocalPlayer:FindFirstChild("Data"), LocalPlayer:FindFirstChild("leaderstats"), LocalPlayer }
-    for _, cont in ipairs(containers) do
-        if cont then
-            for _, keyName in ipairs(namesList) do
-                local obj = cont:FindFirstChild(keyName)
-                if obj and (obj:IsA("ValueBase") or obj:IsA("IntValue") or obj:IsA("NumberValue")) then
-                    local n = parseStatNumber(obj.Value)
-                    if n > 0 then return n end
-                end
-            end
-        end
-    end
-    return 0
-end
-
 local function getPlayerLevel()
-    local lv = readCurrency({ "Level", "Lv.", "Lv" })
-    return lv > 0 and lv or 1
+    local data = LocalPlayer:FindFirstChild("Data")
+    local lvObj = data and (data:FindFirstChild("Level") or data:FindFirstChild("Lv."))
+    if lvObj and tonumber(lvObj.Value) then
+        return tonumber(lvObj.Value)
+    end
+    return 1
 end
 
-local function detectSeaFromLocation()
+local function detectSea()
     if game.PlaceId == SeaPlaceIds.Sea3 then return 3 end
     if game.PlaceId == SeaPlaceIds.Sea2 then return 2 end
     if game.PlaceId == SeaPlaceIds.Sea1 then return 1 end
-    return 2
+    return 3
 end
 
 local function getPlayerState()
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     local root = char and char:FindFirstChild("HumanoidRootPart")
-
     return {
-        Character = char, Humanoid = hum, RootPart = root,
+        Character = char,
+        Humanoid = hum,
+        RootPart = root,
         Level = getPlayerLevel(),
-        Sea = detectSeaFromLocation(),
+        Sea = detectSea(),
         Alive = (char ~= nil and hum ~= nil and root ~= nil and hum.Health > 0)
     }
 end
 
-local function pickMeleeTool(char)
-    if not char then return nil end
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local containers = { backpack, char }
-    for _, cont in ipairs(containers) do
-        if cont then
-            for _, tool in ipairs(cont:GetChildren()) do
-                if tool:IsA("Tool") and tool.ToolTip == "Melee" then
-                    return tool
-                end
-            end
-        end
+local function isMeleeLike(tool)
+    if not tool or not tool:IsA("Tool") then return false end
+    local lower = string.lower(tool.Name)
+    if lower == "combat" or string.find(lower, "sanguine", 1, true) then return false end
+    if tool.ToolTip == "Melee" then return true end
+    for _, kw in ipairs({ "step", "karate", "claw", "talon", "kung fu", "breath", "superhuman", "godhuman" }) do
+        if string.find(lower, kw, 1, true) then return true end
     end
-    return nil
+    return false
 end
 
 local function equipMelee(char)
-    local tool = pickMeleeTool(char)
-    if tool and tool.Parent ~= char then
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hum then hum:EquipTool(tool) end
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    for _, item in ipairs(char:GetChildren()) do
+        if item:IsA("Tool") and isMeleeLike(item) then
+            return
+        end
+    end
+
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    if bp then
+        for _, item in ipairs(bp:GetChildren()) do
+            if isMeleeLike(item) then
+                pcall(function() hum:EquipTool(item) end)
+                return
+            end
+        end
     end
 end
 
-local function performFastAttack(char)
-    if not char then return end
+local lastAtk = 0
+local function fastAttack(char)
+    if not char or os.clock() - lastAtk < 0.14 then return end
+    lastAtk = os.clock()
+
     for _, child in ipairs(char:GetChildren()) do
         if child:IsA("Tool") and typeof(child.Activate) == "function" then
             pcall(function() child:Activate() end)
         end
     end
+
     if VirtualInputManager then
         pcall(function()
             VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1)
@@ -240,74 +238,14 @@ local function performFastAttack(char)
     end
 end
 
-local function bringMobs(state, mobName)
-    local enemies = workspace:FindFirstChild("Enemies")
-    if not enemies or not mobName then return end
-    local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -AUTO_CONFIG.FarmOffsetY + 1.5, -3.5)
-
-    for _, mob in ipairs(enemies:GetChildren()) do
-        if string.find(string.lower(mob.Name), string.lower(mobName), 1, true) then
-            local mRoot = mob:FindFirstChild("HumanoidRootPart")
-            local mHum = mob:FindFirstChildOfClass("Humanoid")
-            if mRoot and mHum and mHum.Health > 0 then
-                pcall(function()
-                    mRoot.CanCollide = false
-                    mHum:ChangeState(Enum.HumanoidStateType.Physics)
-                    mRoot.CFrame = bringTargetCFrame
-                end)
-            end
-        end
-    end
-end
-
-local function attackTargetAtPos(state, targetPos, mobName)
-    local enemies = workspace:FindFirstChild("Enemies")
-    local bestMob = nil
-
-    if enemies then
-        for _, mob in ipairs(enemies:GetChildren()) do
-            if not mobName or string.find(string.lower(mob.Name), string.lower(mobName), 1, true) then
-                local mRoot = mob:FindFirstChild("HumanoidRootPart")
-                local mHum = mob:FindFirstChildOfClass("Humanoid")
-                if mRoot and mHum and mHum.Health > 0 then
-                    bestMob = mob
-                    break
-                end
-            end
-        end
-    end
-
-    if bestMob then
-        local mRoot = bestMob:FindFirstChild("HumanoidRootPart")
-        local standPos = mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0)
-        moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
-        bringMobs(state, mobName)
-        performFastAttack(state.Character)
-        return true
-    end
-
-    if targetPos then
-        local waitSpot = targetPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 8, 0)
-        moveTo(state.RootPart, CFrame.new(waitSpot))
-    end
-    return false
-end
-
-local function takeQuest(state, quest)
-    local commF = getCommF()
-    if not commF then return end
-    moveTo(state.RootPart, CFrame.new(quest.NpcPos + Vector3.new(0, 6, 0)))
-    pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
-end
-
 local function getQuestForLevel(level, sea)
-    local seaQuests = {}
+    local list = {}
     for _, q in ipairs(QuestData) do
-        if q.Sea == sea then table.insert(seaQuests, q) end
+        if q.Sea == sea then table.insert(list, q) end
     end
-    if #seaQuests == 0 then return QuestData[1] end
-    local chosen = seaQuests[1]
-    for _, q in ipairs(seaQuests) do
+    if #list == 0 then return QuestData[1] end
+    local chosen = list[1]
+    for _, q in ipairs(list) do
         if level >= q.MinLv then
             chosen = q
             if level <= q.MaxLv then return q end
@@ -318,22 +256,49 @@ end
 
 local function hasQuestActive()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    if pg and pg:FindFirstChild("Main") and pg.Main:FindFirstChild("Quest") then
-        return pg.Main.Quest.Visible
+    local main = pg and pg:FindFirstChild("Main")
+    local quest = main and main:FindFirstChild("Quest")
+    return quest and quest.Visible == true
+end
+
+local lastQuestTry = 0
+local function tryTakeQuest(state, quest)
+    if os.clock() - lastQuestTry < AUTO_CONFIG.QuestRetryCooldown then return end
+    lastQuestTry = os.clock()
+    moveToPos(state.RootPart, quest.NpcPos + Vector3.new(0, 5, 0))
+    local commF = getCommF()
+    if commF then
+        pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
     end
-    return false
 end
 
-local function farmMob(state, quest)
-    equipMelee(state.Character)
-    if not hasQuestActive() then takeQuest(state, quest) end
-    return attackTargetAtPos(state, quest.MobPos, quest.MobName)
+local function findNearestMob(rootPos, mobName)
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not enemies then return nil, nil end
+    local targetLower = mobName and string.lower(mobName) or nil
+    local bestMob, bestRoot, bestDist = nil, nil, math.huge
+
+    for _, mob in ipairs(enemies:GetChildren()) do
+        if not targetLower or string.find(string.lower(mob.Name), targetLower, 1, true) then
+            local mRoot = mob:FindFirstChild("HumanoidRootPart")
+            local mHum = mob:FindFirstChildOfClass("Humanoid")
+            if mRoot and mHum and mHum.Health > 0 then
+                local d = (mRoot.Position - rootPos).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    bestMob = mob
+                    bestRoot = mRoot
+                end
+            end
+        end
+    end
+    return bestMob, bestRoot
 end
 
--- 3. NÚT CHUYỂN BẬT/TẮT TỐI GIẢN (KHÔNG BỊ PHỦ ĐEN)
-local function setupCleanToggle()
+-- 3. NÚT BẬT/TẮT GỌN
+local function setupToggle()
     local pg = LocalPlayer:WaitForChild("PlayerGui", 10)
-    if not pg then return end
+    if not pg then return function() return true end end
     if pg:FindFirstChild("MokoginhMiniToggle") then pg.MokoginhMiniToggle:Destroy() end
 
     local sg = Instance.new("ScreenGui")
@@ -343,44 +308,57 @@ local function setupCleanToggle()
     sg.Parent = pg
 
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 150, 0, 30)
-    btn.Position = UDim2.new(0.5, -75, 0, 10)
-    btn.BackgroundColor3 = Color3.fromRGB(0, 180, 120)
+    btn.Size = UDim2.new(0, 140, 0, 28)
+    btn.Position = UDim2.new(0.5, -70, 0, 8)
+    btn.BackgroundColor3 = Color3.fromRGB(0, 170, 115)
     btn.Text = "KAITUN: ON"
     btn.TextColor3 = Color3.fromRGB(255, 255, 255)
     btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 12
+    btn.TextSize = 11
     btn.Parent = sg
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
-    local autoEnabled = true
+    local enabled = true
     btn.MouseButton1Click:Connect(function()
-        autoEnabled = not autoEnabled
-        if autoEnabled then
-            btn.Text = "KAITUN: ON"
-            btn.BackgroundColor3 = Color3.fromRGB(0, 180, 120)
-        else
-            btn.Text = "KAITUN: OFF"
-            btn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-        end
+        enabled = not enabled
+        btn.Text = enabled and "KAITUN: ON" or "KAITUN: OFF"
+        btn.BackgroundColor3 = enabled and Color3.fromRGB(0, 170, 115) or Color3.fromRGB(190, 60, 60)
     end)
-    return function() return autoEnabled end
+
+    return function() return enabled end
 end
 
--- 4. VÒNG LẶP AUTO FARM CHÍNH
-notify("Mokoginh Kaitun", "Đã khởi chạy thành công!")
-local isAutoOn = setupCleanToggle()
+-- 4. VÒNG LẶP CHÍNH
+notify("Mokoginh Kaitun", "Đã chạy bản mượt không giật cam")
+local isEnabled = setupToggle()
 
 task.spawn(function()
     ensurePiratesTeam()
     while true do
         pcall(function()
-            if isAutoOn and isAutoOn() then
+            if isEnabled() then
+                ensurePiratesTeam()
                 local state = getPlayerState()
                 if state.Alive then
+                    equipMelee(state.Character)
                     local quest = getQuestForLevel(state.Level, state.Sea)
-                    farmMob(state, quest)
+                    if not hasQuestActive() then
+                        tryTakeQuest(state, quest)
+                    end
+
+                    local mob, mRoot = findNearestMob(state.RootPart.Position, quest.MobName)
+                    if mob and mRoot then
+                        moveToPos(state.RootPart, mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0))
+                        if (state.RootPart.Position - mRoot.Position).Magnitude <= 22 then
+                            fastAttack(state.Character)
+                        end
+                    else
+                        moveToPos(state.RootPart, quest.MobPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 6, 0))
+                    end
                 end
+            else
+                isMovingCF = false
+                currentTargetPos = nil
             end
         end)
         task.wait(AUTO_CONFIG.LoopDelay)
