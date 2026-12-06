@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - STATUS HUD + SMOOTH FLY + NO SEA HANG ]] --
+-- [[ MOKOGINH KAITUN - SMART MOB LOCATOR + AUTO RANDOM FRUIT + STATUS HUD ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
@@ -22,44 +22,48 @@ local AUTO_CONFIG = {
     FlySpeed = 300,
     FarmOffsetY = 9.0,
     LoopDelay = 0.25,
-    QuestRetryCooldown = 2.5
+    QuestRetryCooldown = 2.5,
+    AutoRandomFruit = true,
+    RandomFruitCooldown = 65,
+    AutoStoreOrDropFruit = true
 }
 
 local SeaPlaceIds = { Sea1 = 2753915549, Sea2 = 4442272183, Sea3 = 7449423635 }
 
 local QuestData = {
     -- SEA 1
-    { Sea = 1, MinLv = 1, MaxLv = 9, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 1, MobName = "Bandit", MobPos = Vector3.new(1145, 17, 1630) },
-    { Sea = 1, MinLv = 10, MaxLv = 14, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 2, MobName = "Trainee", MobPos = Vector3.new(-2700, 25, 2100) },
-    { Sea = 1, MinLv = 15, MaxLv = 29, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 1, MobName = "Monkey", MobPos = Vector3.new(-1490, 40, 35) },
-    { Sea = 1, MinLv = 30, MaxLv = 59, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 2, MobName = "Gorilla", MobPos = Vector3.new(-1235, 90, -485) },
-    { Sea = 1, MinLv = 60, MaxLv = 89, NpcPos = Vector3.new(944, 15, 4373), QuestName = "DesertQuest", QuestLine = 1, MobName = "Desert Bandit", MobPos = Vector3.new(932, 7, 4484) },
-    { Sea = 1, MinLv = 90, MaxLv = 249, NpcPos = Vector3.new(1382, 87, -1298), QuestName = "FrozenQuest", QuestLine = 1, MobName = "Snow Bandit", MobPos = Vector3.new(1355, 87, -1325) },
-    { Sea = 1, MinLv = 250, MaxLv = 624, NpcPos = Vector3.new(-4840, 718, -2620), QuestName = "SkyExp1Quest", QuestLine = 1, MobName = "God's Guard", MobPos = Vector3.new(-4720, 845, -1935) },
-    { Sea = 1, MinLv = 625, MaxLv = 699, NpcPos = Vector3.new(-7858, 5545, -381), QuestName = "FountainQuest", QuestLine = 1, MobName = "Galley Pirate", MobPos = Vector3.new(-5580, 75, 4460) },
+    { Sea = 1, MinLv = 1, MaxLv = 9, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 1, MobName = "Bandit", MobKeywords = { "bandit" }, MobPos = Vector3.new(1145, 17, 1630) },
+    { Sea = 1, MinLv = 10, MaxLv = 14, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 2, MobName = "Trainee", MobKeywords = { "trainee" }, MobPos = Vector3.new(-2700, 25, 2100) },
+    { Sea = 1, MinLv = 15, MaxLv = 29, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 1, MobName = "Monkey", MobKeywords = { "monkey" }, MobPos = Vector3.new(-1490, 40, 35) },
+    { Sea = 1, MinLv = 30, MaxLv = 59, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 2, MobName = "Gorilla", MobKeywords = { "gorilla" }, MobPos = Vector3.new(-1235, 90, -485) },
+    { Sea = 1, MinLv = 60, MaxLv = 89, NpcPos = Vector3.new(944, 15, 4373), QuestName = "DesertQuest", QuestLine = 1, MobName = "Desert Bandit", MobKeywords = { "desert bandit", "bandit" }, MobPos = Vector3.new(932, 7, 4484) },
+    { Sea = 1, MinLv = 90, MaxLv = 249, NpcPos = Vector3.new(1382, 87, -1298), QuestName = "FrozenQuest", QuestLine = 1, MobName = "Snow Bandit", MobKeywords = { "snow bandit" }, MobPos = Vector3.new(1355, 87, -1325) },
+    { Sea = 1, MinLv = 250, MaxLv = 624, NpcPos = Vector3.new(-4840, 718, -2620), QuestName = "SkyExp1Quest", QuestLine = 1, MobName = "God's Guard", MobKeywords = { "god's guard", "guard" }, MobPos = Vector3.new(-4720, 845, -1935) },
+    { Sea = 1, MinLv = 625, MaxLv = 699, NpcPos = Vector3.new(-7858, 5545, -381), QuestName = "FountainQuest", QuestLine = 1, MobName = "Galley Pirate", MobKeywords = { "galley pirate", "pirate" }, MobPos = Vector3.new(-5580, 75, 4460) },
 
     -- SEA 2
-    { Sea = 2, MinLv = 700, MaxLv = 724, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 1, MobName = "Raider", MobPos = Vector3.new(-746, 39, 2390) },
-    { Sea = 2, MinLv = 725, MaxLv = 874, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 2, MobName = "Mercenary", MobPos = Vector3.new(-975, 73, 1420) },
-    { Sea = 2, MinLv = 875, MaxLv = 999, NpcPos = Vector3.new(638, 73, 918), QuestName = "IceSideQuest", QuestLine = 1, MobName = "Snow Trooper", MobPos = Vector3.new(550, 125, -1240) },
-    { Sea = 2, MinLv = 1000, MaxLv = 1424, NpcPos = Vector3.new(1380, 132, -132), QuestName = "ForgottenQuest", QuestLine = 1, MobName = "Forgotten Skeleton", MobPos = Vector3.new(1310, 132, -1330) },
-    { Sea = 2, MinLv = 1425, MaxLv = 3000, NpcPos = Vector3.new(-2440, 73, -3215), QuestName = "MiniSkyQuest", QuestLine = 1, MobName = "Dark Master", MobPos = Vector3.new(-2430, 130, -3330) },
+    { Sea = 2, MinLv = 700, MaxLv = 724, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 1, MobName = "Raider", MobKeywords = { "raider" }, MobPos = Vector3.new(-746, 39, 2390) },
+    { Sea = 2, MinLv = 725, MaxLv = 874, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 2, MobName = "Mercenary", MobKeywords = { "mercenary" }, MobPos = Vector3.new(-975, 73, 1420) },
+    { Sea = 2, MinLv = 875, MaxLv = 999, NpcPos = Vector3.new(638, 73, 918), QuestName = "IceSideQuest", QuestLine = 1, MobName = "Snow Trooper", MobKeywords = { "snow trooper", "trooper" }, MobPos = Vector3.new(550, 125, -1240) },
+    { Sea = 2, MinLv = 1000, MaxLv = 1424, NpcPos = Vector3.new(1380, 132, -132), QuestName = "ForgottenQuest", QuestLine = 1, MobName = "Forgotten Skeleton", MobKeywords = { "forgotten skeleton", "skeleton" }, MobPos = Vector3.new(1310, 132, -1330) },
+    { Sea = 2, MinLv = 1425, MaxLv = 3000, NpcPos = Vector3.new(-2440, 73, -3215), QuestName = "MiniSkyQuest", QuestLine = 1, MobName = "Dark Master", MobKeywords = { "dark master", "master" }, MobPos = Vector3.new(-2430, 130, -3330) },
 
     -- SEA 3
-    { Sea = 3, MinLv = 1500, MaxLv = 1574, NpcPos = Vector3.new(-290, 45, 5580), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobPos = Vector3.new(-290, 45, 5580) },
-    { Sea = 3, MinLv = 1575, MaxLv = 1699, NpcPos = Vector3.new(5700, 1020, -250), QuestName = "AmazonQuest", QuestLine = 1, MobName = "Dragon Crew Warrior", MobPos = Vector3.new(5850, 1020, -480) },
-    { Sea = 3, MinLv = 1700, MaxLv = 1774, NpcPos = Vector3.new(2180, 30, -7120), QuestName = "GreatTreeQuest", QuestLine = 1, MobName = "Marine Commodore", MobPos = Vector3.new(2450, 75, -6780) },
-    { Sea = 3, MinLv = 1775, MaxLv = 1974, NpcPos = Vector3.new(-13280, 330, -7630), QuestName = "DeepJungleQuest", QuestLine = 1, MobName = "Fishman Raider", MobPos = Vector3.new(-10500, 330, -8450) },
-    { Sea = 3, MinLv = 1975, MaxLv = 2074, NpcPos = Vector3.new(-5040, 315, -3150), QuestName = "CastleQuest", QuestLine = 1, MobName = "Royal Squad", MobPos = Vector3.new(-5200, 315, -3500) },
-    { Sea = 3, MinLv = 2075, MaxLv = 2199, NpcPos = Vector3.new(-9515, 140, 5520), QuestName = "HauntedQuest1", QuestLine = 1, MobName = "Reborn Skeleton", MobPos = Vector3.new(-8760, 140, 6150) },
-    { Sea = 3, MinLv = 2200, MaxLv = 2449, NpcPos = Vector3.new(650, 25, 12100), QuestName = "IceCreamIslandQuest", QuestLine = 1, MobName = "Ice Cream Chef", MobPos = Vector3.new(850, 25, 12600) },
+    { Sea = 3, MinLv = 1500, MaxLv = 1574, NpcPos = Vector3.new(-290, 45, 5580), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobKeywords = { "pirate millionaire", "millionaire" }, MobPos = Vector3.new(-290, 45, 5580) },
+    { Sea = 3, MinLv = 1575, MaxLv = 1699, NpcPos = Vector3.new(5700, 1020, -250), QuestName = "AmazonQuest", QuestLine = 1, MobName = "Dragon Crew Warrior", MobKeywords = { "dragon crew warrior", "warrior" }, MobPos = Vector3.new(5850, 1020, -480) },
+    { Sea = 3, MinLv = 1700, MaxLv = 1774, NpcPos = Vector3.new(2180, 30, -7120), QuestName = "GreatTreeQuest", QuestLine = 1, MobName = "Marine Commodore", MobKeywords = { "marine commodore", "commodore" }, MobPos = Vector3.new(2450, 75, -6780) },
+    { Sea = 3, MinLv = 1775, MaxLv = 1974, NpcPos = Vector3.new(-13280, 330, -7630), QuestName = "DeepJungleQuest", QuestLine = 1, MobName = "Fishman Raider", MobKeywords = { "fishman raider", "raider" }, MobPos = Vector3.new(-10500, 330, -8450) },
+    { Sea = 3, MinLv = 1975, MaxLv = 2074, NpcPos = Vector3.new(-5040, 315, -3150), QuestName = "CastleQuest", QuestLine = 1, MobName = "Royal Squad", MobKeywords = { "royal squad", "squad" }, MobPos = Vector3.new(-5200, 315, -3500) },
+    { Sea = 3, MinLv = 2075, MaxLv = 2199, NpcPos = Vector3.new(-9515, 140, 5520), QuestName = "HauntedQuest1", QuestLine = 1, MobName = "Reborn Skeleton", MobKeywords = { "reborn skeleton", "skeleton" }, MobPos = Vector3.new(-8760, 140, 6150) },
+    { Sea = 3, MinLv = 2200, MaxLv = 2449, NpcPos = Vector3.new(-818, 66, -10960), QuestName = "IceCreamIslandQuest", QuestLine = 1, MobName = "Ice Cream Chef", MobKeywords = { "ice cream chef", "chef", "kem" }, MobPos = Vector3.new(-818, 66, -10960) },
     { Sea = 3, MinLv = 2450, MaxLv = 3000, NpcPos = Vector3.new(-16100, 10, 400), QuestName = "TikiQuest1", QuestLine = 1, MobName = "Isle Outlaw", MobPos = Vector3.new(-16350, 35, 800) }
 }
 
 local HudState = {
     Action = "Khởi động",
     Target = "Đang kiểm tra...",
-    Distance = 0
+    Distance = 0,
+    FruitNote = "Random Fruit: Chờ"
 }
 
 local function setHud(action, target, dist)
@@ -77,7 +81,7 @@ pcall(function()
     end)
 end)
 
--- 1. DI CHUYỂN MƯỢT KHÔNG GIẬT CAMERA & KHÔNG RỚT
+-- 1. DI CHUYỂN MƯỢT KHÔNG GIẬT CAMERA
 local isMovingCF = false
 local currentTargetPos = nil
 
@@ -153,7 +157,7 @@ local function moveToPos(rootPart, targetPos, label)
     end)
 end
 
--- 2. HÀM GAMEPLAY
+-- 2. HÀM GAMEPLAY & XÁC ĐỊNH BÃI QUÁI THÔNG MINH
 local function getCommF()
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     return remotes and remotes:FindFirstChild("CommF_")
@@ -305,14 +309,29 @@ local function tryTakeQuest(state, quest)
     end
 end
 
-local function findNearestMob(rootPos, mobName)
+local function mobMatchesQuest(mobName, quest)
+    if not mobName or not quest then return false end
+    local lower = string.lower(mobName)
+    if quest.MobName and string.find(lower, string.lower(quest.MobName), 1, true) then
+        return true
+    end
+    if quest.MobKeywords then
+        for _, kw in ipairs(quest.MobKeywords) do
+            if string.find(lower, string.lower(kw), 1, true) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function findNearestMobForQuest(rootPos, quest)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies then return nil, nil end
-    local targetLower = mobName and string.lower(mobName) or nil
     local bestMob, bestRoot, bestDist = nil, nil, math.huge
 
     for _, mob in ipairs(enemies:GetChildren()) do
-        if not targetLower or string.find(string.lower(mob.Name), targetLower, 1, true) then
+        if mobMatchesQuest(mob.Name, quest) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local mHum = mob:FindFirstChildOfClass("Humanoid")
             if mRoot and mHum and mHum.Health > 0 then
@@ -328,7 +347,103 @@ local function findNearestMob(rootPos, mobName)
     return bestMob, bestRoot
 end
 
--- 3. BẢNG TRẠNG THÁI NHỎ GỌN (KHÔNG ĐEN MÀN HÌNH)
+local function findFallbackSpotInMap(quest)
+    local mapFolder = workspace:FindFirstChild("Map")
+    if mapFolder and quest and quest.MobKeywords then
+        for _, child in ipairs(mapFolder:GetDescendants()) do
+            if child:IsA("BasePart") then
+                local n = string.lower(child.Name)
+                for _, kw in ipairs(quest.MobKeywords) do
+                    if string.find(n, kw, 1, true) then
+                        return child.Position + Vector3.new(0, 14, 0)
+                    end
+                end
+            end
+        end
+    end
+    return quest and (quest.MobPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 6, 0)) or nil
+end
+
+-- 3. AUTO RANDOM FRUIT + CẤT KHO / VỨT TRÁI
+local lastFruitRoll = 0
+local lastFruitClean = 0
+
+local function isFruitTool(tool)
+    if not tool or not tool:IsA("Tool") then return false end
+    local n = string.lower(tool.Name)
+    if string.find(n, "fruit", 1, true) then return true end
+    if tool:FindFirstChild("Fruit") or tool:GetAttribute("Fruit") then return true end
+    return false
+end
+
+local function dropFruit(tool)
+    if not tool then return end
+    pcall(function()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and tool.Parent ~= char then
+            hum:EquipTool(tool)
+            task.wait(0.15)
+        end
+        for _, desc in ipairs(tool:GetDescendants()) do
+            if desc:IsA("RemoteEvent") then
+                pcall(function() desc:FireServer("Drop") end)
+            end
+        end
+        if tool.Parent == char or tool.Parent == LocalPlayer:FindFirstChild("Backpack") then
+            tool.Parent = workspace
+        end
+    end)
+end
+
+local function handleStoreOrDropFruits()
+    if not AUTO_CONFIG.AutoStoreOrDropFruit then return end
+    if os.clock() - lastFruitClean < 2.5 then return end
+    lastFruitClean = os.clock()
+
+    local commF = getCommF()
+    local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
+    for _, cont in ipairs(containers) do
+        if cont then
+            for _, item in ipairs(cont:GetChildren()) do
+                if isFruitTool(item) then
+                    local stored = false
+                    if commF then
+                        local ok, res = pcall(function()
+                            return commF:InvokeServer("StoreFruit", item.Name, item)
+                        end)
+                        if ok and res ~= false then
+                            stored = true
+                        end
+                    end
+                    if stored then
+                        HudState.FruitNote = "Random Fruit: Đã cất " .. item.Name
+                    else
+                        dropFruit(item)
+                        HudState.FruitNote = "Random Fruit: Đã vứt " .. item.Name
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function runAutoRandomFruit()
+    if not AUTO_CONFIG.AutoRandomFruit then return end
+    handleStoreOrDropFruits()
+    if os.clock() - lastFruitRoll < AUTO_CONFIG.RandomFruitCooldown then return end
+    lastFruitRoll = os.clock()
+
+    local commF = getCommF()
+    if commF then
+        local ok = pcall(function() commF:InvokeServer("Cousin", "Buy") end)
+        HudState.FruitNote = ok and "Random Fruit: Đã thử quay" or "Random Fruit: Chờ cooldown/Beli"
+        task.wait(0.35)
+        handleStoreOrDropFruits()
+    end
+end
+
+-- 4. BẢNG TRẠNG THÁI NHỎ GỌN
 local function setupStatusHud()
     local pg = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not pg then return function() return true end end
@@ -352,8 +467,8 @@ local function setupStatusHud()
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
     local panel = Instance.new("Frame")
-    panel.Size = UDim2.new(0, 270, 0, 86)
-    panel.Position = UDim2.new(0.5, -135, 0, 36)
+    panel.Size = UDim2.new(0, 276, 0, 98)
+    panel.Position = UDim2.new(0.5, -138, 0, 36)
     panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
     panel.BackgroundTransparency = 0.15
     panel.BorderSizePixel = 0
@@ -388,14 +503,15 @@ local function setupStatusHud()
                     local fps = math.clamp(math.floor(1 / math.max(lastFrameDt, 0.001)), 1, 240)
                     local wep = getEquippedOrBestWeaponName(st.Character)
                     infoLbl.Text = string.format(
-                        "Đang làm: %s\nMục tiêu: %s (%dm)\nSea %d • Lv.%d • %d FPS\nVũ khí: %s",
+                        "Đang làm: %s\nMục tiêu: %s (%dm)\nSea %d • Lv.%d • %d FPS\nVũ khí: %s\n%s",
                         HudState.Action,
                         HudState.Target,
                         HudState.Distance,
                         st.Sea,
                         st.Level,
                         fps,
-                        wep
+                        wep,
+                        HudState.FruitNote
                     )
                 end
             end)
@@ -405,7 +521,7 @@ local function setupStatusHud()
     return function() return enabled end
 end
 
--- 4. VÒNG LẶP CHÍNH
+-- 5. VÒNG LẶP CHÍNH
 local isEnabled = setupStatusHud()
 
 task.spawn(function()
@@ -414,6 +530,8 @@ task.spawn(function()
         pcall(function()
             if isEnabled() then
                 ensurePiratesTeam()
+                runAutoRandomFruit()
+
                 local state = getPlayerState()
                 if state.Alive then
                     equipMelee(state.Character)
@@ -423,16 +541,19 @@ task.spawn(function()
                         tryTakeQuest(state, quest)
                     end
 
-                    local mob, mRoot = findNearestMob(state.RootPart.Position, quest.MobName)
+                    local mob, mRoot = findNearestMobForQuest(state.RootPart.Position, quest)
                     if mob and mRoot then
                         local dist = (state.RootPart.Position - mRoot.Position).Magnitude
                         moveToPos(state.RootPart, mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0), "Bay tới quái")
                         if dist <= 24 then
-                            setHud("Đang đánh", quest.MobName, dist)
+                            setHud("Đang đánh", mob.Name, dist)
                             fastAttack(state.Character)
                         end
                     else
-                        moveToPos(state.RootPart, quest.MobPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 6, 0), "Tìm quái: " .. quest.MobName)
+                        local fallbackPos = findFallbackSpotInMap(quest)
+                        if fallbackPos then
+                            moveToPos(state.RootPart, fallbackPos, "Tìm bãi: " .. quest.MobName)
+                        end
                     end
                 else
                     isMovingCF = false
