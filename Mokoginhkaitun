@@ -609,6 +609,33 @@ local function progressSummary()
     return table.concat(parts, " ")
 end
 
+-- Suy ra tu luat game: da so huu style nao thi cac style dieu kien cua no da dat 400.
+-- (Superhuman chi mua duoc khi 4 style dau 400; Death Step/Sharkman/Electric Claw/Dragon Talon
+--  deu yeu cau style truoc do 400.) Khong phai khai bao tay: chi suy ra tu style bot DA THAY dang cam.
+local PREREQ = {
+    Superhuman = { "DarkStep", "Electric", "WaterKungFu", "DragonBreath" },
+    DeathStep = { "DarkStep" },
+    SharkmanKarate = { "WaterKungFu" },
+    ElectricClaw = { "Electric" },
+    DragonTalon = { "DragonBreath" },
+}
+
+local function inferPrereqs()
+    local changed = false
+    for id, list in pairs(PREREQ) do
+        if Plan.Progress[id] ~= nil then
+            for _, pre in ipairs(list) do
+                if (Plan.Progress[pre] or 0) < CFG.TargetMastery then
+                    Plan.Progress[pre] = CFG.TargetMastery
+                    changed = true
+                end
+            end
+        end
+    end
+    if changed then savePlan() end
+end
+inferPrereqs()
+
 -- Tra ve (id muc tieu mua duoc, thong tin style dau tien bi thieu tien).
 -- Chi coi la thieu tien khi doc duoc so du that (nil = khong biet = coi nhu du).
 local function nextTargetId()
@@ -1156,6 +1183,7 @@ local function runMeleePlan()
         Plan.Progress[curId] = curMastery
         savePlan()
     end
+    inferPrereqs()
     HudState.MeleeProgress = progressSummary() .. " | Luu: " .. PERSIST_STATUS
 
     if Plan.Goal then return end   -- dang di farm vat pham
@@ -1569,6 +1597,11 @@ local function cycle()
 
     -- Dang o Sea khac Sea nha ma khong con viec -> ve Sea nha
     local wantSea = Plan.FarmSea or CFG.HomeSea
+    -- Con style can thu o Sea hien tai thi o lai, tranh qua lai Sea 1 <-> Sea 3
+    local pendId = nextTargetId()
+    if pendId and STYLE_BY_ID[pendId] and STYLE_BY_ID[pendId].Sea == state.Sea then
+        wantSea = state.Sea
+    end
     if wantSea and state.Sea ~= wantSea and not Plan.Goal then
         local ok, why, transient = ensureSea(wantSea)
         if not ok and transient then
