@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - ULTRA SMOOTH CFRAME FLY + NO SEA FALL + RIP & KATA V2 + LUCIOUS UI ]] --
+-- [[ MOKOGINH KAITUN - ULTRA SMOOTH CFRAME FLY + FIXED UI + RIP & KATA V2 ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
@@ -18,7 +18,7 @@ RunService.RenderStepped:Connect(function(dt)
     if typeof(dt) == "number" and dt > 0 then lastFrameDt = dt end
 end)
 
--- 1. CẤU HÌNH SCRIPT AUTO 100%
+-- 1. CẤU HÌNH AUTO 100%
 local AUTO_CONFIG = {
     SelectTeamRetryDelay = 1.2,
     MaxTeamSelectAttempts = 12,
@@ -70,10 +70,7 @@ local AUTO_CONFIG = {
     FarmOffsetY = 10.0,
     AttackInterval = 0.09,
     LoopDelay = 0.25,
-    IdleWaitDelay = 0.6,
-    FpsCap = 30,
-    LowGraphics = true,
-    BlackScreenAFK = false
+    IdleWaitDelay = 0.6
 }
 
 local SeaPlaceIds = { Sea1 = 2753915549, Sea2 = 4442272183, Sea3 = 7449423635 }
@@ -108,12 +105,9 @@ local QuestData = {
 }
 
 local RuntimeStatus = { Action = "Auto 100%", Detail = "Đang chạy" }
-local uiRefreshCallback = nil
-
 local function setStatus(actionText, detailText)
     RuntimeStatus.Action = actionText or "Auto 100%"
     RuntimeStatus.Detail = detailText or ""
-    if typeof(uiRefreshCallback) == "function" then pcall(uiRefreshCallback) end
 end
 
 local function parseStatNumber(val)
@@ -441,17 +435,25 @@ local function getQuestForLevel(level, sea)
     return chosen
 end
 
+local function hasQuestActive()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if pg and pg:FindFirstChild("Main") and pg.Main:FindFirstChild("Quest") then
+        return pg.Main.Quest.Visible
+    end
+    return false
+end
+
 local function farmMob(state, quest)
     local activeStyle = pickStyleForFarming()
     local detail = quest.MobName
     if activeStyle then detail = activeStyle.Name .. " (" .. tostring(activeStyle.Mastery) .. ")" end
     setStatus("Sea " .. tostring(state.Sea) .. " • Lv." .. tostring(state.Level), detail)
     equipBestFarmMelee(state.Character)
-    if not (LocalPlayer.PlayerGui and LocalPlayer.PlayerGui.Main.Quest.Visible) then takeQuest(state, quest) end
+    if not hasQuestActive() then takeQuest(state, quest) end
     return attackTargetAtPos(state, quest.MobPos, quest.MobName)
 end
 
--- 4. GIAO DIỆN BẢNG LUCIOUS UI
+-- 4. GIAO DIỆN LUCIOUS UI AN TOÀN (SỬA LỖI MÀN HÌNH ĐEN)
 local function createLuciousStyleUI()
     local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not playerGui then return end
@@ -465,9 +467,9 @@ local function createLuciousStyleUI()
     sg.Parent = playerGui
 
     local toggleBtn = Instance.new("TextButton")
-    toggleBtn.Size = UDim2.new(0, 148, 0, 24)
-    toggleBtn.Position = UDim2.new(0.5, -74, 0, 6)
-    toggleBtn.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
+    toggleBtn.Size = UDim2.new(0, 140, 0, 24)
+    toggleBtn.Position = UDim2.new(0.5, -70, 0, 6)
+    toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 26, 36)
     toggleBtn.BorderSizePixel = 0
     toggleBtn.Text = "MOKOGINH KAITUN"
     toggleBtn.TextColor3 = Color3.fromRGB(120, 220, 175)
@@ -478,29 +480,79 @@ local function createLuciousStyleUI()
 
     local mainFrame = Instance.new("Frame")
     mainFrame.Name = "LuciousDashboard"
-    mainFrame.Size = UDim2.new(0, 560, 0, 310)
-    mainFrame.Position = UDim2.new(0.5, -280, 0.5, -155)
-    mainFrame.BackgroundColor3 = Color3.fromRGB(16, 21, 29)
+    mainFrame.Size = UDim2.new(0, 320, 0, 180)
+    mainFrame.Position = UDim2.new(0.5, -160, 0.5, -90)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(20, 25, 35)
     mainFrame.BorderSizePixel = 0
     mainFrame.Visible = true
     mainFrame.Parent = sg
-    Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+    Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+
+    local title = Instance.new("TextLabel", mainFrame)
+    title.Size = UDim2.new(1, 0, 0, 25)
+    title.Position = UDim2.new(0, 0, 0, 5)
+    title.BackgroundTransparency = 1
+    title.Text = "MOKOGINH KAITUN - AUTO 100%"
+    title.TextColor3 = Color3.fromRGB(240, 248, 255)
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 12
+
+    local statusLbl = Instance.new("TextLabel", mainFrame)
+    statusLbl.Size = UDim2.new(1, -20, 0, 20)
+    statusLbl.Position = UDim2.new(0, 10, 0, 35)
+    statusLbl.BackgroundTransparency = 1
+    statusLbl.Text = "Trạng thái: Đang hoạt động"
+    statusLbl.TextColor3 = Color3.fromRGB(120, 220, 175)
+    statusLbl.Font = Enum.Font.Gotham
+    statusLbl.TextSize = 10
+
+    local mFrame = Instance.new("Frame", mainFrame)
+    mFrame.Size = UDim2.new(1, -20, 0, 100)
+    mFrame.Position = UDim2.new(0, 10, 0, 65)
+    mFrame.BackgroundColor3 = Color3.fromRGB(15, 20, 28)
+    Instance.new("UICorner", mFrame).CornerRadius = UDim.new(0, 6)
+
+    local grid = Instance.new("UIGridLayout", mFrame)
+    grid.CellSize = UDim2.new(0.48, 0, 0, 40)
+    grid.CellPadding = UDim2.new(0.03, 0, 0.08, 0)
+
+    local milestones = { "Godhuman", "CDK", "RIP", "Kata V2" }
+    for _, name in ipairs(milestones) do
+        local box = Instance.new("TextLabel", mFrame)
+        box.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
+        box.Text = name
+        box.TextColor3 = Color3.fromRGB(200, 215, 235)
+        box.Font = Enum.Font.GothamBold
+        box.TextSize = 10
+        Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
+    end
 
     toggleBtn.MouseButton1Click:Connect(function()
         mainFrame.Visible = not mainFrame.Visible
     end)
+
+    task.spawn(function()
+        while task.wait(0.5) do
+            pcall(function()
+                local st = getPlayerState()
+                statusLbl.Text = "Lv: " .. tostring(st.Level) .. " | " .. RuntimeStatus.Action .. " (" .. RuntimeStatus.Detail .. ")"
+            end)
+        end
+    end)
 end
 
--- 5. LUỒNG THỰC THI CHÍNH (VÒNG LẶP ĐỘC LẬP)
+-- 5. LUỒNG THỰC THI AUTO FARM (ĐỘC LẬP HOÀN TOÀN)
 task.spawn(createLuciousStyleUI)
 task.spawn(function()
     ensurePiratesTeam()
     while true do
-        local state = getPlayerState()
-        if state.Alive then
-            local quest = getQuestForLevel(state.Level, state.Sea)
-            farmMob(state, quest)
-        end
+        pcall(function()
+            local state = getPlayerState()
+            if state.Alive then
+                local quest = getQuestForLevel(state.Level, state.Sea)
+                farmMob(state, quest)
+            end
+        end)
         task.wait(AUTO_CONFIG.LoopDelay)
     end
 end)
