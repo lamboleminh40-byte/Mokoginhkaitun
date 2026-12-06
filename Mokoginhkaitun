@@ -54,7 +54,7 @@ local CFG = {
     DropFruitIfStoreFails = true,   -- cat khong duoc thi vut
 
     AutoStats = true,
-    StatPriority = { "Melee", "Defense" },   -- Melee max thi sang Defense
+    StatPriority = { "Melee", "Defense", "Sword" },   -- Melee max -> Defense max -> Sword
     StatMax = 2550,                          -- muc toi da moi chi so (CHUA xac minh; server van la noi quyet dinh)
 
     UseMouseClick = true,    -- click giua man hinh khi danh (bo qua khi hop thoai NPC dang mo)
@@ -190,7 +190,8 @@ local HudState = {
     FruitNote = "Random Fruit: Cho",
     MeleeNote = "Melee: cho",
     MeleeProgress = "",
-    StatNote = ""
+    StatNote = "Chi so: chua chay",
+    FruitDiag = ""
 }
 
 local function setHud(action, target, dist)
@@ -346,11 +347,40 @@ local function getPlayerLevel()
     return readData({ "Level", "Lv." })   -- nil neu chua doc duoc (khong doi thanh 1)
 end
 
+-- Nhan dien Sea: (1) theo PlaceId, (2) doc nhan phien ban tren man hinh ("v30.1.6-Sea1 : ...").
+-- Khong doan mac dinh nua: neu chua biet thi tra ve 0 (bot dung yen cho, khong bay bay vo dinh).
+local SEA_BY_PLACE = {
+    [SeaPlaceIds.Sea1] = 1, [SeaPlaceIds.Sea2] = 2, [SeaPlaceIds.Sea3] = 3,
+    -- ID cua ban Blox Fruits moi (CHUA xac minh); nhan phien ban o tren moi la nguon chinh
+    [85211729168715] = 1, [79091703265657] = 2, [100117331123089] = 3
+}
+local seaCache = nil
+local lastSeaScan = 0
+
+local function seaFromVersionLabel()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextLabel") then
+            local n = string.match(d.Text or "", "%-Sea(%d)")
+            if n then return tonumber(n) end
+        end
+    end
+    return nil
+end
+
 local function detectSea()
-    if game.PlaceId == SeaPlaceIds.Sea3 then return 3 end
-    if game.PlaceId == SeaPlaceIds.Sea2 then return 2 end
-    if game.PlaceId == SeaPlaceIds.Sea1 then return 1 end
-    return 3
+    if seaCache then return seaCache end
+    local s = SEA_BY_PLACE[game.PlaceId]
+    if not s and os.clock() - lastSeaScan > 3 then
+        lastSeaScan = os.clock()
+        s = seaFromVersionLabel()
+    end
+    if s and s >= 1 and s <= 3 then
+        seaCache = s
+        return s
+    end
+    return 0
 end
 
 local function getPlayerState()
@@ -458,7 +488,30 @@ end
 
 -- ================== LUU TRANG THAI (SONG QUA LAN CHUYEN SEA) ==================
 local function hasFn(f) return typeof(f) == "function" end
-local CAN_PERSIST = hasFn(writefile) and hasFn(readfile) and hasFn(isfile)
+-- Chi can writefile + readfile (isfile khong bat buoc). Tu kiem tra ghi/doc that o khoi dong.
+local CAN_PERSIST = hasFn(writefile) and hasFn(readfile)
+local PERSIST_STATUS = "khong co writefile/readfile (chi nho trong phien)"
+if CAN_PERSIST then
+    local okTest = pcall(function()
+        writefile("Mokoginh_test.txt", "ok")
+        assert(readfile("Mokoginh_test.txt") == "ok", "doc lai sai")
+    end)
+    if okTest then
+        PERSIST_STATUS = "file OK"
+    else
+        CAN_PERSIST = false
+        PERSIST_STATUS = "writefile/readfile loi (chi nho trong phien)"
+    end
+end
+
+local function fileExists(path)
+    if hasFn(isfile) then
+        local ok, r = pcall(isfile, path)
+        return ok and r == true
+    end
+    local ok, c = pcall(readfile, path)
+    return ok and type(c) == "string" and c ~= ""
+end
 
 -- Mo rong ban kinh mo phong de keo quai co hieu luc voi server (neu executor ho tro)
 pcall(function()
@@ -469,25 +522,43 @@ end)
 local Plan = { Progress = {}, Fail = {}, LastTravel = 0, Goal = nil, LastRun = 0, GoalBlockedUntil = 0 }
 local PLAN_FILE = "Mokoginh_melee_" .. tostring(LocalPlayer.UserId) .. ".json"
 
+-- Khong co ham ghi file thi van nho trong bo nho executor (getgenv). Cai nay song qua lan chay lai
+-- script trong cung phien, nhung KHONG song qua thoat game.
 local function savePlan()
-    if not CAN_PERSIST then return end
-    pcall(function()
-        writefile(PLAN_FILE, HttpService:JSONEncode({
-            Progress = Plan.Progress, Fail = Plan.Fail, LastTravel = Plan.LastTravel
-        }))
+    local okEnc, encoded = pcall(function()
+        return HttpService:JSONEncode({
+            Progress = Plan.Progress, Fail = Plan.Fail, LastTravel = Plan.LastTravel,
+            Goal = Plan.Goal, FarmSea = Plan.FarmSea, GoalBlockedUntil = Plan.GoalBlockedUntil
+        })
     end)
+    if not okEnc then return end
+    env.MokoginhMem = env.MokoginhMem or {}
+    env.MokoginhMem[PLAN_FILE] = encoded
+    if CAN_PERSIST then
+        pcall(function() writefile(PLAN_FILE, encoded) end)
+    end
 end
 
 local function loadPlan()
-    if not CAN_PERSIST then return end
+    local raw = nil
+    if CAN_PERSIST and fileExists(PLAN_FILE) then
+        local ok, c = pcall(readfile, PLAN_FILE)
+        if ok and type(c) == "string" and c ~= "" then raw = c end
+    end
+    if not raw and env.MokoginhMem then raw = env.MokoginhMem[PLAN_FILE] end
+    if not raw then return end
     pcall(function()
-        if isfile(PLAN_FILE) then
-            local t = HttpService:JSONDecode(readfile(PLAN_FILE))
-            if type(t) == "table" then
-                Plan.Progress = type(t.Progress) == "table" and t.Progress or {}
-                Plan.Fail = type(t.Fail) == "table" and t.Fail or {}
-                Plan.LastTravel = tonumber(t.LastTravel) or 0
+        local t = HttpService:JSONDecode(raw)
+        if type(t) == "table" then
+            Plan.Progress = type(t.Progress) == "table" and t.Progress or {}
+            Plan.Fail = type(t.Fail) == "table" and t.Fail or {}
+            Plan.LastTravel = tonumber(t.LastTravel) or 0
+            -- Nhiem vu dang lam do (vd dang farm Library Key, dang cay quest de du Beli)
+            if type(t.Goal) == "table" and type(t.Goal.Item) == "string" then
+                Plan.Goal = { Item = t.Goal.Item, Need = tonumber(t.Goal.Need) or 1, ForStyle = t.Goal.ForStyle }
             end
+            Plan.FarmSea = tonumber(t.FarmSea)
+            Plan.GoalBlockedUntil = tonumber(t.GoalBlockedUntil) or 0
         end
     end)
 end
@@ -622,8 +693,10 @@ end
 
 -- Tra ve ok, ghiChu, tamThoi (tamThoi = dang chuyen, cu cho)
 local function ensureSea(n)
-    if detectSea() == n then return true end
-    if not CAN_PERSIST then return false, "Can writefile/readfile/isfile de chuyen Sea" end
+    local curSea = detectSea()
+    if curSea == n then return true end
+    if curSea == 0 then return false, "Chua xac dinh duoc Sea hien tai", true end
+    if not CAN_PERSIST then return false, "Can writefile/readfile (xem dong Luu tren HUD) de chuyen Sea" end
     local q = nil
     if not CFG.UseAutoExec then
         if CFG.ReloadSource == "" then return false, "Can CFG.ReloadSource (hoac bat CFG.UseAutoExec) de chuyen Sea" end
@@ -1083,7 +1156,7 @@ local function runMeleePlan()
         Plan.Progress[curId] = curMastery
         savePlan()
     end
-    HudState.MeleeProgress = progressSummary()
+    HudState.MeleeProgress = progressSummary() .. " | Luu: " .. PERSIST_STATUS
 
     if Plan.Goal then return end   -- dang di farm vat pham
 
@@ -1174,14 +1247,41 @@ local function readStatLevel(name)
     return nil
 end
 
--- Cong het diem vao CFG.StatPriority theo thu tu: Melee truoc, khi Melee max thi sang Defense
+local function listChildNames(inst, limit)
+    if not inst then return "(khong co)" end
+    local names = {}
+    for _, c in ipairs(inst:GetChildren()) do
+        table.insert(names, c.Name)
+        if #names >= limit then break end
+    end
+    return table.concat(names, ",")
+end
+
+-- Cong het diem theo CFG.StatPriority: Melee -> Defense -> Sword (stat nao max thi sang stat ke tiep).
+-- HUD hien ro diem va Level tung stat; neu khong doc duoc thi liet ke ten cac muc trong Data de sua.
 local function runAutoStats()
     if not CFG.AutoStats then return end
     if os.clock() - lastStatAdd < 3 then return end
     lastStatAdd = os.clock()
 
     local points = readData({ "Points", "StatPoints" })
-    if not points or points <= 0 then return end
+    if points == nil then
+        HudState.StatNote = "Chi so: khong doc duoc Data.Points. Data co: " .. listChildNames(LocalPlayer:FindFirstChild("Data"), 14)
+        return
+    end
+
+    local parts = {}
+    for _, stat in ipairs(CFG.StatPriority) do
+        local cur = readStatLevel(stat)
+        table.insert(parts, string.format("%s %s", stat, cur and tostring(math.floor(cur)) or "?"))
+    end
+    local summary = table.concat(parts, " | ")
+
+    if points <= 0 then
+        HudState.StatNote = "Chi so: het diem (" .. summary .. ")"
+        return
+    end
+
     local commF = getCommF()
     if not commF then return end
 
@@ -1192,12 +1292,13 @@ local function runAutoStats()
             task.wait(0.4)
             local after = readData({ "Points", "StatPoints" })
             if after == nil or after < points then
-                HudState.StatNote = "Da cong " .. tostring(stat)
+                HudState.StatNote = string.format("Chi so: da cong %d diem vao %s (%s)", points - (after or 0), stat, summary)
                 return   -- cong duoc roi; phan du (neu stat vua max) se sang stat ke tiep o lan sau
             end
-            -- diem khong giam: stat nay co the da max -> thu stat ke tiep
+            -- diem khong giam: stat nay co the da max hoac remote sai -> thu stat ke tiep
         end
     end
+    HudState.StatNote = "Chi so: con " .. tostring(points) .. " diem nhung khong cong duoc (" .. summary .. ")"
 end
 
 -- ================== RANDOM FRUIT / CAT TRAI / VUT TRAI ==================
@@ -1311,14 +1412,22 @@ local function runAutoRandomFruit()
 
     local commF = getCommF()
     if not commF then return end
+    local beliBefore = readData({ "Beli", "Money", "Cash" })
     local ok, res = pcall(function() return commF:InvokeServer("Cousin", "Buy") end)
-    if ok then
-        local shown = type(res) == "string" and res or "ok"
-        HudState.FruitNote = "Random Fruit: da quay (" .. string.sub(shown, 1, 40) .. ")"
-    else
-        HudState.FruitNote = "Random Fruit: loi " .. string.sub(tostring(res), 1, 40)
-    end
     task.wait(0.6)
+    local beliAfter = readData({ "Beli", "Money", "Cash" })
+
+    -- ghi lai phan hoi that cua server de biet lenh co hieu luc khong
+    local shown
+    if type(res) == "table" then
+        local okJ, js = pcall(function() return HttpService:JSONEncode(res) end)
+        shown = okJ and js or "table"
+    else
+        shown = tostring(res)
+    end
+    local delta = (beliBefore and beliAfter) and tostring(beliAfter - beliBefore) or "?"
+    HudState.FruitNote = "Random Fruit: " .. (ok and "da goi remote" or "loi remote")
+    HudState.FruitDiag = string.format("res=%s | Beli %s", string.sub(shown, 1, 40), delta)
     lastFruitClean = 0          -- cho phep xu ly trai moi ngay
     handleStoreOrDropFruits()
 end
@@ -1350,7 +1459,7 @@ local function setupStatusHud()
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
     local panel = Instance.new("Frame")
-    panel.Size = UDim2.new(0, 320, 0, 150)
+    panel.Size = UDim2.new(0, 340, 0, 190)
     panel.Position = UDim2.new(0.5, -160, 0, 36)
     panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
     panel.BackgroundTransparency = 0.15
@@ -1387,7 +1496,7 @@ local function setupStatusHud()
                     local st = getPlayerState()
                     local fps = math.clamp(math.floor(1 / math.max(lastDt, 0.001)), 1, 240)
                     infoLbl.Text = string.format(
-                        "Dang lam: %s\nMuc tieu: %s (%dm)\nSea %d | Lv.%s | %d FPS\nVu khi: %s\n%s\n%s\n%s",
+                        "Dang lam: %s\nMuc tieu: %s (%dm)\nSea %d | Lv.%s | %d FPS\nVu khi: %s\n%s\n%s\n%s\n%s",
                         HudState.Action,
                         HudState.Target,
                         HudState.Distance,
@@ -1397,7 +1506,8 @@ local function setupStatusHud()
                         getEquippedWeaponName(),
                         HudState.MeleeNote,
                         HudState.MeleeProgress,
-                        HudState.FruitNote
+                        HudState.StatNote,
+                        HudState.FruitNote .. (HudState.FruitDiag ~= "" and (" | " .. HudState.FruitDiag) or "")
                     )
                 end
             end)
