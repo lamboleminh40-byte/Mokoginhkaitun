@@ -1,9 +1,10 @@
--- [[ MOKOGINH KAITUN - ULTRA SMOOTH CFRAME FLY + FIXED UI + RIP & KATA V2 ]] --
+-- [[ MOKOGINH KAITUN - HEADLESS MODE + NO BLACK SCREEN + ULTRA CFRAME FLY ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 
 local VirtualInputManager = nil
 pcall(function()
@@ -18,54 +19,10 @@ RunService.RenderStepped:Connect(function(dt)
     if typeof(dt) == "number" and dt > 0 then lastFrameDt = dt end
 end)
 
--- 1. CẤU HÌNH AUTO 100%
 local AUTO_CONFIG = {
     SelectTeamRetryDelay = 1.2,
     MaxTeamSelectAttempts = 12,
-
     TargetMastery = 400,
-    UnlockRetryInterval = 5.0,
-
-    AutoFarmResourceForMelee = true,
-    FragBossNames = { "Ice Admiral", "Don Swan", "Cursed Captain", "Stone", "Diamond", "Jeremy", "Fajita" },
-
-    RandomFruitCooldown = 60,
-    BringRadius = 320,
-
-    StatPriority = { "Melee", "Defense" },
-
-    AllMeleeStyles = {
-        { Name = "Dark Step", Sea = 1, MinBeli = 150000, MinFrag = 0, Aliases = { "dark step", "black leg" }, BuyArgsList = { { "BuyBlackLeg" }, { "BuyDarkStep" } } },
-        { Name = "Electric", Sea = 1, MinBeli = 500000, MinFrag = 0, Aliases = { "electric" }, BuyArgsList = { { "BuyElectric" } } },
-        { Name = "Water Kung Fu", Sea = 1, MinBeli = 750000, MinFrag = 0, Aliases = { "water kung fu", "fishman karate" }, BuyArgsList = { { "BuyWaterKungFu" } } },
-        { Name = "Dragon Breath", Sea = 1, MinBeli = 0, MinFrag = 1500, Aliases = { "dragon breath" }, BuyArgsList = { { "BuyDragonBreath" } } },
-        { Name = "Superhuman", Sea = 2, MinBeli = 3000000, MinFrag = 0, Aliases = { "superhuman" }, BuyArgsList = { { "BuySuperhuman" } } },
-        { Name = "Death Step", Sea = 2, MinBeli = 2500000, MinFrag = 5000, Aliases = { "death step" }, BuyArgsList = { { "BuyDeathStep" } } },
-        { Name = "Sharkman Karate", Sea = 2, MinBeli = 2500000, MinFrag = 5000, Aliases = { "sharkman karate" }, BuyArgsList = { { "BuySharkmanKarate" } } },
-        { Name = "Electric Claw", Sea = 3, MinBeli = 3000000, MinFrag = 5000, Aliases = { "electric claw" }, BuyArgsList = { { "BuyElectricClaw" } } },
-        { Name = "Dragon Talon", Sea = 3, MinBeli = 3000000, MinFrag = 5000, Aliases = { "dragon talon" }, BuyArgsList = { { "BuyDragonTalon" } } },
-        { Name = "Godhuman", Sea = 3, MinBeli = 5000000, MinFrag = 5000, Aliases = { "godhuman" }, BuyArgsList = { { "BuyGodhuman" } } }
-    },
-
-    PurchasableGear = {
-        { Name = "Cutlass", RemoteArgs = { "BuyItem", "Cutlass" } },
-        { Name = "Katana", RemoteArgs = { "BuyItem", "Katana" } },
-        { Name = "Dual Katana", RemoteArgs = { "BuyItem", "Dual Katana" } },
-        { Name = "Triple Katana", RemoteArgs = { "BuyItem", "Triple Katana" } },
-        { Name = "Iron Mace", RemoteArgs = { "BuyItem", "Iron Mace" } },
-        { Name = "Pipe", RemoteArgs = { "BuyItem", "Pipe" } },
-        { Name = "Dual-Headed Blade", RemoteArgs = { "BuyItem", "Dual-Headed Blade" } },
-        { Name = "Soul Cane", RemoteArgs = { "BuyItem", "Soul Cane" } },
-        { Name = "Bisento", RemoteArgs = { "BuyItem", "Bisento" } },
-        { Name = "Slingshot", RemoteArgs = { "BuyItem", "Slingshot" } },
-        { Name = "Musket", RemoteArgs = { "BuyItem", "Musket" } },
-        { Name = "Flintlock", RemoteArgs = { "BuyItem", "Flintlock" } },
-        { Name = "Refined Flintlock", RemoteArgs = { "BuyItem", "Refined Flintlock" } },
-        { Name = "Cannon", RemoteArgs = { "BuyItem", "Cannon" } },
-        { Name = "Kabucha", RemoteArgs = { "BuyItem", "Kabucha" } },
-        { Name = "Bizarre Rifle", RemoteArgs = { "BuyItem", "Bizarre Rifle" } }
-    },
-
     FlySpeed = 310,
     FarmOffsetY = 10.0,
     AttackInterval = 0.09,
@@ -104,36 +61,17 @@ local QuestData = {
     { Sea = 3, MinLv = 2450, MaxLv = 3000, NpcPos = Vector3.new(-16100, 10, 400), QuestName = "TikiQuest1", QuestLine = 1, MobName = "Isle Outlaw", MobPos = Vector3.new(-16350, 35, 800) }
 }
 
-local RuntimeStatus = { Action = "Auto 100%", Detail = "Đang chạy" }
-local function setStatus(actionText, detailText)
-    RuntimeStatus.Action = actionText or "Auto 100%"
-    RuntimeStatus.Detail = detailText or ""
+local function notify(title, text)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = title,
+            Text = text,
+            Duration = 3
+        })
+    end)
 end
 
-local function parseStatNumber(val)
-    if typeof(val) == "number" then return val end
-    if typeof(val) == "string" then
-        local cleaned = string.gsub(val, "[^%d%.%-]", "")
-        return tonumber(cleaned) or 0
-    end
-    return 0
-end
-
-local function formatNumberShort(num)
-    num = tonumber(num) or 0
-    if num >= 1000000 then return string.format("%.2fM", num / 1000000)
-    elseif num >= 1000 then return string.format("%.1fK", num / 1000) end
-    return tostring(math.floor(num))
-end
-
-local function formatUptime(sec)
-    sec = math.max(0, math.floor(sec))
-    local m = math.floor(sec / 60)
-    local s = sec % 60
-    return string.format("%dm %02ds", m, s)
-end
-
--- 2. DI CHUYỂN BẰNG CFRAME TRỰC TIẾP & BODYVELOCITY GIỮ ĐỘ CAO
+-- 1. DI CHUYỂN BẰNG CFRAME VÀ BODYVELOCITY GIỮ ĐỘ CAO (KHÔNG GIẬT)
 local isMovingCF = false
 local currentTargetCF = nil
 
@@ -199,18 +137,10 @@ local function moveTo(rootPart, targetCFrame)
     end)
 end
 
--- 3. HÀM QUẢN LÝ VÕ, VẬT PHẨM & DỮ LIỆU NGƯỜI CHƠI
+-- 2. HÀM GAMEPLAY VÀ TỰ ĐỘNG
 local function getCommF()
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     return remotes and remotes:FindFirstChild("CommF_")
-end
-
-local function isBlockedStyleName(name)
-    if not name then return false end
-    local lower = string.lower(name)
-    if lower == "combat" or string.find(lower, "^combat%s") ~= nil then return true end
-    if string.find(lower, "sanguine") then return true end
-    return false
 end
 
 local function isPiratesTeam()
@@ -222,6 +152,12 @@ local function ensurePiratesTeam()
     local commF = getCommF()
     if commF then pcall(function() commF:InvokeServer("SetTeam", "Pirates") end) end
     return isPiratesTeam()
+end
+
+local function parseStatNumber(val)
+    if typeof(val) == "number" then return val end
+    if typeof(val) == "string" then return tonumber(string.gsub(val, "[^%d%.%-]", "")) or 0 end
+    return 0
 end
 
 local function readCurrency(namesList)
@@ -260,87 +196,33 @@ local function getPlayerState()
     return {
         Character = char, Humanoid = hum, RootPart = root,
         Level = getPlayerLevel(),
-        Race = (LocalPlayer:FindFirstChild("Data") and LocalPlayer.Data:FindFirstChild("Race")) and tostring(LocalPlayer.Data.Race.Value) or "Human",
-        Beli = readCurrency({ "Beli", "Money", "Cash" }),
-        Fragments = readCurrency({ "Fragments", "Frag" }),
         Sea = detectSeaFromLocation(),
         Alive = (char ~= nil and hum ~= nil and root ~= nil and hum.Health > 0)
     }
 end
 
-local function matchesStyleName(toolName, styleEntry)
-    if not toolName or not styleEntry then return false end
-    local lowerTool = string.lower(toolName)
-    if string.find(lowerTool, string.lower(styleEntry.Name), 1, true) then return true end
-    if styleEntry.Aliases then
-        for _, al in ipairs(styleEntry.Aliases) do
-            if string.find(lowerTool, string.lower(al), 1, true) then return true end
-        end
-    end
-    return false
-end
-
-local function isMeleeTool(tool)
-    if not tool or not tool:IsA("Tool") or isBlockedStyleName(tool.Name) then return false end
-    if tool.ToolTip == "Melee" then return true end
-    for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
-        if matchesStyleName(tool.Name, st) then return true end
-    end
-    return false
-end
-
-local function getToolMastery(tool)
-    if not tool then return 0 end
-    for _, desc in ipairs(tool:GetDescendants()) do
-        if desc:IsA("NumberValue") or desc:IsA("IntValue") then
-            local dn = string.lower(desc.Name)
-            if string.find(dn, "mastery") or string.find(dn, "level") or dn == "lv" then
-                local v = parseStatNumber(desc.Value)
-                if v > 0 then return v end
-            end
-        end
-    end
-    return 0
-end
-
-local function getOwnedStylesWithMastery()
-    local ownedList = {}
-    local seenNames = {}
-    local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
-    for _, container in ipairs(containers) do
-        if container then
-            for _, tool in ipairs(container:GetChildren()) do
-                if isMeleeTool(tool) then
-                    local key = string.lower(tool.Name)
-                    if not seenNames[key] then
-                        seenNames[key] = true
-                        table.insert(ownedList, { Tool = tool, Name = tool.Name, Mastery = getToolMastery(tool) })
-                    end
+local function pickMeleeTool(char)
+    if not char then return nil end
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    local containers = { backpack, char }
+    for _, cont in ipairs(containers) do
+        if cont then
+            for _, tool in ipairs(cont:GetChildren()) do
+                if tool:IsA("Tool") and tool.ToolTip == "Melee" then
+                    return tool
                 end
             end
         end
     end
-    return ownedList
-end
-
-local function pickStyleForFarming()
-    local owned = getOwnedStylesWithMastery()
-    if #owned == 0 then return nil end
-    table.sort(owned, function(a, b) return a.Mastery < b.Mastery end)
-    return owned[1]
-end
-
-local function equipBestFarmMelee(char)
-    if not char then return nil end
-    local picked = pickStyleForFarming()
-    if picked and picked.Tool then
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hum and picked.Tool.Parent ~= char then
-            hum:EquipTool(picked.Tool)
-        end
-        return picked.Tool
-    end
     return nil
+end
+
+local function equipMelee(char)
+    local tool = pickMeleeTool(char)
+    if tool and tool.Parent ~= char then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum:EquipTool(tool) end
+    end
 end
 
 local function performFastAttack(char)
@@ -358,7 +240,7 @@ local function performFastAttack(char)
     end
 end
 
-local function bringMobs(state, mobName, targetPos)
+local function bringMobs(state, mobName)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies or not mobName then return end
     local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -AUTO_CONFIG.FarmOffsetY + 1.5, -3.5)
@@ -399,7 +281,7 @@ local function attackTargetAtPos(state, targetPos, mobName)
         local mRoot = bestMob:FindFirstChild("HumanoidRootPart")
         local standPos = mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0)
         moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
-        bringMobs(state, mobName, mRoot.Position)
+        bringMobs(state, mobName)
         performFastAttack(state.Character)
         return true
     end
@@ -414,7 +296,6 @@ end
 local function takeQuest(state, quest)
     local commF = getCommF()
     if not commF then return end
-    setStatus("Nhận quest", quest.QuestName)
     moveTo(state.RootPart, CFrame.new(quest.NpcPos + Vector3.new(0, 6, 0)))
     pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
 end
@@ -444,113 +325,62 @@ local function hasQuestActive()
 end
 
 local function farmMob(state, quest)
-    local activeStyle = pickStyleForFarming()
-    local detail = quest.MobName
-    if activeStyle then detail = activeStyle.Name .. " (" .. tostring(activeStyle.Mastery) .. ")" end
-    setStatus("Sea " .. tostring(state.Sea) .. " • Lv." .. tostring(state.Level), detail)
-    equipBestFarmMelee(state.Character)
+    equipMelee(state.Character)
     if not hasQuestActive() then takeQuest(state, quest) end
     return attackTargetAtPos(state, quest.MobPos, quest.MobName)
 end
 
--- 4. GIAO DIỆN LUCIOUS UI AN TOÀN (SỬA LỖI MÀN HÌNH ĐEN)
-local function createLuciousStyleUI()
-    local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
-    if not playerGui then return end
-    if playerGui:FindFirstChild("MokoginhLuciousUI") then playerGui.MokoginhLuciousUI:Destroy() end
+-- 3. NÚT CHUYỂN BẬT/TẮT TỐI GIẢN (KHÔNG BỊ PHỦ ĐEN)
+local function setupCleanToggle()
+    local pg = LocalPlayer:WaitForChild("PlayerGui", 10)
+    if not pg then return end
+    if pg:FindFirstChild("MokoginhMiniToggle") then pg.MokoginhMiniToggle:Destroy() end
 
     local sg = Instance.new("ScreenGui")
-    sg.Name = "MokoginhLuciousUI"
+    sg.Name = "MokoginhMiniToggle"
     sg.ResetOnSpawn = false
     sg.IgnoreGuiInset = true
-    sg.DisplayOrder = 100
-    sg.Parent = playerGui
+    sg.Parent = pg
 
-    local toggleBtn = Instance.new("TextButton")
-    toggleBtn.Size = UDim2.new(0, 140, 0, 24)
-    toggleBtn.Position = UDim2.new(0.5, -70, 0, 6)
-    toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 26, 36)
-    toggleBtn.BorderSizePixel = 0
-    toggleBtn.Text = "MOKOGINH KAITUN"
-    toggleBtn.TextColor3 = Color3.fromRGB(120, 220, 175)
-    toggleBtn.Font = Enum.Font.GothamBold
-    toggleBtn.TextSize = 10
-    toggleBtn.Parent = sg
-    Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(1, 0)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 150, 0, 30)
+    btn.Position = UDim2.new(0.5, -75, 0, 10)
+    btn.BackgroundColor3 = Color3.fromRGB(0, 180, 120)
+    btn.Text = "KAITUN: ON"
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.Parent = sg
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
-    local mainFrame = Instance.new("Frame")
-    mainFrame.Name = "LuciousDashboard"
-    mainFrame.Size = UDim2.new(0, 320, 0, 180)
-    mainFrame.Position = UDim2.new(0.5, -160, 0.5, -90)
-    mainFrame.BackgroundColor3 = Color3.fromRGB(20, 25, 35)
-    mainFrame.BorderSizePixel = 0
-    mainFrame.Visible = true
-    mainFrame.Parent = sg
-    Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
-
-    local title = Instance.new("TextLabel", mainFrame)
-    title.Size = UDim2.new(1, 0, 0, 25)
-    title.Position = UDim2.new(0, 0, 0, 5)
-    title.BackgroundTransparency = 1
-    title.Text = "MOKOGINH KAITUN - AUTO 100%"
-    title.TextColor3 = Color3.fromRGB(240, 248, 255)
-    title.Font = Enum.Font.GothamBold
-    title.TextSize = 12
-
-    local statusLbl = Instance.new("TextLabel", mainFrame)
-    statusLbl.Size = UDim2.new(1, -20, 0, 20)
-    statusLbl.Position = UDim2.new(0, 10, 0, 35)
-    statusLbl.BackgroundTransparency = 1
-    statusLbl.Text = "Trạng thái: Đang hoạt động"
-    statusLbl.TextColor3 = Color3.fromRGB(120, 220, 175)
-    statusLbl.Font = Enum.Font.Gotham
-    statusLbl.TextSize = 10
-
-    local mFrame = Instance.new("Frame", mainFrame)
-    mFrame.Size = UDim2.new(1, -20, 0, 100)
-    mFrame.Position = UDim2.new(0, 10, 0, 65)
-    mFrame.BackgroundColor3 = Color3.fromRGB(15, 20, 28)
-    Instance.new("UICorner", mFrame).CornerRadius = UDim.new(0, 6)
-
-    local grid = Instance.new("UIGridLayout", mFrame)
-    grid.CellSize = UDim2.new(0.48, 0, 0, 40)
-    grid.CellPadding = UDim2.new(0.03, 0, 0.08, 0)
-
-    local milestones = { "Godhuman", "CDK", "RIP", "Kata V2" }
-    for _, name in ipairs(milestones) do
-        local box = Instance.new("TextLabel", mFrame)
-        box.BackgroundColor3 = Color3.fromRGB(28, 36, 50)
-        box.Text = name
-        box.TextColor3 = Color3.fromRGB(200, 215, 235)
-        box.Font = Enum.Font.GothamBold
-        box.TextSize = 10
-        Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
-    end
-
-    toggleBtn.MouseButton1Click:Connect(function()
-        mainFrame.Visible = not mainFrame.Visible
-    end)
-
-    task.spawn(function()
-        while task.wait(0.5) do
-            pcall(function()
-                local st = getPlayerState()
-                statusLbl.Text = "Lv: " .. tostring(st.Level) .. " | " .. RuntimeStatus.Action .. " (" .. RuntimeStatus.Detail .. ")"
-            end)
+    local autoEnabled = true
+    btn.MouseButton1Click:Connect(function()
+        autoEnabled = not autoEnabled
+        if autoEnabled then
+            btn.Text = "KAITUN: ON"
+            btn.BackgroundColor3 = Color3.fromRGB(0, 180, 120)
+        else
+            btn.Text = "KAITUN: OFF"
+            btn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
         end
     end)
+    return function() return autoEnabled end
 end
 
--- 5. LUỒNG THỰC THI AUTO FARM (ĐỘC LẬP HOÀN TOÀN)
-task.spawn(createLuciousStyleUI)
+-- 4. VÒNG LẶP AUTO FARM CHÍNH
+notify("Mokoginh Kaitun", "Đã khởi chạy thành công!")
+local isAutoOn = setupCleanToggle()
+
 task.spawn(function()
     ensurePiratesTeam()
     while true do
         pcall(function()
-            local state = getPlayerState()
-            if state.Alive then
-                local quest = getQuestForLevel(state.Level, state.Sea)
-                farmMob(state, quest)
+            if isAutoOn and isAutoOn() then
+                local state = getPlayerState()
+                if state.Alive then
+                    local quest = getQuestForLevel(state.Level, state.Sea)
+                    farmMob(state, quest)
+                end
             end
         end)
         task.wait(AUTO_CONFIG.LoopDelay)
