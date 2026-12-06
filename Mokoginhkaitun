@@ -38,8 +38,10 @@ end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 300,
-    FarmOffsetY = 1.5,       -- cao hon quai bao nhieu khi danh (cu 9.0: dung qua xa nen danh khong trung)
-    AttackDistance = 3.0,    -- dung cach quai bao nhieu stud theo chieu ngang, quay mat ve quai
+    FarmOffsetY = 8.0,       -- bay cao hon bai quai bao nhieu stud khi toi noi
+    AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
+    BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
+    BringDrop = 4.0,         -- quai bi keo nam duoi nhan vat bao nhieu stud
     AttackRange = 24,
     LoopDelay = 0.25,
     AutoQuest = true,        -- false = chi danh quai, khong nhan quest (mastery khong can quest)
@@ -62,7 +64,10 @@ local CFG = {
     -- Code se chay lai SAU KHI chuyen Sea (queue_on_teleport). Vi du:
     --   ReloadSource = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/.../file"))()'
     -- De trong = bot khong tu chuyen Sea.
-    ReloadSource = ""
+    ReloadSource = "",
+    -- true = ban da dat script vao thu muc autoexec cua executor (tu chay lai sau khi chuyen Sea),
+    -- nen khong can ReloadSource / queue_on_teleport.
+    UseAutoExec = false
 }
 
 local SeaPlaceIds = { Sea1 = 2753915549, Sea2 = 4442272183, Sea3 = 7449423635 }
@@ -128,6 +133,13 @@ local SHORT = {
 }
 local STYLE_BY_ID = {}
 for _, st in ipairs(STYLES) do STYLE_BY_ID[st.Id] = st end
+
+-- Gia mua lan dau: { Beli, Fragments }  (theo Beebom/Fandom; hoc lai style da hoc thi mien phi)
+local STYLE_COST = {
+    DarkStep = { 150000, 0 }, Electric = { 500000, 0 }, WaterKungFu = { 750000, 0 }, DragonBreath = { 0, 1500 },
+    Superhuman = { 3000000, 0 }, DeathStep = { 2500000, 5000 }, SharkmanKarate = { 2500000, 5000 },
+    ElectricClaw = { 3000000, 5000 }, DragonTalon = { 3000000, 5000 }, Godhuman = { 5000000, 5000 }
+}
 
 local BLOCKED_NAMES = { ["combat"] = true, ["sanguine art"] = true }
 
@@ -437,6 +449,12 @@ end
 local function hasFn(f) return typeof(f) == "function" end
 local CAN_PERSIST = hasFn(writefile) and hasFn(readfile) and hasFn(isfile)
 
+-- Mo rong ban kinh mo phong de keo quai co hieu luc voi server (neu executor ho tro)
+pcall(function()
+    if hasFn(sethiddenproperty) then sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge) end
+    LocalPlayer.MaximumSimulationRadius = math.huge
+end)
+
 local Plan = { Progress = {}, Fail = {}, LastTravel = 0, Goal = nil, LastRun = 0, GoalBlockedUntil = 0 }
 local PLAN_FILE = "Mokoginh_melee_" .. tostring(LocalPlayer.UserId) .. ".json"
 
@@ -509,13 +527,24 @@ local function progressSummary()
     return table.concat(parts, " ")
 end
 
+-- Tra ve (id muc tieu mua duoc, thong tin style dau tien bi thieu tien).
+-- Chi coi la thieu tien khi doc duoc so du that (nil = khong biet = coi nhu du).
 local function nextTargetId()
+    local beli = readData({ "Beli", "Money", "Cash" })
+    local frag = readData({ "Fragments", "Frag" })
+    local firstPoor = nil
     for _, id in ipairs(FARM_ORDER) do
         if (Plan.Progress[id] or 0) < CFG.TargetMastery and not isFailActive(id) then
-            return id
+            local cost = STYLE_COST[id]
+            local poor = false
+            if Plan.Progress[id] == nil and cost then   -- chua tung hoc -> phai tra tien
+                poor = (beli ~= nil and beli < cost[1]) or (frag ~= nil and frag < cost[2])
+            end
+            if not poor then return id, firstPoor end
+            firstPoor = firstPoor or { Id = id, NeedBeli = cost[1], NeedFrag = cost[2], Beli = beli, Frag = frag }
         end
     end
-    return nil
+    return nil, firstPoor
 end
 
 -- ================== KHO DO / NGUYEN LIEU ==================
@@ -584,16 +613,19 @@ end
 local function ensureSea(n)
     if detectSea() == n then return true end
     if not CAN_PERSIST then return false, "Can writefile/readfile/isfile de chuyen Sea" end
-    if CFG.ReloadSource == "" then return false, "Can dien CFG.ReloadSource de chuyen Sea" end
-    local q = getQueueFn()
-    if not q then return false, "Executor khong co queue_on_teleport" end
+    local q = nil
+    if not CFG.UseAutoExec then
+        if CFG.ReloadSource == "" then return false, "Can CFG.ReloadSource (hoac bat CFG.UseAutoExec) de chuyen Sea" end
+        q = getQueueFn()
+        if not q then return false, "Executor khong co queue_on_teleport (hoac bat CFG.UseAutoExec)" end
+    end
     if not TRAVEL_REMOTE[n] then return false, "Sea la" end
     if os.time() - (Plan.LastTravel or 0) < 60 then return false, "Doi 60s giua 2 lan chuyen Sea", true end
 
     local commF = getCommF()
     if not commF then return false, "Khong co CommF_" end
 
-    pcall(q, CFG.ReloadSource)
+    if q then pcall(q, CFG.ReloadSource) end
     Plan.LastTravel = os.time()
     savePlan()
     HudState.MeleeNote = "Chuyen sang Sea " .. tostring(n) .. "..."
@@ -701,25 +733,51 @@ local function findSpawnPos(mobNames)
     return nil
 end
 
-local function engage(state, mob, mRoot)
-    local rootPos = state.RootPart.Position
-    local standPos = mRoot.Position + Vector3.new(0, CFG.FarmOffsetY, 0)
-    local dToStand = (rootPos - standPos).Magnitude
+-- Keo moi quai khop `matcher` trong ban kinh ve ngay duoi chan nhan vat (de don danh trung ca dam)
+local function bringMobs(state, matcher)
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not enemies then return end
+    local root = state.RootPart
+    local target = root.CFrame * CFrame.new(0, -CFG.BringDrop, 0)
+    for _, mob in ipairs(enemies:GetChildren()) do
+        if matcher(mob.Name) then
+            local mRoot = mob:FindFirstChild("HumanoidRootPart")
+            local mHum = mob:FindFirstChildOfClass("Humanoid")
+            if mRoot and mHum and mHum.Health > 0
+                and (mRoot.Position - root.Position).Magnitude <= CFG.BringRadius then
+                pcall(function()
+                    mRoot.CanCollide = false
+                    mRoot.AssemblyLinearVelocity = Vector3.zero
+                    mHum.WalkSpeed = 0
+                    mRoot.CFrame = target
+                end)
+            end
+        end
+    end
+end
 
-    if dToStand > 40 then
+-- Xa quai -> bay len tren bai quai. Gan quai -> dung yen tren cao, keo quai ve duoi chan, danh.
+local function engage(state, mob, mRoot, matcher)
+    local rootPos = state.RootPart.Position
+    local d = (rootPos - mRoot.Position).Magnitude
+
+    if d > CFG.BringRadius * 0.8 then
+        local standPos = mRoot.Position + Vector3.new(0, CFG.FarmOffsetY, 0)
         if Mode == "fly" then
             flyTarget = standPos
         else
             flyTo(standPos)
         end
-        setHud("Bay toi quai", mob.Name, dToStand)
-    else
-        followMob(mRoot)
-        local dist = (rootPos - mRoot.Position).Magnitude
-        setHud("Dang danh", mob.Name, dist)
-        if dist <= CFG.AttackRange then
-            fastAttack(state.Character)
-        end
+        setHud("Bay toi quai", mob.Name, d)
+        return
+    end
+
+    holdHere()
+    if matcher then bringMobs(state, matcher) end
+    local dist = (state.RootPart.Position - mRoot.Position).Magnitude
+    setHud("Dang danh", mob.Name, dist)
+    if dist <= CFG.AttackRange then
+        fastAttack(state.Character)
     end
 end
 
@@ -853,9 +911,10 @@ local function runGoal(state)
         return true
     end
 
-    local mob, mRoot = findNearestMob(state.RootPart.Position, function(n) return mobNameMatches(n, g.Mobs) end)
+    local goalMatcher = function(n) return mobNameMatches(n, g.Mobs) end
+    local mob, mRoot = findNearestMob(state.RootPart.Position, goalMatcher)
     if mob and mRoot then
-        engage(state, mob, mRoot)
+        engage(state, mob, mRoot, goalMatcher)
         return true
     end
 
@@ -940,7 +999,23 @@ local function runMeleePlan()
     if Plan.Goal then return end   -- dang di farm vat pham
 
     -- 2) chon muc tieu
-    local targetId = nextTargetId()
+    local targetId, poor = nextTargetId()
+    if targetId ~= nil then Plan.FarmSea = nil end
+
+    if targetId == nil and poor then
+        -- Con style can hoc nhung thieu tien: thieu Beli -> cay quest o Sea cua giao vien cho den khi du.
+        local st = STYLE_BY_ID[poor.Id]
+        if poor.Beli ~= nil and poor.Beli < poor.NeedBeli then
+            Plan.FarmSea = st.Sea
+            HudState.MeleeNote = string.format("%s thieu Beli %d/%d: cay quest o Sea %s",
+                st.Name, math.floor(poor.Beli), poor.NeedBeli, tostring(st.Sea))
+        else
+            Plan.FarmSea = nil
+            HudState.MeleeNote = string.format("%s thieu Fragments %d/%d (can raid; bot CHUA tu raid)",
+                st.Name, math.floor(poor.Frag or 0), poor.NeedFrag)
+        end
+        return
+    end
 
     if targetId == nil then
         local allDone = true
@@ -1192,11 +1267,12 @@ local function cycle()
     end
 
     -- Dang o Sea khac Sea nha ma khong con viec -> ve Sea nha
-    if CFG.HomeSea and state.Sea ~= CFG.HomeSea and not Plan.Goal then
-        local ok, why, transient = ensureSea(CFG.HomeSea)
+    local wantSea = Plan.FarmSea or CFG.HomeSea
+    if wantSea and state.Sea ~= wantSea and not Plan.Goal then
+        local ok, why, transient = ensureSea(wantSea)
         if not ok and transient then
             holdHere()
-            setHud("Ve Sea " .. tostring(CFG.HomeSea), tostring(why), 0)
+            setHud("Sang Sea " .. tostring(wantSea), tostring(why), 0)
             return
         end
         -- khong chuyen duoc (thieu executor API...) -> cu cay o Sea hien tai
@@ -1221,10 +1297,11 @@ local function cycle()
     end
 
     local rootPos = state.RootPart.Position
-    local mob, mRoot = findNearestMob(rootPos, function(n) return mobMatchesQuest(n, quest) end)
+    local questMatcher = function(n) return mobMatchesQuest(n, quest) end
+    local mob, mRoot = findNearestMob(rootPos, questMatcher)
 
     if mob and mRoot then
-        engage(state, mob, mRoot)
+        engage(state, mob, mRoot, questMatcher)
     else
         local fallbackPos = findFallbackSpotInMap(quest)
         if fallbackPos then
