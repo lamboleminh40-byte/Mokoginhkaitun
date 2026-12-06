@@ -38,10 +38,12 @@ end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 300,
-    FarmOffsetY = 9.0,
+    FarmOffsetY = 1.5,       -- cao hon quai bao nhieu khi danh (cu 9.0: dung qua xa nen danh khong trung)
+    AttackDistance = 3.0,    -- dung cach quai bao nhieu stud theo chieu ngang, quay mat ve quai
     AttackRange = 24,
     LoopDelay = 0.25,
-    QuestRetryCooldown = 2.5,
+    AutoQuest = true,        -- false = chi danh quai, khong nhan quest (mastery khong can quest)
+    QuestRetryCooldown = 20,
 
     AutoRandomFruit = true,
     RandomFruitCooldown = 65,
@@ -51,6 +53,10 @@ local CFG = {
     TargetMastery = 400,     -- dat toi muc nay thi doi sang melee ke tiep
     PlanInterval = 8,        -- giay giua 2 lan xet ke hoach melee
     BuyRetryCooldown = 45,   -- giay cho lan thu lai dau tien (tang gap doi moi lan that bai, toi da 30 phut)
+    -- Style nao ban DA cay xong roi thi khai o day de bot khong quay lai cay/hoc lai.
+    -- Vi du: KnownMastery = { DarkStep = 400, Electric = 400, WaterKungFu = 400, DragonBreath = 400 }
+    -- (Id: DarkStep, Electric, WaterKungFu, DragonBreath, Superhuman, DeathStep, SharkmanKarate, ElectricClaw, DragonTalon)
+    KnownMastery = {},
 
     HomeSea = 3,             -- Sea de cay quest/mastery; xong viec o Sea khac se tu ve day
     -- Code se chay lai SAU KHI chuyen Sea (queue_on_teleport). Vi du:
@@ -183,6 +189,7 @@ local enabledFlag = true
 local Mode = "idle"        -- "idle" | "hold" | "fly" | "follow"
 local flyTarget = nil
 local followRoot = nil
+local followDir = Vector3.new(0, 0, 1)   -- huong dung so voi quai (ngang), giu co dinh de khong xoay vong
 local arrived = false
 local lastDt = 1 / 30
 
@@ -248,8 +255,9 @@ track(RunService.Heartbeat:Connect(function(dt)
             root.CFrame = CFrame.new(cur + delta.Unit * step) * root.CFrame.Rotation
         end
     elseif Mode == "follow" and followRoot and followRoot.Parent then
-        local p = followRoot.Position + Vector3.new(0, CFG.FarmOffsetY, 0)
-        root.CFrame = CFrame.new(p) * root.CFrame.Rotation
+        local mp = followRoot.Position
+        local p = mp + followDir * CFG.AttackDistance + Vector3.new(0, CFG.FarmOffsetY, 0)
+        root.CFrame = CFrame.lookAt(p, Vector3.new(mp.X, p.Y, mp.Z))   -- quay mat ve quai de don danh trung
     end
 end))
 
@@ -260,6 +268,11 @@ local function flyTo(pos)
 end
 
 local function followMob(mobRoot)
+    if followRoot ~= mobRoot or Mode ~= "follow" then
+        local _, root = getCharParts()
+        local d = root and ((root.Position - mobRoot.Position) * Vector3.new(1, 0, 1)) or Vector3.zero
+        followDir = d.Magnitude > 0.5 and d.Unit or Vector3.new(0, 0, 1)
+    end
     followRoot = mobRoot
     Mode = "follow"
 end
@@ -451,6 +464,13 @@ local function loadPlan()
 end
 
 loadPlan()
+
+-- Gop mastery ban khai bao san (CFG.KnownMastery)
+for id, m in pairs(CFG.KnownMastery) do
+    if type(m) == "number" then
+        Plan.Progress[id] = math.max(Plan.Progress[id] or 0, m)
+    end
+end
 
 local function failCooldown(rec)
     return math.min(CFG.BuyRetryCooldown * (2 ^ ((rec.n or 1) - 1)), 1800)
@@ -728,6 +748,7 @@ local function hasQuestActive()
 end
 
 local lastQuestTry = 0
+local questMissCount = 0
 local function tryTakeQuest(quest)
     if os.clock() - lastQuestTry < CFG.QuestRetryCooldown then return end
     lastQuestTry = os.clock()
@@ -860,9 +881,13 @@ local function attemptStyle(id)
     local st = STYLE_BY_ID[id]
     if not st then return false, "style la" end
 
+    local seaNote = nil
     if st.Sea and detectSea() ~= st.Sea then
         local ok, why, transient = ensureSea(st.Sea)
-        if not ok then return false, tostring(why), transient end
+        if not ok then
+            if transient then return false, tostring(why), transient end
+            seaNote = tostring(why)   -- khong chuyen Sea duoc: van thu goi remote tai cho
+        end
     end
 
     local commF = getCommF()
@@ -878,7 +903,8 @@ local function attemptStyle(id)
     task.wait(1.5)
     local _, curId = getHeldMelee()
     if curId == id then return true, "ok" end
-    local msg = ok and tostring(res) or ("loi: " .. tostring(res))
+    local msg = ok and ("server tra: " .. tostring(res)) or ("loi: " .. tostring(res))
+    if seaNote then msg = msg .. " | " .. seaNote end
     return false, msg
 end
 
@@ -1182,10 +1208,16 @@ local function cycle()
         return
     end
 
-    if not hasQuestActive() then
-        tryTakeQuest(quest)
-        state = getPlayerState()
-        if not state.Alive then return end
+    if CFG.AutoQuest and not hasQuestActive() then
+        questMissCount = questMissCount + 1
+        if questMissCount >= 4 then   -- chong nhap nhay: phai thieu quest vai vong lien tiep moi di nhan
+            questMissCount = 0
+            tryTakeQuest(quest)
+            state = getPlayerState()
+            if not state.Alive then return end
+        end
+    else
+        questMissCount = 0
     end
 
     local rootPos = state.RootPart.Position
