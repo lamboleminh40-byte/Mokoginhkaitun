@@ -1,450 +1,506 @@
---[[
-    Mokoginh Kaitun - patch module (ban sua loi)
-    Cach dung: thay the cac ham cung ten trong script goc bang cac ham duoi day.
-    Ten bien/ham dung theo script goc (LocalPlayer, getCommF, hasActiveQuest,
-    getQuestForLevel, setStatus, AUTO_CONFIG, SeaTravel, ...). Neu ten khac thi doi lai.
-    CHUA chay thu trong Roblox - hay test tung phan.
-]]
-
+-- [[ MOKOGINH KAITUN - ULTRA SMOOTH CFRAME FLY + NO SEA FALL + RIP & KATA V2 + LUCIOUS UI ]] --
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualUser = game:GetService("VirtualUser")
+local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
+
+local VirtualInputManager = nil
+pcall(function()
+    VirtualInputManager = game:GetService("VirtualInputManager")
+end)
+
 local LocalPlayer = Players.LocalPlayer
+local ScriptStartTime = os.clock()
+local lastFrameDt = 1 / 30
 
-------------------------------------------------------------------
--- 0. Chong chay trung (chay lai script khong nhan doi loop/ket noi)
-------------------------------------------------------------------
-local env = (getgenv and getgenv()) or _G
-if env.MokoginhInstance then
-    pcall(function() env.MokoginhInstance.Stop() end)
-end
+RunService.RenderStepped:Connect(function(dt)
+    if typeof(dt) == "number" and dt > 0 then lastFrameDt = dt end
+end)
 
-local Instance_ = { Running = true, Connections = {} }
-env.MokoginhInstance = Instance_
+-- 1. CẤU HÌNH SCRIPT AUTO 100%
+local AUTO_CONFIG = {
+    SelectTeamRetryDelay = 1.2,
+    MaxTeamSelectAttempts = 12,
 
-local function track(conn)
-    table.insert(Instance_.Connections, conn)
-    return conn
-end
+    TargetMastery = 400,
+    UnlockRetryInterval = 5.0,
 
-function Instance_.Stop()
-    Instance_.Running = false
-    for _, c in ipairs(Instance_.Connections) do
-        pcall(function() c:Disconnect() end)
-    end
-    table.clear(Instance_.Connections)
-    if Instance_.Flight then pcall(Instance_.Flight.release) end
-end
+    AutoFarmResourceForMelee = true,
+    FragBossNames = { "Ice Admiral", "Don Swan", "Cursed Captain", "Stone", "Diamond", "Jeremy", "Fajita" },
 
-------------------------------------------------------------------
--- 1. Flight / tween (thay moveTo + releaseFlightState + Stepped/Heartbeat noclip)
---    Sua: gioi han 35s + snap CFrame, keepHoverEnabled ket, poll thua,
---    khong cancel khi chet, noclip ket tren character cu.
-------------------------------------------------------------------
-local Flight = {
-    token = 0,          -- moi lan moveTo moi / release thi tang, loop cu tu thoat
-    tween = nil,
-    bv = nil,
-    noclipConn = nil,
-    savedCollide = {},  -- [BasePart] = CanCollide goc
-    char = nil,
+    RandomFruitCooldown = 60,
+    BringRadius = 320,
+
+    StatPriority = { "Melee", "Defense" },
+
+    AllMeleeStyles = {
+        { Name = "Dark Step", Sea = 1, MinBeli = 150000, MinFrag = 0, Aliases = { "dark step", "black leg" }, BuyArgsList = { { "BuyBlackLeg" }, { "BuyDarkStep" } } },
+        { Name = "Electric", Sea = 1, MinBeli = 500000, MinFrag = 0, Aliases = { "electric" }, BuyArgsList = { { "BuyElectric" } } },
+        { Name = "Water Kung Fu", Sea = 1, MinBeli = 750000, MinFrag = 0, Aliases = { "water kung fu", "fishman karate" }, BuyArgsList = { { "BuyWaterKungFu" } } },
+        { Name = "Dragon Breath", Sea = 1, MinBeli = 0, MinFrag = 1500, Aliases = { "dragon breath" }, BuyArgsList = { { "BuyDragonBreath" } } },
+        { Name = "Superhuman", Sea = 2, MinBeli = 3000000, MinFrag = 0, Aliases = { "superhuman" }, BuyArgsList = { { "BuySuperhuman" } } },
+        { Name = "Death Step", Sea = 2, MinBeli = 2500000, MinFrag = 5000, Aliases = { "death step" }, BuyArgsList = { { "BuyDeathStep" } } },
+        { Name = "Sharkman Karate", Sea = 2, MinBeli = 2500000, MinFrag = 5000, Aliases = { "sharkman karate" }, BuyArgsList = { { "BuySharkmanKarate" } } },
+        { Name = "Electric Claw", Sea = 3, MinBeli = 3000000, MinFrag = 5000, Aliases = { "electric claw" }, BuyArgsList = { { "BuyElectricClaw" } } },
+        { Name = "Dragon Talon", Sea = 3, MinBeli = 3000000, MinFrag = 5000, Aliases = { "dragon talon" }, BuyArgsList = { { "BuyDragonTalon" } } },
+        { Name = "Godhuman", Sea = 3, MinBeli = 5000000, MinFrag = 5000, Aliases = { "godhuman" }, BuyArgsList = { { "BuyGodhuman" } } }
+    },
+
+    PurchasableGear = {
+        { Name = "Cutlass", RemoteArgs = { "BuyItem", "Cutlass" } },
+        { Name = "Katana", RemoteArgs = { "BuyItem", "Katana" } },
+        { Name = "Dual Katana", RemoteArgs = { "BuyItem", "Dual Katana" } },
+        { Name = "Triple Katana", RemoteArgs = { "BuyItem", "Triple Katana" } },
+        { Name = "Iron Mace", RemoteArgs = { "BuyItem", "Iron Mace" } },
+        { Name = "Pipe", RemoteArgs = { "BuyItem", "Pipe" } },
+        { Name = "Dual-Headed Blade", RemoteArgs = { "BuyItem", "Dual-Headed Blade" } },
+        { Name = "Soul Cane", RemoteArgs = { "BuyItem", "Soul Cane" } },
+        { Name = "Bisento", RemoteArgs = { "BuyItem", "Bisento" } },
+        { Name = "Slingshot", RemoteArgs = { "BuyItem", "Slingshot" } },
+        { Name = "Musket", RemoteArgs = { "BuyItem", "Musket" } },
+        { Name = "Flintlock", RemoteArgs = { "BuyItem", "Flintlock" } },
+        { Name = "Refined Flintlock", RemoteArgs = { "BuyItem", "Refined Flintlock" } },
+        { Name = "Cannon", RemoteArgs = { "BuyItem", "Cannon" } },
+        { Name = "Kabucha", RemoteArgs = { "BuyItem", "Kabucha" } },
+        { Name = "Bizarre Rifle", RemoteArgs = { "BuyItem", "Bizarre Rifle" } }
+    },
+
+    FlySpeed = 310,
+    FarmOffsetY = 10.0,
+    AttackInterval = 0.09,
+    LoopDelay = 0.25,
+    IdleWaitDelay = 0.6,
+    FpsCap = 30,
+    LowGraphics = true,
+    BlackScreenAFK = false
 }
-Instance_.Flight = Flight
 
-local MAX_SEGMENT_TIME = 8      -- giay; chia chang thay vi clamp 35s roi snap
-local MIN_TIME = 0.03
-local ARRIVE_DIST = 3           -- stud; chi de xac nhan, KHONG snap xa
-local FOLLOW_CHECK = 0.15       -- giay
-local FOLLOW_RETARGET = 12      -- stud; dich di chuyen > nguong nay moi tween lai
+local SeaPlaceIds = { Sea1 = 2753915549, Sea2 = 4442272183, Sea3 = 7449423635 }
 
-local function getParts(char)
-    local parts = {}
-    if char then
-        for _, d in ipairs(char:GetDescendants()) do
-            if d:IsA("BasePart") then table.insert(parts, d) end
-        end
+local QuestData = {
+    -- SEA 1
+    { Sea = 1, MinLv = 1, MaxLv = 9, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 1, MobName = "Bandit", MobPos = Vector3.new(1145, 17, 1630) },
+    { Sea = 1, MinLv = 10, MaxLv = 14, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 2, MobName = "Trainee", MobPos = Vector3.new(-2700, 25, 2100) },
+    { Sea = 1, MinLv = 15, MaxLv = 29, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 1, MobName = "Monkey", MobPos = Vector3.new(-1490, 40, 35) },
+    { Sea = 1, MinLv = 30, MaxLv = 59, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 2, MobName = "Gorilla", MobPos = Vector3.new(-1235, 90, -485) },
+    { Sea = 1, MinLv = 60, MaxLv = 89, NpcPos = Vector3.new(944, 15, 4373), QuestName = "DesertQuest", QuestLine = 1, MobName = "Desert Bandit", MobPos = Vector3.new(932, 7, 4484) },
+    { Sea = 1, MinLv = 90, MaxLv = 249, NpcPos = Vector3.new(1382, 87, -1298), QuestName = "FrozenQuest", QuestLine = 1, MobName = "Snow Bandit", MobPos = Vector3.new(1355, 87, -1325) },
+    { Sea = 1, MinLv = 250, MaxLv = 624, NpcPos = Vector3.new(-4840, 718, -2620), QuestName = "SkyExp1Quest", QuestLine = 1, MobName = "God's Guard", MobPos = Vector3.new(-4720, 845, -1935) },
+    { Sea = 1, MinLv = 625, MaxLv = 699, NpcPos = Vector3.new(-7858, 5545, -381), QuestName = "FountainQuest", QuestLine = 1, MobName = "Galley Pirate", MobPos = Vector3.new(-5580, 75, 4460) },
+
+    -- SEA 2
+    { Sea = 2, MinLv = 700, MaxLv = 724, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 1, MobName = "Raider", MobPos = Vector3.new(-746, 39, 2390) },
+    { Sea = 2, MinLv = 725, MaxLv = 874, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 2, MobName = "Mercenary", MobPos = Vector3.new(-975, 73, 1420) },
+    { Sea = 2, MinLv = 875, MaxLv = 999, NpcPos = Vector3.new(638, 73, 918), QuestName = "IceSideQuest", QuestLine = 1, MobName = "Snow Trooper", MobPos = Vector3.new(550, 125, -1240) },
+    { Sea = 2, MinLv = 1000, MaxLv = 1424, NpcPos = Vector3.new(1380, 132, -132), QuestName = "ForgottenQuest", QuestLine = 1, MobName = "Forgotten Skeleton", MobPos = Vector3.new(1310, 132, -1330) },
+    { Sea = 2, MinLv = 1425, MaxLv = 3000, NpcPos = Vector3.new(-2440, 73, -3215), QuestName = "MiniSkyQuest", QuestLine = 1, MobName = "Dark Master", MobPos = Vector3.new(-2430, 130, -3330) },
+
+    -- SEA 3
+    { Sea = 3, MinLv = 1500, MaxLv = 1574, NpcPos = Vector3.new(-290, 45, 5580), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobPos = Vector3.new(-290, 45, 5580) },
+    { Sea = 3, MinLv = 1575, MaxLv = 1699, NpcPos = Vector3.new(5700, 1020, -250), QuestName = "AmazonQuest", QuestLine = 1, MobName = "Dragon Crew Warrior", MobPos = Vector3.new(5850, 1020, -480) },
+    { Sea = 3, MinLv = 1700, MaxLv = 1774, NpcPos = Vector3.new(2180, 30, -7120), QuestName = "GreatTreeQuest", QuestLine = 1, MobName = "Marine Commodore", MobPos = Vector3.new(2450, 75, -6780) },
+    { Sea = 3, MinLv = 1775, MaxLv = 1974, NpcPos = Vector3.new(-13280, 330, -7630), QuestName = "DeepJungleQuest", QuestLine = 1, MobName = "Fishman Raider", MobPos = Vector3.new(-10500, 330, -8450) },
+    { Sea = 3, MinLv = 1975, MaxLv = 2074, NpcPos = Vector3.new(-5040, 315, -3150), QuestName = "CastleQuest", QuestLine = 1, MobName = "Royal Squad", MobPos = Vector3.new(-5200, 315, -3500) },
+    { Sea = 3, MinLv = 2075, MaxLv = 2199, NpcPos = Vector3.new(-9515, 140, 5520), QuestName = "HauntedQuest1", QuestLine = 1, MobName = "Reborn Skeleton", MobPos = Vector3.new(-8760, 140, 6150) },
+    { Sea = 3, MinLv = 2200, MaxLv = 2449, NpcPos = Vector3.new(650, 25, 12100), QuestName = "IceCreamIslandQuest", QuestLine = 1, MobName = "Ice Cream Chef", MobPos = Vector3.new(850, 25, 12600) },
+    { Sea = 3, MinLv = 2450, MaxLv = 3000, NpcPos = Vector3.new(-16100, 10, 400), QuestName = "TikiQuest1", QuestLine = 1, MobName = "Isle Outlaw", MobPos = Vector3.new(-16350, 35, 800) }
+}
+
+local RuntimeStatus = { Action = "Auto 100%", Detail = "Đang chạy" }
+local uiRefreshCallback = nil
+
+local function setStatus(actionText, detailText)
+    RuntimeStatus.Action = actionText or "Auto 100%"
+    RuntimeStatus.Detail = detailText or ""
+    if typeof(uiRefreshCallback) == "function" then pcall(uiRefreshCallback) end
+end
+
+local function parseStatNumber(val)
+    if typeof(val) == "number" then return val end
+    if typeof(val) == "string" then
+        local cleaned = string.gsub(val, "[^%d%.%-]", "")
+        return tonumber(cleaned) or 0
     end
-    return parts
+    return 0
 end
 
-local function startNoclip(char)
-    if Flight.noclipConn then return end
-    Flight.char = char
-    Flight.noclipConn = RunService.Stepped:Connect(function()
-        local c = Flight.char
-        if not c or not c.Parent then return end
-        for _, p in ipairs(getParts(c)) do
-            if Flight.savedCollide[p] == nil then
-                Flight.savedCollide[p] = p.CanCollide
-            end
-            p.CanCollide = false
-        end
-    end)
+local function formatNumberShort(num)
+    num = tonumber(num) or 0
+    if num >= 1000000 then return string.format("%.2fM", num / 1000000)
+    elseif num >= 1000 then return string.format("%.1fK", num / 1000) end
+    return tostring(math.floor(num))
 end
 
-local function stopNoclip()
-    if Flight.noclipConn then
-        Flight.noclipConn:Disconnect()
-        Flight.noclipConn = nil
+local function formatUptime(sec)
+    sec = math.max(0, math.floor(sec))
+    local m = math.floor(sec / 60)
+    local s = sec % 60
+    return string.format("%dm %02ds", m, s)
+end
+
+-- 2. DI CHUYỂN BẰNG CFRAME TRỰC TIẾP & BODYVELOCITY GIỮ ĐỘ CAO
+local isMovingCF = false
+local currentTargetCF = nil
+
+local function getOrCreatePermanentBV(root)
+    if not root then return nil end
+    local bv = root:FindFirstChild("MokoginhPermanentBV")
+    if not bv then
+        bv = Instance.new("BodyVelocity")
+        bv.Name = "MokoginhPermanentBV"
+        bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+        bv.Velocity = Vector3.zero
+        bv.Parent = root
     end
-    for part, original in pairs(Flight.savedCollide) do
-        if part and part.Parent then
-            pcall(function() part.CanCollide = original end)
-        end
-    end
-    table.clear(Flight.savedCollide)
-    Flight.char = nil
+    return bv
 end
 
-local function ensureHover(root)
-    if Flight.bv and Flight.bv.Parent == root then return end
-    if Flight.bv then Flight.bv:Destroy() end
-    local bv = Instance.new("BodyVelocity")
-    bv.Name = "MokoginhStableBV"
-    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-    bv.Velocity = Vector3.zero
-    bv.Parent = root
-    Flight.bv = bv
-end
-
--- Goi khi: chet, doi trang thai (danh/dung yen/cho), loi, hoac khi muon tha nhan vat.
-function Flight.release()
-    Flight.token = Flight.token + 1
-    if Flight.tween then
-        pcall(function() Flight.tween:Cancel() end)
-        Flight.tween = nil
-    end
-    if Flight.bv then
-        pcall(function() Flight.bv:Destroy() end)
-        Flight.bv = nil
-    end
-    stopNoclip()
-end
-
-local function isAlive(char)
-    if not char or not char.Parent then return false end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local root = char:FindFirstChild("HumanoidRootPart")
-    return hum ~= nil and hum.Health > 0 and root ~= nil
-end
-
---[[
-    Flight.moveTo(targetCFrame, opts)
-    opts.speed      : stud/giay (mac dinh AUTO_CONFIG.TweenSpeed hoac 135)
-    opts.follow     : function() -> CFrame|nil   (dich di dong, vd mob)
-    opts.keepHover  : true = giu hover + noclip sau khi toi (de danh); mac dinh false
-    Tra ve true neu toi noi, false neu bi huy / chet / token doi.
-]]
-function Flight.moveTo(targetCFrame, opts)
-    opts = opts or {}
+RunService.Stepped:Connect(function()
     local char = LocalPlayer.Character
-    if not isAlive(char) then return false end
-    local root = char.HumanoidRootPart
-
-    local speed = opts.speed
-        or (AUTO_CONFIG and AUTO_CONFIG.TweenSpeed)
-        or 135
-    speed = math.clamp(speed, 70, 180)
-
-    -- huy tween cu, lay token moi
-    Flight.token = Flight.token + 1
-    local myToken = Flight.token
-    if Flight.tween then
-        pcall(function() Flight.tween:Cancel() end)
-        Flight.tween = nil
-    end
-
-    startNoclip(char)
-    ensureHover(root)
-
-    local function stillMine()
-        return Flight.token == myToken and isAlive(LocalPlayer.Character)
-            and LocalPlayer.Character == char
-    end
-
-    local function currentTarget()
-        if opts.follow then
-            local t = opts.follow()
-            if t then return t end
-        end
-        return targetCFrame
-    end
-
-    local arrived = false
-    local target = currentTarget()
-
-    while stillMine() do
-        local pos = root.Position
-        local goal = target.Position
-        local dist = (goal - pos).Magnitude
-
-        if dist <= ARRIVE_DIST then
-            arrived = true
-            break
-        end
-
-        -- chia chang: moi chang toi da MAX_SEGMENT_TIME giay => khong can clamp + snap
-        local segDist = math.min(dist, speed * MAX_SEGMENT_TIME)
-        local dir = (goal - pos).Unit
-        local segGoal = pos + dir * segDist
-        local lastSeg = segDist >= dist - 0.01
-        local segCFrame = lastSeg and target or CFrame.new(segGoal, segGoal + root.CFrame.LookVector)
-        local duration = math.max(segDist / speed, MIN_TIME)
-
-        local tween = TweenService:Create(
-            root,
-            TweenInfo.new(duration, Enum.EasingStyle.Linear),
-            { CFrame = segCFrame }
-        )
-        Flight.tween = tween
-
-        local done = false
-        local completedConn = tween.Completed:Connect(function() done = true end)
-        tween:Play()
-
-        local followTimer = 0
-        local retarget = false
-        while not done do
-            local dt = RunService.Heartbeat:Wait()
-            if not stillMine() then
-                tween:Cancel()
-                completedConn:Disconnect()
-                Flight.tween = nil
-                if not isAlive(LocalPlayer.Character) then Flight.release() end
-                return false
-            end
-            root.AssemblyLinearVelocity = Vector3.zero
-
-            if opts.follow then
-                followTimer = followTimer + dt
-                if followTimer >= FOLLOW_CHECK then
-                    followTimer = 0
-                    local newTarget = opts.follow()
-                    if newTarget and (newTarget.Position - target.Position).Magnitude > FOLLOW_RETARGET then
-                        target = newTarget
-                        retarget = true
-                        tween:Cancel()
-                        done = true
-                    end
-                end
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if char and root then
+        getOrCreatePermanentBV(root)
+        for _, part in ipairs(char:GetChildren()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
             end
         end
-        completedConn:Disconnect()
-        Flight.tween = nil
+    end
+end)
 
-        if not retarget and lastSeg then
-            -- tween da toi dich that su (khong phai bi cat giua chung) => khong snap xa
-            arrived = true
-            break
-        end
-        -- chua toi (chang giua hoac retarget): vong while tinh lai tu vi tri hien tai
+local function moveTo(rootPart, targetCFrame)
+    if not rootPart or not rootPart.Parent then return end
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return end
+
+    local dist = (rootPart.Position - targetCFrame.Position).Magnitude
+    if dist <= 6 then
+        rootPart.CFrame = targetCFrame
+        return
     end
 
-    if not stillMine() then
-        if not isAlive(LocalPlayer.Character) then Flight.release() end
-        return false
-    end
-
-    if not opts.keepHover then
-        Flight.release()        -- toi noi roi thi tha nhan vat, het noclip/hover ket
-    else
-        root.AssemblyLinearVelocity = Vector3.zero
-    end
-    return arrived
-end
-
--- Khi respawn: xoa het trang thai bay cu
-track(LocalPlayer.CharacterAdded:Connect(function()
-    Flight.release()
-end))
-
-------------------------------------------------------------------
--- 2. Tien ich an toan
-------------------------------------------------------------------
-
--- 2a. Thay doan { Backpack, Character } co the co nil => ipairs dung som
-local function getContainers(extra)
-    local list = {}
-    local bp = LocalPlayer:FindFirstChild("Backpack")
-    if bp then table.insert(list, bp) end
-    if LocalPlayer.Character then table.insert(list, LocalPlayer.Character) end
-    if extra then
-        for _, c in ipairs(extra) do
-            if c then table.insert(list, c) end
-        end
-    end
-    return list
-end
-
--- 2b. Khop ten chinh xac (kem duoi " [Lv. 10]" neu co), khong dung substring
-local function nameMatches(actual, wanted)
-    if actual == wanted then return true end
-    local base = actual:match("^(.-)%s*%[.-%]$")
-    return base ~= nil and base == wanted
-end
-
-local function findAliveMobByName(mobName, fromPos)
-    local enemies = workspace:FindFirstChild("Enemies")
-    if not enemies or not mobName then return nil end
-    local best, bestDist
-    for _, mob in ipairs(enemies:GetChildren()) do
-        local hum = mob:FindFirstChildOfClass("Humanoid")
-        local root = mob:FindFirstChild("HumanoidRootPart")
-        if hum and root and hum.Health > 0 and nameMatches(mob.Name, mobName) then
-            local d = fromPos and (root.Position - fromPos).Magnitude or 0
-            if not best or d < bestDist then best, bestDist = mob, d end
-        end
-    end
-    return best
-end
-
--- 2c. Sea: nil neu khong biet, thay vi mac dinh Sea 2
---     (PlaceId ben duoi: hay tu kiem tra lai trong game cua ban)
-local SEA_BY_PLACE = {
-    [2753915549] = 1,
-    [4442272183] = 2,
-    [7449423635] = 3,
-}
-local function detectSea()
-    local s = SEA_BY_PLACE[game.PlaceId]
-    if s then return s end
-    -- (giu logic doc vi tri cu cua ban o day neu muon), cuoi cung:
-    return nil
-end
-
--- 2d. Level: nil neu doc khong duoc (khong doi thanh 1)
-local function readLevelStrict(readCurrency)
-    local lv = readCurrency({ "Level", "Lv.", "Lv" })
-    if type(lv) == "number" and lv > 0 then return lv end
-    return nil
-end
-
--- 2e. Store fruit: chi tinh thanh cong khi server tra ve true
-local function tryStoreFruit(commF, fruitTool)
-    local ok, res = pcall(function()
-        return commF:InvokeServer("StoreFruit", fruitTool:GetAttribute("OriginalName") or fruitTool.Name, fruitTool)
-    end)
-    return ok and res == true
-end
-
--- 2f. Cong diem stat: doc lai diem sau moi lan cong
-local function autoAddStatsFixed(commF, getPoints, statPriority)
-    for _, statName in ipairs(statPriority) do
-        local points = getPoints()
-        if not points or points <= 0 then return end
-        pcall(function() commF:InvokeServer("AddPoint", statName, math.min(points, 1)) end)
-        task.wait(0.15)
-    end
-end
-
--- 2g. Haki: gom ve MOT cho, co kiem tra Beli, bo qua neu Flag khong phai ValueBase
-local function readFlag(flag)
-    if flag == nil then return false end
-    if flag:IsA("ValueBase") then return flag.Value == true end
-    return true -- ton tai la co
-end
-
-------------------------------------------------------------------
--- 3. Main loop mau (thay doan while true cua ban)
-------------------------------------------------------------------
-local function runMainLoop(deps)
-    --[[
-        deps = {
-            getState        = function() -> state | nil
-            getQuestForLevel= function(level) -> quest | nil
-            takeQuest       = function(state, quest)
-            farmMob         = function(state, quest)
-            handleMissingMelee = function(state, quest) -> boolean   -- co the tra true mai
-            seaTravelStep   = function(state) -> boolean
-            seaTravelShouldRun = function(state) -> boolean
-        }
-    ]]
-    local errorCount = 0
-    local missingMeleeSince = nil
-    local MISSING_MELEE_TIMEOUT = 240  -- giay: qua thoi gian nay thi bo qua, cho phep sang Sea
+    currentTargetCF = targetCFrame
+    if isMovingCF then return end
+    isMovingCF = true
 
     task.spawn(function()
-        while Instance_.Running do
-            local ok, err = pcall(function()
-                local state = deps.getState()
-                if not state then
-                    Flight.release()
-                    task.wait(1)
-                    return
-                end
+        while isMovingCF and rootPart and rootPart.Parent and currentTargetCF do
+            local currentPos = rootPart.Position
+            local targetPos = currentTargetCF.Position
+            local stepDist = (currentPos - targetPos).Magnitude
 
-                local quest = deps.getQuestForLevel(state.Level)
-                if not quest then
-                    -- khong co quest hop le: dung noclip/hover, bao trang thai, doi
-                    Flight.release()
-                    setStatus("Khong tim thay quest cho level " .. tostring(state.Level))
-                    task.wait(1)
-                    return
-                end
-
-                -- uu tien lo trinh sang Sea, khong de deadlock vi thieu melee
-                local blocked = deps.handleMissingMelee(state, quest)
-                if blocked then
-                    missingMeleeSince = missingMeleeSince or os.clock()
-                    if os.clock() - missingMeleeSince > MISSING_MELEE_TIMEOUT then
-                        blocked = false  -- bo qua, de SeaTravel chay
-                    end
-                else
-                    missingMeleeSince = nil
-                end
-
-                if not blocked and deps.seaTravelShouldRun(state) then
-                    deps.seaTravelStep(state)
-                    return
-                end
-
-                if not blocked then
-                    deps.takeQuest(state, quest)
-                    deps.farmMob(state, quest)
-                end
-            end)
-
-            if ok then
-                errorCount = 0
-                task.wait((AUTO_CONFIG and AUTO_CONFIG.LoopDelay) or 0.25)
-            else
-                errorCount = errorCount + 1
-                warn("[Mokoginh] loi main loop:", err)
-                Flight.release()
-                -- backoff: 1s, 2s, 4s ... toi da 10s
-                task.wait(math.min(2 ^ (errorCount - 1), 10))
+            if stepDist <= 6 then
+                rootPart.CFrame = currentTargetCF
+                break
             end
+
+            local moveSpeed = AUTO_CONFIG.FlySpeed or 310
+            local stepVector = (targetPos - currentPos).Unit * math.min(stepDist, moveSpeed * lastFrameDt)
+            rootPart.CFrame = CFrame.lookAt(currentPos + stepVector, targetPos)
+            task.wait()
         end
+        isMovingCF = false
     end)
 end
 
-------------------------------------------------------------------
--- 4. Khoi dong: boc pcall de loi 1 chuc nang khong giet ca main loop
-------------------------------------------------------------------
-local function safeStartup(fns)
-    for _, fn in ipairs(fns) do
-        local ok, err = pcall(fn)
-        if not ok then warn("[Mokoginh] startup loi:", err) end
+-- 3. HÀM QUẢN LÝ VÕ, VẬT PHẨM & DỮ LIỆU NGƯỜI CHƠI
+local function getCommF()
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    return remotes and remotes:FindFirstChild("CommF_")
+end
+
+local function isBlockedStyleName(name)
+    if not name then return false end
+    local lower = string.lower(name)
+    if lower == "combat" or string.find(lower, "^combat%s") ~= nil then return true end
+    if string.find(lower, "sanguine") then return true end
+    return false
+end
+
+local function isPiratesTeam()
+    return LocalPlayer.Team and string.lower(LocalPlayer.Team.Name) == "pirates"
+end
+
+local function ensurePiratesTeam()
+    if isPiratesTeam() then return true end
+    local commF = getCommF()
+    if commF then pcall(function() commF:InvokeServer("SetTeam", "Pirates") end) end
+    return isPiratesTeam()
+end
+
+local function readCurrency(namesList)
+    local containers = { LocalPlayer:FindFirstChild("Data"), LocalPlayer:FindFirstChild("leaderstats"), LocalPlayer }
+    for _, cont in ipairs(containers) do
+        if cont then
+            for _, keyName in ipairs(namesList) do
+                local obj = cont:FindFirstChild(keyName)
+                if obj and (obj:IsA("ValueBase") or obj:IsA("IntValue") or obj:IsA("NumberValue")) then
+                    local n = parseStatNumber(obj.Value)
+                    if n > 0 then return n end
+                end
+            end
+        end
+    end
+    return 0
+end
+
+local function getPlayerLevel()
+    local lv = readCurrency({ "Level", "Lv.", "Lv" })
+    return lv > 0 and lv or 1
+end
+
+local function detectSeaFromLocation()
+    if game.PlaceId == SeaPlaceIds.Sea3 then return 3 end
+    if game.PlaceId == SeaPlaceIds.Sea2 then return 2 end
+    if game.PlaceId == SeaPlaceIds.Sea1 then return 1 end
+    return 2
+end
+
+local function getPlayerState()
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+
+    return {
+        Character = char, Humanoid = hum, RootPart = root,
+        Level = getPlayerLevel(),
+        Race = (LocalPlayer:FindFirstChild("Data") and LocalPlayer.Data:FindFirstChild("Race")) and tostring(LocalPlayer.Data.Race.Value) or "Human",
+        Beli = readCurrency({ "Beli", "Money", "Cash" }),
+        Fragments = readCurrency({ "Fragments", "Frag" }),
+        Sea = detectSeaFromLocation(),
+        Alive = (char ~= nil and hum ~= nil and root ~= nil and hum.Health > 0)
+    }
+end
+
+local function matchesStyleName(toolName, styleEntry)
+    if not toolName or not styleEntry then return false end
+    local lowerTool = string.lower(toolName)
+    if string.find(lowerTool, string.lower(styleEntry.Name), 1, true) then return true end
+    if styleEntry.Aliases then
+        for _, al in ipairs(styleEntry.Aliases) do
+            if string.find(lowerTool, string.lower(al), 1, true) then return true end
+        end
+    end
+    return false
+end
+
+local function isMeleeTool(tool)
+    if not tool or not tool:IsA("Tool") or isBlockedStyleName(tool.Name) then return false end
+    if tool.ToolTip == "Melee" then return true end
+    for _, st in ipairs(AUTO_CONFIG.AllMeleeStyles) do
+        if matchesStyleName(tool.Name, st) then return true end
+    end
+    return false
+end
+
+local function getToolMastery(tool)
+    if not tool then return 0 end
+    for _, desc in ipairs(tool:GetDescendants()) do
+        if desc:IsA("NumberValue") or desc:IsA("IntValue") then
+            local dn = string.lower(desc.Name)
+            if string.find(dn, "mastery") or string.find(dn, "level") or dn == "lv" then
+                local v = parseStatNumber(desc.Value)
+                if v > 0 then return v end
+            end
+        end
+    end
+    return 0
+end
+
+local function getOwnedStylesWithMastery()
+    local ownedList = {}
+    local seenNames = {}
+    local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
+    for _, container in ipairs(containers) do
+        if container then
+            for _, tool in ipairs(container:GetChildren()) do
+                if isMeleeTool(tool) then
+                    local key = string.lower(tool.Name)
+                    if not seenNames[key] then
+                        seenNames[key] = true
+                        table.insert(ownedList, { Tool = tool, Name = tool.Name, Mastery = getToolMastery(tool) })
+                    end
+                end
+            end
+        end
+    end
+    return ownedList
+end
+
+local function pickStyleForFarming()
+    local owned = getOwnedStylesWithMastery()
+    if #owned == 0 then return nil end
+    table.sort(owned, function(a, b) return a.Mastery < b.Mastery end)
+    return owned[1]
+end
+
+local function equipBestFarmMelee(char)
+    if not char then return nil end
+    local picked = pickStyleForFarming()
+    if picked and picked.Tool then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum and picked.Tool.Parent ~= char then
+            hum:EquipTool(picked.Tool)
+        end
+        return picked.Tool
+    end
+    return nil
+end
+
+local function performFastAttack(char)
+    if not char then return end
+    for _, child in ipairs(char:GetChildren()) do
+        if child:IsA("Tool") and typeof(child.Activate) == "function" then
+            pcall(function() child:Activate() end)
+        end
+    end
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+        end)
     end
 end
--- vd: safeStartup({ applyAfkOptimizations, updateBlackScreenOverlay })
 
--- Tuong thich voi code goc: ham cu moveTo(rootPart, targetCFrame) va releaseFlightState()
--- (chu ky cu khong co opts, nen khong can sua cac cho goi cu)
-function moveTo(rootPart, targetCFrame, opts)
-    return Flight.moveTo(targetCFrame, opts)
-end
-function releaseFlightState()
-    Flight.release()
+local function bringMobs(state, mobName, targetPos)
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not enemies or not mobName then return end
+    local bringTargetCFrame = state.RootPart.CFrame * CFrame.new(0, -AUTO_CONFIG.FarmOffsetY + 1.5, -3.5)
+
+    for _, mob in ipairs(enemies:GetChildren()) do
+        if string.find(string.lower(mob.Name), string.lower(mobName), 1, true) then
+            local mRoot = mob:FindFirstChild("HumanoidRootPart")
+            local mHum = mob:FindFirstChildOfClass("Humanoid")
+            if mRoot and mHum and mHum.Health > 0 then
+                pcall(function()
+                    mRoot.CanCollide = false
+                    mHum:ChangeState(Enum.HumanoidStateType.Physics)
+                    mRoot.CFrame = bringTargetCFrame
+                end)
+            end
+        end
+    end
 end
 
--- KHONG dung "return" o cuoi: neu dan file nay vao giua script goc,
--- "return" se ket thuc ca script ngay tai do (script im lang khong chay gi).
-env.MokoginhPatch = {
-    Instance = Instance_, Flight = Flight, track = track,
-    getContainers = getContainers, nameMatches = nameMatches,
-    findAliveMobByName = findAliveMobByName, detectSea = detectSea,
-    readLevelStrict = readLevelStrict, tryStoreFruit = tryStoreFruit,
-    autoAddStatsFixed = autoAddStatsFixed, readFlag = readFlag,
-    runMainLoop = runMainLoop, safeStartup = safeStartup,
-}
+local function attackTargetAtPos(state, targetPos, mobName)
+    local enemies = workspace:FindFirstChild("Enemies")
+    local bestMob = nil
+
+    if enemies then
+        for _, mob in ipairs(enemies:GetChildren()) do
+            if not mobName or string.find(string.lower(mob.Name), string.lower(mobName), 1, true) then
+                local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                local mHum = mob:FindFirstChildOfClass("Humanoid")
+                if mRoot and mHum and mHum.Health > 0 then
+                    bestMob = mob
+                    break
+                end
+            end
+        end
+    end
+
+    if bestMob then
+        local mRoot = bestMob:FindFirstChild("HumanoidRootPart")
+        local standPos = mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0)
+        moveTo(state.RootPart, CFrame.lookAt(standPos, mRoot.Position))
+        bringMobs(state, mobName, mRoot.Position)
+        performFastAttack(state.Character)
+        return true
+    end
+
+    if targetPos then
+        local waitSpot = targetPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 8, 0)
+        moveTo(state.RootPart, CFrame.new(waitSpot))
+    end
+    return false
+end
+
+local function takeQuest(state, quest)
+    local commF = getCommF()
+    if not commF then return end
+    setStatus("Nhận quest", quest.QuestName)
+    moveTo(state.RootPart, CFrame.new(quest.NpcPos + Vector3.new(0, 6, 0)))
+    pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
+end
+
+local function getQuestForLevel(level, sea)
+    local seaQuests = {}
+    for _, q in ipairs(QuestData) do
+        if q.Sea == sea then table.insert(seaQuests, q) end
+    end
+    if #seaQuests == 0 then return QuestData[1] end
+    local chosen = seaQuests[1]
+    for _, q in ipairs(seaQuests) do
+        if level >= q.MinLv then
+            chosen = q
+            if level <= q.MaxLv then return q end
+        end
+    end
+    return chosen
+end
+
+local function farmMob(state, quest)
+    local activeStyle = pickStyleForFarming()
+    local detail = quest.MobName
+    if activeStyle then detail = activeStyle.Name .. " (" .. tostring(activeStyle.Mastery) .. ")" end
+    setStatus("Sea " .. tostring(state.Sea) .. " • Lv." .. tostring(state.Level), detail)
+    equipBestFarmMelee(state.Character)
+    if not (LocalPlayer.PlayerGui and LocalPlayer.PlayerGui.Main.Quest.Visible) then takeQuest(state, quest) end
+    return attackTargetAtPos(state, quest.MobPos, quest.MobName)
+end
+
+-- 4. GIAO DIỆN BẢNG LUCIOUS UI
+local function createLuciousStyleUI()
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
+    if not playerGui then return end
+    if playerGui:FindFirstChild("MokoginhLuciousUI") then playerGui.MokoginhLuciousUI:Destroy() end
+
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "MokoginhLuciousUI"
+    sg.ResetOnSpawn = false
+    sg.IgnoreGuiInset = true
+    sg.DisplayOrder = 100
+    sg.Parent = playerGui
+
+    local toggleBtn = Instance.new("TextButton")
+    toggleBtn.Size = UDim2.new(0, 148, 0, 24)
+    toggleBtn.Position = UDim2.new(0.5, -74, 0, 6)
+    toggleBtn.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
+    toggleBtn.BorderSizePixel = 0
+    toggleBtn.Text = "MOKOGINH KAITUN"
+    toggleBtn.TextColor3 = Color3.fromRGB(120, 220, 175)
+    toggleBtn.Font = Enum.Font.GothamBold
+    toggleBtn.TextSize = 10
+    toggleBtn.Parent = sg
+    Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(1, 0)
+
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "LuciousDashboard"
+    mainFrame.Size = UDim2.new(0, 560, 0, 310)
+    mainFrame.Position = UDim2.new(0.5, -280, 0.5, -155)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(16, 21, 29)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Visible = true
+    mainFrame.Parent = sg
+    Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+
+    toggleBtn.MouseButton1Click:Connect(function()
+        mainFrame.Visible = not mainFrame.Visible
+    end)
+end
+
+-- 5. LUỒNG THỰC THI CHÍNH (VÒNG LẶP ĐỘC LẬP)
+task.spawn(createLuciousStyleUI)
+task.spawn(function()
+    ensurePiratesTeam()
+    while true do
+        local state = getPlayerState()
+        if state.Alive then
+            local quest = getQuestForLevel(state.Level, state.Sea)
+            farmMob(state, quest)
+        end
+        task.wait(AUTO_CONFIG.LoopDelay)
+    end
+end)
