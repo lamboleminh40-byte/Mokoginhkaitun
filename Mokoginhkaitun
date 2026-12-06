@@ -49,7 +49,15 @@ local CFG = {
 
     AutoRandomFruit = true,
     RandomFruitCooldown = 65,
+    RandomFruitMinBeli = 0,         -- chi quay khi Beli >= so nay (dat cao de danh tien mua melee)
     AutoStoreOrDropFruit = true,
+    DropFruitIfStoreFails = true,   -- cat khong duoc thi vut
+
+    AutoStats = true,
+    StatPriority = { "Melee", "Defense" },   -- Melee max thi sang Defense
+    StatMax = 2550,                          -- muc toi da moi chi so (CHUA xac minh; server van la noi quyet dinh)
+
+    UseMouseClick = true,    -- click giua man hinh khi danh (bo qua khi hop thoai NPC dang mo)
 
     AutoMelee = true,
     TargetMastery = 400,     -- dat toi muc nay thi doi sang melee ke tiep
@@ -179,7 +187,8 @@ local HudState = {
     Distance = 0,
     FruitNote = "Random Fruit: Cho",
     MeleeNote = "Melee: cho",
-    MeleeProgress = ""
+    MeleeProgress = "",
+    StatNote = ""
 }
 
 local function setHud(action, target, dist)
@@ -634,10 +643,79 @@ local function ensureSea(n)
     return false, "Dang chuyen Sea " .. tostring(n), true
 end
 
+-- ================== HOP THOAI NPC (CHAN KHONG CHO DANH) ==================
+local DIALOG_TEXTS = { "vui lòng chọn nhiệm vụ", "choose a quest", "select a quest", "choose your quest" }
+local SKIP_TEXTS = { "bỏ qua", "skip", "close", "đóng", "cancel", "hủy" }
+local lastDialogCheck = 0
+local dialogOpen = false
+
+local function findQuestDialogLabel()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextLabel") and d.Visible and d.Text ~= "" then
+            local t = string.lower(d.Text)
+            for _, pat in ipairs(DIALOG_TEXTS) do
+                if string.find(t, pat, 1, true) then
+                    -- phai thuc su dang hien: moi tong tien deu Visible/Enabled
+                    local shown = true
+                    local a = d.Parent
+                    while a and a ~= pg do
+                        if a:IsA("GuiObject") and not a.Visible then shown = false end
+                        if a:IsA("ScreenGui") and not a.Enabled then shown = false end
+                        a = a.Parent
+                    end
+                    if shown then return d end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function pressButton(btn)
+    pcall(function()
+        if hasFn(firesignal) then
+            firesignal(btn.MouseButton1Click)
+            firesignal(btn.Activated)
+        elseif hasFn(getconnections) then
+            for _, c in ipairs(getconnections(btn.MouseButton1Click)) do pcall(function() c:Fire() end) end
+            for _, c in ipairs(getconnections(btn.Activated)) do pcall(function() c:Fire() end) end
+        end
+    end)
+end
+
+-- Tim nut "Bo qua"/"Skip" trong cung khung hop thoai va bam. Tra ve true neu da thay hop thoai.
+local function closeQuestDialog()
+    local label = findQuestDialogLabel()
+    if not label then return false end
+    local anc = label.Parent
+    local pressed = false
+    for _ = 1, 6 do
+        if pressed or not anc or anc:IsA("PlayerGui") then break end
+        for _, b in ipairs(anc:GetDescendants()) do
+            if b:IsA("TextButton") and b.Visible then
+                local t = string.lower(b.Text)
+                for _, sk in ipairs(SKIP_TEXTS) do
+                    if string.find(t, sk, 1, true) then
+                        pressButton(b)
+                        pressed = true
+                        break
+                    end
+                end
+            end
+            if pressed then break end
+        end
+        anc = anc.Parent
+    end
+    task.wait(0.3)
+    return true
+end
+
 -- ================== TAN CONG ==================
 local lastAtk = 0
 local function fastAttack(char)
-    if not char or os.clock() - lastAtk < 0.14 then return end
+    if not char or dialogOpen or os.clock() - lastAtk < 0.14 then return end
     lastAtk = os.clock()
 
     for _, child in ipairs(char:GetChildren()) do
@@ -646,7 +724,7 @@ local function fastAttack(char)
         end
     end
 
-    if VirtualInputManager then
+    if VirtualInputManager and CFG.UseMouseClick and not dialogOpen then
         pcall(function()
             local cam = workspace.CurrentCamera
             local c = cam and (cam.ViewportSize / 2) or Vector2.new(300, 300)
@@ -820,7 +898,9 @@ local function tryTakeQuest(quest)
     local commF = getCommF()
     if commF then
         pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
-        task.wait(0.4)
+        task.wait(0.6)
+        closeQuestDialog()   -- hop thoai NPC (neu mo) se chan khong cho danh
+        dialogOpen = findQuestDialogLabel() ~= nil
     end
 end
 
@@ -1071,36 +1151,100 @@ local function runMeleePlan()
     end
 end
 
--- ================== RANDOM FRUIT ==================
+-- ================== TU CONG CHI SO ==================
+local lastStatAdd = 0
+
+local function readStatLevel(name)
+    local data = LocalPlayer:FindFirstChild("Data")
+    local stats = data and data:FindFirstChild("Stats")
+    local st = stats and stats:FindFirstChild(name)
+    if not st then return nil end
+    local lv = st:FindFirstChild("Level")
+    if lv and lv:IsA("ValueBase") then return tonumber(lv.Value) end
+    if st:IsA("ValueBase") then return tonumber(st.Value) end
+    return nil
+end
+
+-- Cong het diem vao CFG.StatPriority theo thu tu: Melee truoc, khi Melee max thi sang Defense
+local function runAutoStats()
+    if not CFG.AutoStats then return end
+    if os.clock() - lastStatAdd < 3 then return end
+    lastStatAdd = os.clock()
+
+    local points = readData({ "Points", "StatPoints" })
+    if not points or points <= 0 then return end
+    local commF = getCommF()
+    if not commF then return end
+
+    for _, stat in ipairs(CFG.StatPriority) do
+        local cur = readStatLevel(stat)
+        if not (cur and cur >= CFG.StatMax) then
+            pcall(function() commF:InvokeServer("AddPoint", stat, points) end)   -- CHUA xac minh
+            task.wait(0.4)
+            local after = readData({ "Points", "StatPoints" })
+            if after == nil or after < points then
+                HudState.StatNote = "Da cong " .. tostring(stat)
+                return   -- cong duoc roi; phan du (neu stat vua max) se sang stat ke tiep o lan sau
+            end
+            -- diem khong giam: stat nay co the da max -> thu stat ke tiep
+        end
+    end
+end
+
+-- ================== RANDOM FRUIT / CAT TRAI / VUT TRAI ==================
 local lastFruitRoll = 0
 local lastFruitClean = 0
 
 local function isFruitTool(tool)
     if not tool or not tool:IsA("Tool") then return false end
-    local n = string.lower(tool.Name)
-    if string.find(n, "fruit", 1, true) then return true end
-    if tool:FindFirstChild("Fruit") or tool:GetAttribute("Fruit") then return true end
+    if tool:GetAttribute("OriginalName") ~= nil then return true end
+    if tool.ToolTip == "Blox Fruit" then return true end
+    if string.find(string.lower(tool.Name), "fruit", 1, true) then return true end
     return false
 end
 
+local function fruitInternalName(tool)
+    return tool:GetAttribute("OriginalName") or tool.Name
+end
+
+local function stillOwned(tool)
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    return tool.Parent ~= nil and (tool.Parent == bp or tool.Parent == LocalPlayer.Character)
+end
+
+-- Cat trai vao kho. Tra ve da_cat, phan_hoi_server
+local function storeFruit(commF, item)
+    local ok, res = pcall(function()
+        return commF:InvokeServer("StoreFruit", fruitInternalName(item), item)
+    end)
+    task.wait(0.5)
+    local reply = ok and tostring(res) or ("loi: " .. tostring(res))
+    return not stillOwned(item), reply
+end
+
+-- Vut trai: cam trai len roi gui "Drop" qua EatRemote cua chinh trai do (CHUA xac minh).
+-- Chi gui "Drop"; khong goi EatRemote khong tham so (de khong an nham trai).
 local function dropFruit(tool)
-    if not tool then return end
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not (hum and tool and tool.Parent) then return false end
+    if tool.Parent ~= char then
+        pcall(function() hum:EquipTool(tool) end)
+        task.wait(0.3)
+    end
+    if tool.Parent ~= char then return false end
+
+    local remote = tool:FindFirstChild("EatRemote")
+    if not remote then return false end
     pcall(function()
-        local char = LocalPlayer.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum and tool.Parent ~= char then
-            hum:EquipTool(tool)
-            task.wait(0.15)
-        end
-        for _, desc in ipairs(tool:GetDescendants()) do
-            if desc:IsA("RemoteEvent") then
-                pcall(function() desc:FireServer("Drop") end)
-            end
-        end
-        if tool.Parent == char or tool.Parent == LocalPlayer:FindFirstChild("Backpack") then
-            tool.Parent = workspace
+        if remote:IsA("RemoteFunction") then
+            remote:InvokeServer("Drop")
+        elseif remote:IsA("RemoteEvent") then
+            remote:FireServer("Drop")
         end
     end)
+    task.wait(0.5)
+    return not stillOwned(tool)
 end
 
 local function handleStoreOrDropFruits()
@@ -1109,24 +1253,23 @@ local function handleStoreOrDropFruits()
     lastFruitClean = os.clock()
 
     local commF = getCommF()
-    local bp = LocalPlayer:FindFirstChild("Backpack")
-
     for _, cont in ipairs(listContainers()) do
         for _, item in ipairs(cont:GetChildren()) do
             if isFruitTool(item) then
-                local itemName = item.Name
-                local stored = false
-                if commF then
-                    pcall(function() commF:InvokeServer("StoreFruit", itemName, item) end)
-                    task.wait(0.25)
-                    -- thanh cong that su = trai da roi khoi Backpack/Character
-                    stored = (item.Parent == nil) or (item.Parent ~= bp and item.Parent ~= LocalPlayer.Character)
-                end
+                local name = fruitInternalName(item)
+                local stored, reply = false, "khong co CommF_"
+                if commF then stored, reply = storeFruit(commF, item) end
+
                 if stored then
-                    HudState.FruitNote = "Random Fruit: Da cat " .. itemName
+                    HudState.FruitNote = "Random Fruit: Da cat " .. name
+                elseif CFG.DropFruitIfStoreFails then
+                    if dropFruit(item) then
+                        HudState.FruitNote = "Random Fruit: Da vut " .. name
+                    else
+                        HudState.FruitNote = "Random Fruit: khong cat/vut duoc " .. name .. " (server: " .. reply .. ")"
+                    end
                 else
-                    dropFruit(item)
-                    HudState.FruitNote = "Random Fruit: Da vut " .. itemName
+                    HudState.FruitNote = "Random Fruit: khong cat duoc " .. name .. " (server: " .. reply .. ")"
                 end
             end
         end
@@ -1137,15 +1280,26 @@ local function runAutoRandomFruit()
     if not CFG.AutoRandomFruit then return end
     handleStoreOrDropFruits()
     if os.clock() - lastFruitRoll < CFG.RandomFruitCooldown then return end
+
+    local beli = readData({ "Beli", "Money", "Cash" })
+    if beli ~= nil and beli < CFG.RandomFruitMinBeli then
+        HudState.FruitNote = "Random Fruit: giu Beli (duoi " .. tostring(CFG.RandomFruitMinBeli) .. ")"
+        return
+    end
     lastFruitRoll = os.clock()
 
     local commF = getCommF()
-    if commF then
-        local ok = pcall(function() commF:InvokeServer("Cousin", "Buy") end)
-        HudState.FruitNote = ok and "Random Fruit: Da thu quay" or "Random Fruit: Cho cooldown/Beli"
-        task.wait(0.35)
-        handleStoreOrDropFruits()
+    if not commF then return end
+    local ok, res = pcall(function() return commF:InvokeServer("Cousin", "Buy") end)
+    if ok then
+        local shown = type(res) == "string" and res or "ok"
+        HudState.FruitNote = "Random Fruit: da quay (" .. string.sub(shown, 1, 40) .. ")"
+    else
+        HudState.FruitNote = "Random Fruit: loi " .. string.sub(tostring(res), 1, 40)
     end
+    task.wait(0.6)
+    lastFruitClean = 0          -- cho phep xu ly trai moi ngay
+    handleStoreOrDropFruits()
 end
 
 -- ================== HUD ==================
@@ -1260,6 +1414,22 @@ local function cycle()
     runAutoRandomFruit()
     runMeleePlan()
     equipMelee(state.Character)
+    runAutoStats()
+
+    -- Hop thoai NPC dang mo thi khong danh duoc: thu dong, khong duoc thi bay len cao de roi xa NPC
+    if os.clock() - lastDialogCheck > 1.5 then
+        lastDialogCheck = os.clock()
+        closeQuestDialog()
+        dialogOpen = findQuestDialogLabel() ~= nil
+        if dialogOpen then
+            setHud("Hop thoai NPC dang mo", "bay len de thoat", 0)
+            flyTo(state.RootPart.Position + Vector3.new(0, 80, 0))
+            waitArrive(6)
+            holdHere()
+            state = getPlayerState()
+            if not state.Alive then return end
+        end
+    end
 
     -- Muc tieu vat pham (key, nguyen lieu Godhuman, Fire Essence)
     if Plan.Goal then
