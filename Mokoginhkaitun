@@ -1,9 +1,8 @@
--- [[ MOKOGINH KAITUN - NO CAM JERK + SMOOTH FLY + AUTO EQUIP & FARM ]] --
+-- [[ MOKOGINH KAITUN - STATUS HUD + SMOOTH FLY + NO SEA HANG ]] --
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
 local RunService = game:GetService("RunService")
-local StarterGui = game:GetService("StarterGui")
 
 local VirtualInputManager = nil
 pcall(function()
@@ -20,10 +19,10 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 local AUTO_CONFIG = {
-    FlySpeed = 280,
+    FlySpeed = 300,
     FarmOffsetY = 9.0,
-    LoopDelay = 0.3,
-    QuestRetryCooldown = 3.0
+    LoopDelay = 0.25,
+    QuestRetryCooldown = 2.5
 }
 
 local SeaPlaceIds = { Sea1 = 2753915549, Sea2 = 4442272183, Sea3 = 7449423635 }
@@ -57,6 +56,18 @@ local QuestData = {
     { Sea = 3, MinLv = 2450, MaxLv = 3000, NpcPos = Vector3.new(-16100, 10, 400), QuestName = "TikiQuest1", QuestLine = 1, MobName = "Isle Outlaw", MobPos = Vector3.new(-16350, 35, 800) }
 }
 
+local HudState = {
+    Action = "Khởi động",
+    Target = "Đang kiểm tra...",
+    Distance = 0
+}
+
+local function setHud(action, target, dist)
+    HudState.Action = tostring(action or "Đang chạy")
+    HudState.Target = tostring(target or "-")
+    HudState.Distance = math.floor(tonumber(dist) or 0)
+end
+
 pcall(function()
     LocalPlayer.Idled:Connect(function()
         pcall(function()
@@ -66,48 +77,51 @@ pcall(function()
     end)
 end)
 
-local function notify(title, text)
-    pcall(function()
-        StarterGui:SetCore("SendNotification", { Title = title, Text = text, Duration = 3 })
-    end)
-end
-
--- 1. DI CHUYỂN MƯỢT KHÔNG GIẬT CAMERA
+-- 1. DI CHUYỂN MƯỢT KHÔNG GIẬT CAMERA & KHÔNG RỚT
 local isMovingCF = false
 local currentTargetPos = nil
 
-local function ensureHover(root)
+local function ensureHover(root, active)
     if not root or not root.Parent then return end
     local bv = root:FindFirstChild("MokoginhHoverBV")
-    if not bv then
-        bv = Instance.new("BodyVelocity")
-        bv.Name = "MokoginhHoverBV"
-        bv.MaxForce = Vector3.new(0, 1e6, 0)
-        bv.Velocity = Vector3.zero
-        bv.Parent = root
+    if active then
+        if not bv then
+            bv = Instance.new("BodyVelocity")
+            bv.Name = "MokoginhHoverBV"
+            bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+            bv.Velocity = Vector3.zero
+            bv.Parent = root
+        end
+    elseif bv then
+        pcall(function() bv:Destroy() end)
     end
 end
 
 RunService.Stepped:Connect(function()
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
-    if char and root and isMovingCF then
-        ensureHover(root)
-        for _, part in ipairs(char:GetChildren()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = false
+    if char and root then
+        ensureHover(root, isMovingCF)
+        if isMovingCF then
+            for _, part in ipairs(char:GetChildren()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                end
             end
         end
     end
 end)
 
-local function moveToPos(rootPart, targetPos)
+local function moveToPos(rootPart, targetPos, label)
     if not rootPart or not rootPart.Parent or typeof(targetPos) ~= "Vector3" then return end
     local char = LocalPlayer.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return end
 
-    if (rootPart.Position - targetPos).Magnitude <= 6 then
+    local dist = (rootPart.Position - targetPos).Magnitude
+    setHud(label or "Di chuyển", string.format("%.0f, %.0f, %.0f", targetPos.X, targetPos.Y, targetPos.Z), dist)
+
+    if dist <= 6 then
         currentTargetPos = nil
         isMovingCF = false
         return
@@ -124,12 +138,12 @@ local function moveToPos(rootPart, targetPos)
 
             local cur = rootPart.Position
             local goal = currentTargetPos
-            local dist = (goal - cur).Magnitude
-            if dist <= 6 then
+            local remDist = (goal - cur).Magnitude
+            if remDist <= 6 then
                 break
             end
 
-            local stepLen = math.min(dist, (AUTO_CONFIG.FlySpeed or 280) * lastFrameDt)
+            local stepLen = math.min(remDist, (AUTO_CONFIG.FlySpeed or 300) * lastFrameDt)
             local nextPos = cur + ((goal - cur).Unit * stepLen)
             rootPart.CFrame = CFrame.new(nextPos) * rootPart.CFrame.Rotation
             task.wait()
@@ -195,6 +209,25 @@ local function isMeleeLike(tool)
         if string.find(lower, kw, 1, true) then return true end
     end
     return false
+end
+
+local function getEquippedOrBestWeaponName(char)
+    if char then
+        for _, item in ipairs(char:GetChildren()) do
+            if item:IsA("Tool") then
+                return item.Name
+            end
+        end
+    end
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    if bp then
+        for _, item in ipairs(bp:GetChildren()) do
+            if isMeleeLike(item) then
+                return item.Name
+            end
+        end
+    end
+    return "Không có"
 end
 
 local function equipMelee(char)
@@ -265,7 +298,7 @@ local lastQuestTry = 0
 local function tryTakeQuest(state, quest)
     if os.clock() - lastQuestTry < AUTO_CONFIG.QuestRetryCooldown then return end
     lastQuestTry = os.clock()
-    moveToPos(state.RootPart, quest.NpcPos + Vector3.new(0, 5, 0))
+    moveToPos(state.RootPart, quest.NpcPos + Vector3.new(0, 5, 0), "Bay tới NPC Quest")
     local commF = getCommF()
     if commF then
         pcall(function() commF:InvokeServer("StartQuest", quest.QuestName, quest.QuestLine) end)
@@ -295,22 +328,22 @@ local function findNearestMob(rootPos, mobName)
     return bestMob, bestRoot
 end
 
--- 3. NÚT BẬT/TẮT GỌN
-local function setupToggle()
+-- 3. BẢNG TRẠNG THÁI NHỎ GỌN (KHÔNG ĐEN MÀN HÌNH)
+local function setupStatusHud()
     local pg = LocalPlayer:WaitForChild("PlayerGui", 10)
     if not pg then return function() return true end end
-    if pg:FindFirstChild("MokoginhMiniToggle") then pg.MokoginhMiniToggle:Destroy() end
+    if pg:FindFirstChild("MokoginhStatusHud") then pg.MokoginhStatusHud:Destroy() end
 
     local sg = Instance.new("ScreenGui")
-    sg.Name = "MokoginhMiniToggle"
+    sg.Name = "MokoginhStatusHud"
     sg.ResetOnSpawn = false
     sg.IgnoreGuiInset = true
     sg.Parent = pg
 
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 140, 0, 28)
-    btn.Position = UDim2.new(0.5, -70, 0, 8)
-    btn.BackgroundColor3 = Color3.fromRGB(0, 170, 115)
+    btn.Size = UDim2.new(0, 126, 0, 26)
+    btn.Position = UDim2.new(0.5, -63, 0, 6)
+    btn.BackgroundColor3 = Color3.fromRGB(0, 165, 110)
     btn.Text = "KAITUN: ON"
     btn.TextColor3 = Color3.fromRGB(255, 255, 255)
     btn.Font = Enum.Font.GothamBold
@@ -318,19 +351,62 @@ local function setupToggle()
     btn.Parent = sg
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
+    local panel = Instance.new("Frame")
+    panel.Size = UDim2.new(0, 270, 0, 86)
+    panel.Position = UDim2.new(0.5, -135, 0, 36)
+    panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
+    panel.BackgroundTransparency = 0.15
+    panel.BorderSizePixel = 0
+    panel.Parent = sg
+    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
+
+    local infoLbl = Instance.new("TextLabel")
+    infoLbl.Size = UDim2.new(1, -12, 1, -8)
+    infoLbl.Position = UDim2.new(0, 6, 0, 4)
+    infoLbl.BackgroundTransparency = 1
+    infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+    infoLbl.TextYAlignment = Enum.TextYAlignment.Top
+    infoLbl.TextColor3 = Color3.fromRGB(235, 245, 255)
+    infoLbl.Font = Enum.Font.GothamBold
+    infoLbl.TextSize = 10
+    infoLbl.Text = "Đang tải trạng thái..."
+    infoLbl.Parent = panel
+
     local enabled = true
     btn.MouseButton1Click:Connect(function()
         enabled = not enabled
         btn.Text = enabled and "KAITUN: ON" or "KAITUN: OFF"
-        btn.BackgroundColor3 = enabled and Color3.fromRGB(0, 170, 115) or Color3.fromRGB(190, 60, 60)
+        btn.BackgroundColor3 = enabled and Color3.fromRGB(0, 165, 110) or Color3.fromRGB(190, 60, 60)
+        panel.Visible = enabled
+    end)
+
+    task.spawn(function()
+        while task.wait(0.25) do
+            pcall(function()
+                if panel.Visible then
+                    local st = getPlayerState()
+                    local fps = math.clamp(math.floor(1 / math.max(lastFrameDt, 0.001)), 1, 240)
+                    local wep = getEquippedOrBestWeaponName(st.Character)
+                    infoLbl.Text = string.format(
+                        "Đang làm: %s\nMục tiêu: %s (%dm)\nSea %d • Lv.%d • %d FPS\nVũ khí: %s",
+                        HudState.Action,
+                        HudState.Target,
+                        HudState.Distance,
+                        st.Sea,
+                        st.Level,
+                        fps,
+                        wep
+                    )
+                end
+            end)
+        end
     end)
 
     return function() return enabled end
 end
 
 -- 4. VÒNG LẶP CHÍNH
-notify("Mokoginh Kaitun", "Đã chạy bản mượt không giật cam")
-local isEnabled = setupToggle()
+local isEnabled = setupStatusHud()
 
 task.spawn(function()
     ensurePiratesTeam()
@@ -342,23 +418,31 @@ task.spawn(function()
                 if state.Alive then
                     equipMelee(state.Character)
                     local quest = getQuestForLevel(state.Level, state.Sea)
+
                     if not hasQuestActive() then
                         tryTakeQuest(state, quest)
                     end
 
                     local mob, mRoot = findNearestMob(state.RootPart.Position, quest.MobName)
                     if mob and mRoot then
-                        moveToPos(state.RootPart, mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0))
-                        if (state.RootPart.Position - mRoot.Position).Magnitude <= 22 then
+                        local dist = (state.RootPart.Position - mRoot.Position).Magnitude
+                        moveToPos(state.RootPart, mRoot.Position + Vector3.new(0, AUTO_CONFIG.FarmOffsetY, 0), "Bay tới quái")
+                        if dist <= 24 then
+                            setHud("Đang đánh", quest.MobName, dist)
                             fastAttack(state.Character)
                         end
                     else
-                        moveToPos(state.RootPart, quest.MobPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 6, 0))
+                        moveToPos(state.RootPart, quest.MobPos + Vector3.new(0, AUTO_CONFIG.FarmOffsetY + 6, 0), "Tìm quái: " .. quest.MobName)
                     end
+                else
+                    isMovingCF = false
+                    currentTargetPos = nil
+                    setHud("Chờ hồi sinh", "Nhân vật chưa sẵn sàng", 0)
                 end
             else
                 isMovingCF = false
                 currentTargetPos = nil
+                setHud("Tạm dừng", "KAITUN: OFF", 0)
             end
         end)
         task.wait(AUTO_CONFIG.LoopDelay)
