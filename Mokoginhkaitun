@@ -45,6 +45,7 @@ local CFG = {
     AttackRange = 24,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
+    SmoothFly = true,         -- bay bang van toc (muot). Neu bi ket/khong bay duoc thi dat false de dung dich CFrame
     LowLevelGodsGuard = true,
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
@@ -274,7 +275,7 @@ track(RunService.Heartbeat:Connect(function(dt)
     end
 
     setHover(root, true)
-    root.AssemblyLinearVelocity = Vector3.zero
+    local hbv = root:FindFirstChild("MokoginhHoverBV")
 
     if Mode == "fly" and flyTarget then
         local cur = root.Position
@@ -283,10 +284,25 @@ track(RunService.Heartbeat:Connect(function(dt)
         if dist <= 4 then
             arrived = true
             Mode = "hold"
+            if hbv then hbv.Velocity = Vector3.zero end
+            root.AssemblyLinearVelocity = Vector3.zero
+        elseif CFG.SmoothFly and hbv then
+            -- Bay bang van toc vat ly (muot, server tu noi suy) thay vi dich CFrame tung khung hinh (giat khi FPS thap)
+            local speed = math.min(CFG.FlySpeed, dist * 6 + 20)
+            hbv.Velocity = delta.Unit * speed
         else
+            if hbv then hbv.Velocity = Vector3.zero end
+            root.AssemblyLinearVelocity = Vector3.zero
             local step = math.min(dist, CFG.FlySpeed * lastDt)
             root.CFrame = CFrame.new(cur + delta.Unit * step) * root.CFrame.Rotation
         end
+    elseif Mode ~= "fly" then
+        if hbv then hbv.Velocity = Vector3.zero end
+        root.AssemblyLinearVelocity = Vector3.zero
+    end
+
+    if Mode == "fly" then
+        -- da xu ly o tren
     elseif Mode == "follow" and followRoot and followRoot.Parent then
         local mp = followRoot.Position
         local p = mp + followDir * CFG.AttackDistance + Vector3.new(0, CFG.FarmOffsetY, 0)
@@ -1722,6 +1738,7 @@ end
 -- ================== VONG LAP CHINH ==================
 local isEnabled = setupStatusHud()
 
+local lowSearchIdx = 0
 local function cycle()
     if not isEnabled() then
         Mode = "idle"
@@ -1780,12 +1797,22 @@ local function cycle()
         if gMob and gRoot then
             engage(state, gMob, gRoot, gg)
         else
-            local d = (rp - CFG.GodsGuardPos).Magnitude
-            setHud("Bay toi God's Guard", string.format("Lv %d/%d", state.Level, CFG.LowLevelMax), d)
+            -- Uu tien vi tri bai that tu EnemySpawns; khong co thi dung toa do du phong
+            local spawnP = findSpawnPos({ "God's Guard", "Gods Guard" })
+            local goalP = spawnP or CFG.GodsGuardPos
+            local d = (rp - goalP).Magnitude
+            setHud("Bay toi God's Guard", string.format("Lv %d/%d %s", state.Level, CFG.LowLevelMax,
+                spawnP and "[bai that]" or "[toa do du phong, khong thay bai]"), d)
             if d > 6 then
-                if Mode == "fly" then flyTarget = CFG.GodsGuardPos else flyTo(CFG.GodsGuardPos) end
+                if Mode == "fly" then flyTarget = goalP else flyTo(goalP) end
             else
                 holdHere()
+                -- Toi noi ma khong thay quai: rai quanh cac diem lan can de tai quai (StreamingEnabled/spawn theo khoang cach)
+                lowSearchIdx = (lowSearchIdx or 0) + 1
+                if lowSearchIdx % 40 == 0 then
+                    local a = (lowSearchIdx / 40) * 1.2
+                    flyTo(goalP + Vector3.new(math.cos(a) * 120, 0, math.sin(a) * 120))
+                end
             end
         end
         return
