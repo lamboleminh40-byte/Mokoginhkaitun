@@ -62,8 +62,7 @@ local CFG = {
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
     UseNetAttack = true,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
-    AttackInterval = 0.1,
-    CaptureHit = false,       -- BAT khi can ghi lai lenh RegisterHit that cua game (xem HUD dong Ghi hit); xong thi tat vi lam nang may   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
+    AttackInterval = 0.15,   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
     BossWaitSeconds = 25,     -- boss khong co trong server: cho bao lau roi doi server
     HopCooldown = 45,         -- toi thieu giua 2 lan doi server
     AutoQuest = true,        -- false = chi danh quai, khong nhan quest (mastery khong can quest)
@@ -902,55 +901,6 @@ local function netAttack(char, matcher)
     NetFires = NetFires + 1
     HudState.NetNote = string.format("Net: %d lan, %d quai/nhip", NetFires, sent)
 end
-
--- Ghi lai doi so that cua RegisterHit khi BAN danh tay (de khop dung cach game gui khi trung nhieu quai).
-local function describeArg(v, depth)
-    depth = depth or 0
-    local t = typeof(v)
-    if t == "Instance" then return v.ClassName .. ":" .. v.Name end
-    if t == "string" then return '"' .. string.sub(v, 1, 60) .. '"' end
-    if t == "table" then
-        if depth >= 3 then return "{...}" end
-        local parts, n = {}, 0
-        for k, x in pairs(v) do
-            n = n + 1
-            if n <= 4 then table.insert(parts, tostring(k) .. "=" .. describeArg(x, depth + 1)) end
-        end
-        return "{n=" .. n .. " " .. table.concat(parts, ", ") .. "}"
-    end
-    return tostring(v)
-end
-
-local function startHitCapture()
-    if not (hasFn(hookmetamethod) and hasFn(getnamecallmethod)) then
-        HudState.CapNote = "Ghi hit: executor khong co hookmetamethod"
-        return
-    end
-    local count, old = 0, nil
-    local function hook(self, ...)
-        local ok = pcall(function()
-            if getnamecallmethod() == "FireServer" and typeof(self) == "Instance"
-                and string.find(self.Name, "RegisterHit", 1, true)
-                and not (hasFn(checkcaller) and checkcaller()) then
-                count = count + 1
-                local args = table.pack(...)
-                local parts = {}
-                for i = 1, args.n do table.insert(parts, "[" .. i .. "] " .. describeArg(args[i])) end
-                local line = table.concat(parts, " | ")
-                HudState.CapNote = "Ghi hit #" .. count .. ": " .. string.sub(line, 1, 160)
-                if hasFn(writefile) and count <= 40 then
-                    local prev = ""
-                    if hasFn(readfile) and hasFn(isfile) and isfile("Mokoginh_hitlog.txt") then prev = readfile("Mokoginh_hitlog.txt") end
-                    writefile("Mokoginh_hitlog.txt", prev .. "#" .. count .. " " .. line .. "\n")
-                end
-            end
-        end)
-        return old(self, ...)
-    end
-    old = hookmetamethod(game, "__namecall", hasFn(newcclosure) and newcclosure(hook) or hook)
-    HudState.CapNote = "Ghi hit: dang cho ban danh tay..."
-end
-if CFG.CaptureHit then pcall(startHitCapture) end
 
 local lastAtk = 0
 local function fastAttack(char)
@@ -1805,8 +1755,7 @@ local function setupStatusHud()
                         HudState.MeleeNote,
                         HudState.MeleeProgress,
                         HudState.StatNote .. (HudState.NetNote and (" | " .. HudState.NetNote) or "")
-                            .. (HudState.CodeNote and ("\n" .. HudState.CodeNote) or "")
-                            .. (HudState.CapNote and ("\n" .. HudState.CapNote) or ""),
+                            .. (HudState.CodeNote and ("\n" .. HudState.CodeNote) or ""),
                         HudState.FruitNote .. (HudState.FruitDiag ~= "" and (" | " .. HudState.FruitDiag) or "")
                     )
                     -- Thu gon khung theo dung noi dung (khong de khoang trong o duoi)
