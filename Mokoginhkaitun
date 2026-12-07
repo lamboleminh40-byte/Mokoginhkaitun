@@ -85,7 +85,7 @@ local CFG = {
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
     ExtendHits = true,        -- chan RegisterHit that cua game va them ca dam quai (can hookmetamethod)
-    BringMethod = "BodyPosition", -- "BodyPosition" hoac "CFrame"
+    BringMethod = "CFrame",   -- "CFrame" (mac dinh, da thay quai ve sat) hoac "BodyPosition" (thu nghiem: tren may ban quai khong chiu bi keo)
     HitboxSize = 30,          -- phong to hitbox quai (stud), 0 = tat
     UseNetAttack = true,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
     AttackInterval = 0.05,   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
@@ -1858,7 +1858,9 @@ local function setupStatusHud()
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
     local panel = Instance.new("Frame")
-    panel.Size = UDim2.new(0, 340, 0, 60)
+    panel.Size = UDim2.new(0, 340, 0, 0)
+    panel.AutomaticSize = Enum.AutomaticSize.Y
+    do local pd = Instance.new("UIPadding", panel); pd.PaddingBottom = UDim.new(0, 8) end
     panel.Position = UDim2.new(0.5, -160, 0, 36)
     panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
     panel.BackgroundTransparency = 0.15
@@ -1867,7 +1869,8 @@ local function setupStatusHud()
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
 
     local infoLbl = Instance.new("TextLabel")
-    infoLbl.Size = UDim2.new(1, -12, 1, -8)
+    infoLbl.Size = UDim2.new(1, -12, 0, 0)
+    infoLbl.AutomaticSize = Enum.AutomaticSize.Y
     infoLbl.Position = UDim2.new(0, 6, 0, 4)
     infoLbl.BackgroundTransparency = 1
     infoLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -1912,7 +1915,6 @@ local function setupStatusHud()
                         HudState.FruitNote .. (HudState.FruitDiag ~= "" and (" | " .. HudState.FruitDiag) or "")
                     )
                     -- Thu gon khung theo dung noi dung (khong de khoang trong o duoi)
-                    panel.Size = UDim2.new(0, 340, 0, math.floor(infoLbl.TextBounds.Y) + 14)
                 end
             end)
         end
