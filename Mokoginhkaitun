@@ -38,12 +38,12 @@ end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 250,
-    FarmOffsetY = 18.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
+    FarmOffsetY = 12.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 8.0,    -- (chi dung cho che do follow, hien khong dung)
     BringRadius = 300,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
-    BringDrop = 25.0,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
-    BringDropLowLevel = 25.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
-    AttackRange = 60,
+    BringDrop = 20.0,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
+    BringDropLowLevel = 20.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
+    AttackRange = 20,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
     -- Tu nhap code khi vao game (Remotes.Redeem). Code cu/het han chi tra loi loi, khong sao.
