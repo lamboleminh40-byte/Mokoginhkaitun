@@ -46,7 +46,18 @@ local CFG = {
     AttackRange = 28,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
-    SmoothFly = true,         -- bay bang van toc (muot). Neu bi ket/khong bay duoc thi dat false de dung dich CFrame
+    -- Tu nhap code khi vao game (Remotes.Redeem). Code cu/het han chi tra loi loi, khong sao.
+    -- Danh sach lay tu noping.com / buffbuff.com (ngay 1/12/2026), chua kiem tra tung code trong game.
+    AutoRedeemCodes = true,
+    RedeemResetCodes = false,   -- code reset/hoan diem: de false de khong lam mat chi so dang cong
+    Codes = {
+        "EASTEREXP", "Axiore", "Bluxxy", "Enyu_is_Pro", "JCWK", "Kittgaming", "KittGaming", "Magicbus",
+        "Starcodeheo", "Sub2CaptainMaui", "Sub2OfficialNoobie", "TheGreatAce", "StrawHatMaine",
+        "Sub2Daigrock", "Sub2Fer999", "Sub2NoobMaster123", "TantaiGaming", "SUB2GAMERROBOT_EXP1",
+        "Fudd10", "Fudd10_v2", "fudd10_v2", "Bignews",
+    },
+    ResetCodes = { "SUB2GAMERROBOT_RESET1", "KITT_RESET", "Sub2UncleKizaru" },
+    SmoothFly = true,        -- bay bang van toc (muot). Neu bi ket/khong bay duoc thi dat false de dung dich CFrame
     LowLevelGodsGuard = true,
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
@@ -545,7 +556,7 @@ pcall(function()
     LocalPlayer.MaximumSimulationRadius = math.huge
 end)
 
-local Plan = { Progress = {}, Fail = {}, LastTravel = 0, Goal = nil, LastRun = 0, GoalBlockedUntil = 0 }
+local Plan = { Progress = {}, Fail = {}, LastTravel = 0, Goal = nil, LastRun = 0, GoalBlockedUntil = 0, Redeemed = {} }
 local PLAN_FILE = "Mokoginh_melee_" .. tostring(LocalPlayer.UserId) .. ".json"
 
 -- Khong co ham ghi file thi van nho trong bo nho executor (getgenv). Cai nay song qua lan chay lai
@@ -554,7 +565,8 @@ local function savePlan()
     local okEnc, encoded = pcall(function()
         return HttpService:JSONEncode({
             Progress = Plan.Progress, Fail = Plan.Fail, LastTravel = Plan.LastTravel,
-            Goal = Plan.Goal, FarmSea = Plan.FarmSea, GoalBlockedUntil = Plan.GoalBlockedUntil
+            Goal = Plan.Goal, FarmSea = Plan.FarmSea, GoalBlockedUntil = Plan.GoalBlockedUntil,
+            Redeemed = Plan.Redeemed
         })
     end)
     if not okEnc then return end
@@ -585,6 +597,7 @@ local function loadPlan()
             end
             Plan.FarmSea = tonumber(t.FarmSea)
             Plan.GoalBlockedUntil = tonumber(t.GoalBlockedUntil) or 0
+            if type(t.Redeemed) == "table" then Plan.Redeemed = t.Redeemed end
         end
     end)
 end
@@ -874,14 +887,16 @@ local function netAttack(char, matcher)
         end
     end
     if #list == 0 then return end
-    NetRes.Attack:FireServer(0)
-    -- Video cho thay gui ca danh sach thi chi trung 1 con: gui rieng tung con (toi da 6 con moi nhip)
+    -- Gui rieng tung con, moi con co 1 lenh RegisterAttack + 1 RegisterHit (toi da 6 con moi nhip)
+    local sent = 0
     for i, entry in ipairs(list) do
         if i > 6 then break end
+        NetRes.Attack:FireServer(0)
         NetRes.Hit:FireServer(entry[2], { entry })
+        sent = sent + 1
     end
     NetFires = NetFires + 1
-    HudState.NetNote = "Net: da gui " .. NetFires .. " lan danh"
+    HudState.NetNote = string.format("Net: %d lan, %d quai/nhip", NetFires, sent)
 end
 
 local lastAtk = 0
@@ -1049,9 +1064,13 @@ end
 -- Luong keo quai + danh chay rieng: vong lap chinh chi chay ~4 lan/giay nen quai kip chay lai va
 -- danh bi cham. Luong nay giu quai dinh duoi chan va danh moi CFG.AttackInterval giay.
 task.spawn(function()
+    local lastTick = 0
     while Kaitun.Running do
         RunService.Heartbeat:Wait()
-        if EngageState.Matcher and os.clock() - EngageState.At < 0.8 and Mode == "hold" then
+        -- Gioi han ~20 lan/giay: quet Enemies moi khung hinh la nguyen nhan gay lag tren dien thoai
+        if os.clock() - lastTick >= 0.05
+            and EngageState.Matcher and os.clock() - EngageState.At < 0.8 and Mode == "hold" then
+            lastTick = os.clock()
             local char = LocalPlayer.Character
             local root = char and char:FindFirstChild("HumanoidRootPart")
             if root then
@@ -1684,7 +1703,7 @@ local function setupStatusHud()
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
     local panel = Instance.new("Frame")
-    panel.Size = UDim2.new(0, 340, 0, 190)
+    panel.Size = UDim2.new(0, 340, 0, 230)
     panel.Position = UDim2.new(0.5, -160, 0, 36)
     panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
     panel.BackgroundTransparency = 0.15
@@ -1731,7 +1750,8 @@ local function setupStatusHud()
                         getEquippedWeaponName(),
                         HudState.MeleeNote,
                         HudState.MeleeProgress,
-                        HudState.StatNote .. (HudState.NetNote and (" | " .. HudState.NetNote) or ""),
+                        HudState.StatNote .. (HudState.NetNote and (" | " .. HudState.NetNote) or "")
+                            .. (HudState.CodeNote and ("\n" .. HudState.CodeNote) or ""),
                         HudState.FruitNote .. (HudState.FruitDiag ~= "" and (" | " .. HudState.FruitDiag) or "")
                     )
                 end
@@ -1744,6 +1764,38 @@ end
 
 -- ================== VONG LAP CHINH ==================
 local isEnabled = setupStatusHud()
+
+-- Tu nhap code: chay 1 lan/phien o luong rieng, moi code cach 1.5s, code da thu duoc luu vao file.
+local codesStarted = false
+local function startRedeemCodes()
+    task.spawn(function()
+        local list = {}
+        for _, c in ipairs(CFG.Codes) do table.insert(list, c) end
+        if CFG.RedeemResetCodes then
+            for _, c in ipairs(CFG.ResetCodes) do table.insert(list, c) end
+        end
+        local tried, ok = 0, 0
+        for _, code in ipairs(list) do
+            if not Kaitun.Running then return end
+            if not Plan.Redeemed[code] then
+                local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+                local redeem = remotes and remotes:FindFirstChild("Redeem")
+                if not redeem then HudState.CodeNote = "Code: khong thay Remotes.Redeem"; return end
+                local okCall, res = pcall(function() return redeem:InvokeServer(code) end)
+                if okCall then
+                    Plan.Redeemed[code] = true   -- code sai/het han cung ghi lai de khong thu lai moi lan vao game
+                    tried = tried + 1
+                    local txt = string.lower(tostring(res))
+                    if res == true or string.find(txt, "success", 1, true) or string.find(txt, "redeem", 1, true) then ok = ok + 1 end
+                    HudState.CodeNote = string.format("Code: da thu %d, %s -> %s", tried, code, string.sub(tostring(res), 1, 30))
+                end
+                task.wait(1.5)
+            end
+        end
+        savePlan()
+        HudState.CodeNote = string.format("Code: xong (thu %d, co ve thanh cong %d)", tried, ok)
+    end)
+end
 
 local lowSearchIdx = 0
 local function cycle()
@@ -1770,13 +1822,19 @@ local function cycle()
 
     local lowMode = CFG.LowLevelGodsGuard and state.Level < CFG.LowLevelMax
 
+    if CFG.AutoRedeemCodes and not codesStarted then
+        codesStarted = true
+        startRedeemCodes()
+    end
+
     runAutoRandomFruit()
     if not lowMode then runMeleePlan() end   -- level thap: chua di mua vo/key o Sea khac
     equipMelee(state.Character)
     runAutoStats()
 
     -- Hop thoai NPC dang mo thi khong danh duoc: thu dong, khong duoc thi bay len cao de roi xa NPC
-    if os.clock() - lastDialogCheck > 4 then
+    -- Quet toan bo PlayerGui rat nang tren dien thoai: bo qua khi dang danh lien tuc (hop thoai khong chan duoc don)
+    if os.clock() - lastDialogCheck > 8 and os.clock() - EngageState.At > 3 then
         lastDialogCheck = os.clock()
         closeQuestDialog()
         dialogOpen = findQuestDialogLabel() ~= nil
