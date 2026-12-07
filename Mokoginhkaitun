@@ -38,12 +38,12 @@ end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 250,
-    FarmOffsetY = 5.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
+    FarmOffsetY = 20.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
     BringRadius = 300,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
     BringDrop = 20.0,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
     BringDropLowLevel = 20.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
-    AttackRange = 15,
+    AttackRange = 100,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
     -- Tu nhap code khi vao game (Remotes.Redeem). Code cu/het han chi tra loi loi, khong sao.
@@ -890,21 +890,18 @@ local function netAttack(char, matcher)
     if #list == 0 then return end
     -- 2 lenh moi nhip (RegisterAttack + RegisterHit). Server chi tinh sat thuong cho con dau danh sach
     -- moi nhip nen xoay con dau de lan luot ca dam deu bi danh (gui nhieu lenh moi nhip gay lag va bi server bo qua).
-    NetRot = (NetRot % #list) + 1
-    local rotated = {}
-    for i = 0, #list - 1 do
-        table.insert(rotated, list[((NetRot - 1 + i) % #list) + 1])
-    end
-    NetRes.Attack:FireServer(0)
-local primaryTarget = rotated[1][2]
+   -- Sử dụng Hitbox Extender: Đánh trúng tất cả quái trong tầm AttackRange (VD: 100 studs)
 local partsList = {}
-for _, mob in ipairs(rotated) do
+for _, mob in ipairs(list) do
     table.insert(partsList, mob[2])
 end
-NetRes.Hit:FireServer(primaryTarget, partsList)
-    local sent = #rotated
+
+if #partsList > 0 then
+    NetRes.Attack:FireServer(0)
+    -- Gửi lệnh đánh vào con đầu tiên, kèm theo toàn bộ danh sách quái trong tầm
+    NetRes.Hit:FireServer(partsList[1], partsList)
     NetFires = NetFires + 1
-    HudState.NetNote = string.format("Net: %d lan, %d quai/nhip", NetFires, sent)
+    HudState.NetNote = string.format("Net: %d lan, %d quai/nhip (Hitbox)", NetFires, #partsList)
 end
 
 local lastAtk = 0
