@@ -44,6 +44,14 @@ local CFG = {
     BringDrop = 4.0,         -- quai bi keo nam duoi nhan vat bao nhieu stud
     AttackRange = 24,
     LoopDelay = 0.25,
+    -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
+    LowLevelGodsGuard = true,
+    LowLevelMax = 80,
+    GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
+    UseNetAttack = true,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
+    AttackInterval = 0.1,    -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
+    BossWaitSeconds = 25,     -- boss khong co trong server: cho bao lau roi doi server
+    HopCooldown = 45,         -- toi thieu giua 2 lan doi server
     AutoQuest = true,        -- false = chi danh quai, khong nhan quest (mastery khong can quest)
     QuestRetryCooldown = 20,
 
@@ -158,8 +166,9 @@ local BLOCKED_NAMES = { ["combat"] = true, ["sanguine art"] = true }
 -- Bot uu tien nhom o Sea hien tai. Ten quai khop theo "chua chuoi" khong phan biet hoa thuong.
 -- Bot tim bai quai qua workspace._WorldOrigin.EnemySpawns (neu game co) hoac quai dang hien.
 local ITEM_TASKS = {
-    ["Library Key"] = { Groups = { { Sea = 2, Mobs = { "Awakened Ice Admiral", "Arctic Warrior", "Snow Lurker" } } } },
-    ["Water Key"] = { Groups = { { Sea = 2, Mobs = { "Tide Keeper" } } } },
+    -- Boss = true: chi danh dung boss; boss khong co trong server thi cho BossWaitSeconds roi doi server
+    ["Library Key"] = { Boss = true, Groups = { { Sea = 2, Mobs = { "Awakened Ice Admiral" } } } },
+    ["Water Key"] = { Boss = true, Groups = { { Sea = 2, Mobs = { "Tide Keeper" } } } },
     -- Fire Essence: mua o Death King bang 50 Bones (Random Surprise); Bones cay o Haunted Castle
     ["Fire Essence"] = {
         Special = "bones",
@@ -815,10 +824,53 @@ local function closeQuestDialog()
 end
 
 -- ================== TAN CONG ==================
+-- Danh qua remote cua game (ReplicatedStorage.Modules.Net["RE/RegisterAttack"/"RE/RegisterHit"]).
+-- Ten/doi so lay tu cac script khac, CHUA xac minh voi ban game cua ban: moi lenh deu pcall.
+local EngageState = { Matcher = nil, At = 0 }
+local NetRes = nil
+local NetFires = 0
+local function netAttack(char, matcher)
+    if NetRes == nil then
+        NetRes = false
+        local m = ReplicatedStorage:FindFirstChild("Modules")
+        local n = m and m:FindFirstChild("Net")
+        if n then
+            local a, h = n:FindFirstChild("RE/RegisterAttack"), n:FindFirstChild("RE/RegisterHit")
+            if a and h then NetRes = { Attack = a, Hit = h } end
+        end
+        HudState.NetNote = NetRes and "Net: co RegisterAttack/Hit" or "Net: khong thay remote (chi dung Activate)"
+    end
+    if not NetRes then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not root or not enemies then return end
+    local list, headPart = {}, nil
+    for _, mob in ipairs(enemies:GetChildren()) do
+        if matcher(mob.Name) then
+            local r = mob:FindFirstChild("HumanoidRootPart")
+            local h = mob:FindFirstChildOfClass("Humanoid")
+            if r and h and h.Health > 0 and (r.Position - root.Position).Magnitude <= 60 then
+                local part = mob:FindFirstChild("Head") or r
+                headPart = headPart or part
+                table.insert(list, { mob, part })
+            end
+        end
+    end
+    if #list == 0 then return end
+    NetRes.Attack:FireServer(0)
+    NetRes.Hit:FireServer(headPart, list)
+    NetFires = NetFires + 1
+    HudState.NetNote = "Net: da gui " .. NetFires .. " lan danh"
+end
+
 local lastAtk = 0
 local function fastAttack(char)
-    if not char or dialogOpen or os.clock() - lastAtk < 0.14 then return end
+    if not char or dialogOpen or os.clock() - lastAtk < CFG.AttackInterval then return end
     lastAtk = os.clock()
+
+    if CFG.UseNetAttack and EngageState and EngageState.Matcher then
+        pcall(netAttack, char, EngageState.Matcher)
+    end
 
     for _, child in ipairs(char:GetChildren()) do
         if child:IsA("Tool") then
@@ -963,10 +1015,29 @@ local function engage(state, mob, mRoot, matcher)
     if matcher then bringMobs(state, matcher) end
     local dist = (state.RootPart.Position - mRoot.Position).Magnitude
     setHud("Dang danh", mob.Name, dist)
+    -- Luong rieng (ben duoi) lo viec keo quai + danh lien tuc moi Heartbeat
+    EngageState.Matcher = matcher
+    EngageState.At = os.clock()
     if dist <= CFG.AttackRange then
         fastAttack(state.Character)
     end
 end
+
+-- Luong keo quai + danh chay rieng: vong lap chinh chi chay ~4 lan/giay nen quai kip chay lai va
+-- danh bi cham. Luong nay giu quai dinh duoi chan va danh moi CFG.AttackInterval giay.
+task.spawn(function()
+    while Kaitun.Running do
+        RunService.Heartbeat:Wait()
+        if EngageState.Matcher and os.clock() - EngageState.At < 0.8 and Mode == "hold" then
+            local char = LocalPlayer.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if root then
+                pcall(bringMobs, { RootPart = root }, EngageState.Matcher)
+                pcall(fastAttack, char)
+            end
+        end
+    end
+end)
 
 -- ================== QUEST ==================
 local function getQuestForLevel(level, sea)
@@ -1015,6 +1086,40 @@ end
 
 -- ================== MUC TIEU VAT PHAM (KEY / NGUYEN LIEU) ==================
 local lastBonesBuy = 0
+local attemptStyle   -- khai bao truoc, dinh nghia o phan MELEE ben duoi
+local lastBuyCheck = 0
+local lastHopAt = 0
+local bossMissSince = nil
+local TeleportService = game:GetService("TeleportService")
+
+-- Doi sang server cong khai khac (cung PlaceId). Tra ve ok, ghi_chu.
+local function hopServer()
+    if os.time() - lastHopAt < CFG.HopCooldown then return false, "doi " .. CFG.HopCooldown .. "s giua 2 lan doi server" end
+    local q = nil
+    if not CFG.UseAutoExec then
+        q = getQueueFn()
+        if not q or CFG.ReloadSource == "" then return false, "thieu queue_on_teleport/ReloadSource de chay lai sau khi doi server" end
+    end
+    lastHopAt = os.time()
+    local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
+    local ok, body = pcall(function() return game:HttpGet(url) end)
+    if not ok or type(body) ~= "string" then return false, "khong lay duoc danh sach server (HttpGet bi chan?)" end
+    local okJ, data = pcall(function() return HttpService:JSONDecode(body) end)
+    if not okJ or type(data) ~= "table" or type(data.data) ~= "table" then return false, "danh sach server loi" end
+    local pool = {}
+    for _, s in ipairs(data.data) do
+        if s.id and s.id ~= game.JobId and (tonumber(s.playing) or 0) < (tonumber(s.maxPlayers) or 12) - 1 then
+            table.insert(pool, s.id)
+        end
+    end
+    if #pool == 0 then return false, "khong co server trong" end
+    savePlan()
+    if q then pcall(q, CFG.ReloadSource) end
+    HudState.MeleeNote = "Doi server (boss khong co)..."
+    pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, pool[math.random(#pool)], LocalPlayer) end)
+    task.wait(8)
+    return true, "dang doi server"
+end
 
 local function pickGroup(def)
     local sea = detectSea()
@@ -1055,6 +1160,24 @@ local function runGoal(state)
     end
 
     HudState.MeleeNote = string.format("Farm %s: %d/%d", goal.Item, countItem(goal.Item), goal.Need)
+
+    -- Truoc khi farm: thu mua/hoc thang (cach 20s). Du dieu kien thi khong can farm nua.
+    -- Chi thu khi dang dung Sea cua giao vien (khong bay Sea chi de thu).
+    if goal.ForStyle and os.clock() - lastBuyCheck > 20 then
+        lastBuyCheck = os.clock()
+        local fst = STYLE_BY_ID[goal.ForStyle]
+        if fst and (fst.Sea == nil or fst.Sea == detectSea()) then
+            local okBuy, msg = attemptStyle(goal.ForStyle)
+            if okBuy then
+                Plan.Goal = nil
+                clearFail(goal.ForStyle)
+                HudState.MeleeNote = "Da hoc " .. fst.Name .. " (khong can farm)"
+                return false
+            end
+            HudState.BuyDiag = "Thu mua " .. fst.Name .. ": " .. tostring(msg)
+        end
+    end
+    if HudState.BuyDiag then HudState.MeleeNote = HudState.MeleeNote .. " | " .. HudState.BuyDiag end
 
     -- Fire Essence: mua bang Bones
     if def.Special == "bones" then
@@ -1103,7 +1226,24 @@ local function runGoal(state)
     local goalMatcher = function(n) return mobNameMatches(n, g.Mobs) end
     local mob, mRoot = findNearestMob(state.RootPart.Position, goalMatcher)
     if mob and mRoot then
+        bossMissSince = nil
         engage(state, mob, mRoot, goalMatcher)
+        return true
+    end
+
+    -- Boss khong co trong server: cho mot luc roi doi server (khong cay quai thuong)
+    if def.Boss then
+        bossMissSince = bossMissSince or os.clock()
+        local waited = os.clock() - bossMissSince
+        if waited >= CFG.BossWaitSeconds then
+            local okHop, why = hopServer()
+            if okHop then return true end
+            setHud("Boss khong co, chua doi duoc server", tostring(why), 0)
+            holdHere()
+            return true
+        end
+        setHud("Cho boss " .. g.Mobs[1], string.format("doi server sau %ds", math.ceil(CFG.BossWaitSeconds - waited)), 0)
+        holdHere()
         return true
     end
 
@@ -1125,7 +1265,7 @@ end
 
 -- ================== MELEE: KE HOACH CAY -> GODHUMAN ==================
 -- Tra ve thanh_cong, ghi_chu, tam_thoi
-local function attemptStyle(id)
+function attemptStyle(id)
     local st = STYLE_BY_ID[id]
     if not st then return false, "style la" end
 
@@ -1172,8 +1312,41 @@ local function handleAttemptFail(id, msg, transient)
     HudState.MeleeNote = "Chua lay duoc " .. st.Name .. ": " .. msg
 end
 
+-- Doc mastery cac vo KHONG can cam: quet getInventory, muc nao ten khop style thi lay Mastery.
+-- Chua xac minh game co tra vo trong kho hay khong -> ghi chu loai muc de chan doan.
+local lastInvScan = 0
+local function scanInventoryMelee()
+    if os.clock() - lastInvScan < 60 then return end
+    lastInvScan = os.clock()
+    local commF = getCommF()
+    if not commF then return end
+    local ok, inv = pcall(function() return commF:InvokeServer("getInventory") end)
+    if not ok or type(inv) ~= "table" then HudState.InvDiag = "Kho: khong doc duoc"; return end
+    local found, total, types = 0, 0, {}
+    for _, item in pairs(inv) do
+        if type(item) == "table" and item.Name then
+            total = total + 1
+            local t = tostring(item.Type or "?")
+            types[t] = (types[t] or 0) + 1
+            local id = styleIdOfName(tostring(item.Name))
+            if id then
+                found = found + 1
+                local m = tonumber(item.Mastery)
+                if m and m > (Plan.Progress[id] or 0) then Plan.Progress[id] = m end
+                if m == nil and Plan.Progress[id] == nil then Plan.Progress[id] = 0 end
+            end
+        end
+    end
+    local parts = {}
+    for t, n in pairs(types) do table.insert(parts, t .. "=" .. n) end
+    table.sort(parts)
+    HudState.InvDiag = string.format("Kho: %d muc, %d vo (%s)", total, found, table.concat(parts, ","))
+    if found > 0 then savePlan() end
+end
+
 local function runMeleePlan()
     if not CFG.AutoMelee then return end
+    pcall(scanInventoryMelee)
     if os.clock() - Plan.LastRun < CFG.PlanInterval then return end
     Plan.LastRun = os.clock()
 
@@ -1185,6 +1358,7 @@ local function runMeleePlan()
     end
     inferPrereqs()
     HudState.MeleeProgress = progressSummary() .. " | Luu: " .. PERSIST_STATUS
+        .. (HudState.InvDiag and ("\n" .. HudState.InvDiag) or "")
 
     if Plan.Goal then return end   -- dang di farm vat pham
 
@@ -1534,7 +1708,7 @@ local function setupStatusHud()
                         getEquippedWeaponName(),
                         HudState.MeleeNote,
                         HudState.MeleeProgress,
-                        HudState.StatNote,
+                        HudState.StatNote .. (HudState.NetNote and (" | " .. HudState.NetNote) or ""),
                         HudState.FruitNote .. (HudState.FruitDiag ~= "" and (" | " .. HudState.FruitDiag) or "")
                     )
                 end
@@ -1570,13 +1744,15 @@ local function cycle()
 
     if Mode == "idle" then Mode = "hold" end
 
+    local lowMode = CFG.LowLevelGodsGuard and state.Level < CFG.LowLevelMax
+
     runAutoRandomFruit()
-    runMeleePlan()
+    if not lowMode then runMeleePlan() end   -- level thap: chua di mua vo/key o Sea khac
     equipMelee(state.Character)
     runAutoStats()
 
     -- Hop thoai NPC dang mo thi khong danh duoc: thu dong, khong duoc thi bay len cao de roi xa NPC
-    if os.clock() - lastDialogCheck > 1.5 then
+    if os.clock() - lastDialogCheck > 4 then
         lastDialogCheck = os.clock()
         closeQuestDialog()
         dialogOpen = findQuestDialogLabel() ~= nil
@@ -1588,6 +1764,31 @@ local function cycle()
             state = getPlayerState()
             if not state.Alive then return end
         end
+    end
+
+    -- Level thap: bo cay quest thuong, di danh God's Guard (Sea 1) den khi du level
+    if lowMode then
+        if state.Sea ~= 1 then
+            local ok, why, transient = ensureSea(1)
+            holdHere()
+            setHud("Level thap: ve Sea 1", tostring(why), 0)
+            return
+        end
+        local gg = function(n) return mobNameMatches(n, { "God's Guard", "Gods Guard" }) end
+        local rp = state.RootPart.Position
+        local gMob, gRoot = findNearestMob(rp, gg)
+        if gMob and gRoot then
+            engage(state, gMob, gRoot, gg)
+        else
+            local d = (rp - CFG.GodsGuardPos).Magnitude
+            setHud("Bay toi God's Guard", string.format("Lv %d/%d", state.Level, CFG.LowLevelMax), d)
+            if d > 6 then
+                if Mode == "fly" then flyTarget = CFG.GodsGuardPos else flyTo(CFG.GodsGuardPos) end
+            else
+                holdHere()
+            end
+        end
+        return
     end
 
     -- Muc tieu vat pham (key, nguyen lieu Godhuman, Fire Essence)
