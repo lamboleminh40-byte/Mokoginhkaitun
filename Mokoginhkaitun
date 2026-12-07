@@ -38,11 +38,11 @@ end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 300,
-    FarmOffsetY = 20.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
+    FarmOffsetY = 7.0,       -- (che do test danh sat)       -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
     BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
-    BringDrop = 14.0,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
-    BringDropLowLevel = 20.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
+    BringDrop = 4.0,         -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
+    BringDropLowLevel = 6.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
     AttackRange = 28,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
@@ -61,8 +61,9 @@ local CFG = {
     LowLevelGodsGuard = true,
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
-    UseNetAttack = true,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
-    AttackInterval = 0.1,    -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
+    UseNetAttack = false,     -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
+    AttackInterval = 0.1,
+    CaptureHit = false,       -- BAT khi can ghi lai lenh RegisterHit that cua game (xem HUD dong Ghi hit); xong thi tat vi lam nang may   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
     BossWaitSeconds = 25,     -- boss khong co trong server: cho bao lau roi doi server
     HopCooldown = 45,         -- toi thieu giua 2 lan doi server
     AutoQuest = true,        -- false = chi danh quai, khong nhan quest (mastery khong can quest)
@@ -78,7 +79,7 @@ local CFG = {
     StatPriority = { "Melee", "Defense", "Sword" },   -- Melee max -> Defense max -> Sword
     StatMax = 2550,                          -- muc toi da moi chi so (CHUA xac minh; server van la noi quyet dinh)
 
-    UseMouseClick = true,    -- click giua man hinh khi danh (bo qua khi hop thoai NPC dang mo)
+    UseMouseClick = true,    -- click giua man hinh khi danh (gay phien: mac dinh tat, da co danh qua remote)
 
     AutoMelee = true,
     TargetMastery = 400,     -- dat toi muc nay thi doi sang melee ke tiep
@@ -859,6 +860,7 @@ end
 local EngageState = { Matcher = nil, At = 0 }
 local NetRes = nil
 local NetFires = 0
+local NetRot = 0
 local function netAttack(char, matcher)
     if NetRes == nil then
         NetRes = false
@@ -887,17 +889,68 @@ local function netAttack(char, matcher)
         end
     end
     if #list == 0 then return end
-    -- Gui rieng tung con, moi con co 1 lenh RegisterAttack + 1 RegisterHit (toi da 6 con moi nhip)
-    local sent = 0
-    for i, entry in ipairs(list) do
-        if i > 6 then break end
-        NetRes.Attack:FireServer(0)
-        NetRes.Hit:FireServer(entry[2], { entry })
-        sent = sent + 1
+    -- 2 lenh moi nhip (RegisterAttack + RegisterHit). Server chi tinh sat thuong cho con dau danh sach
+    -- moi nhip nen xoay con dau de lan luot ca dam deu bi danh (gui nhieu lenh moi nhip gay lag va bi server bo qua).
+    NetRot = (NetRot % #list) + 1
+    local rotated = {}
+    for i = 0, #list - 1 do
+        table.insert(rotated, list[((NetRot - 1 + i) % #list) + 1])
     end
+    NetRes.Attack:FireServer(0)
+    NetRes.Hit:FireServer(rotated[1][2], rotated)
+    local sent = #rotated
     NetFires = NetFires + 1
     HudState.NetNote = string.format("Net: %d lan, %d quai/nhip", NetFires, sent)
 end
+
+-- Ghi lai doi so that cua RegisterHit khi BAN danh tay (de khop dung cach game gui khi trung nhieu quai).
+local function describeArg(v, depth)
+    depth = depth or 0
+    local t = typeof(v)
+    if t == "Instance" then return v.ClassName .. ":" .. v.Name end
+    if t == "string" then return '"' .. string.sub(v, 1, 60) .. '"' end
+    if t == "table" then
+        if depth >= 3 then return "{...}" end
+        local parts, n = {}, 0
+        for k, x in pairs(v) do
+            n = n + 1
+            if n <= 4 then table.insert(parts, tostring(k) .. "=" .. describeArg(x, depth + 1)) end
+        end
+        return "{n=" .. n .. " " .. table.concat(parts, ", ") .. "}"
+    end
+    return tostring(v)
+end
+
+local function startHitCapture()
+    if not (hasFn(hookmetamethod) and hasFn(getnamecallmethod)) then
+        HudState.CapNote = "Ghi hit: executor khong co hookmetamethod"
+        return
+    end
+    local count, old = 0, nil
+    local function hook(self, ...)
+        local ok = pcall(function()
+            if getnamecallmethod() == "FireServer" and typeof(self) == "Instance"
+                and string.find(self.Name, "RegisterHit", 1, true)
+                and not (hasFn(checkcaller) and checkcaller()) then
+                count = count + 1
+                local args = table.pack(...)
+                local parts = {}
+                for i = 1, args.n do table.insert(parts, "[" .. i .. "] " .. describeArg(args[i])) end
+                local line = table.concat(parts, " | ")
+                HudState.CapNote = "Ghi hit #" .. count .. ": " .. string.sub(line, 1, 160)
+                if hasFn(writefile) and count <= 40 then
+                    local prev = ""
+                    if hasFn(readfile) and hasFn(isfile) and isfile("Mokoginh_hitlog.txt") then prev = readfile("Mokoginh_hitlog.txt") end
+                    writefile("Mokoginh_hitlog.txt", prev .. "#" .. count .. " " .. line .. "\n")
+                end
+            end
+        end)
+        return old(self, ...)
+    end
+    old = hookmetamethod(game, "__namecall", hasFn(newcclosure) and newcclosure(hook) or hook)
+    HudState.CapNote = "Ghi hit: dang cho ban danh tay..."
+end
+if CFG.CaptureHit then pcall(startHitCapture) end
 
 local lastAtk = 0
 local function fastAttack(char)
@@ -1002,13 +1055,15 @@ local function findSpawnPos(mobNames)
 end
 
 -- Keo moi quai khop `matcher` trong ban kinh ve ngay duoi chan nhan vat (de don danh trung ca dam)
+local lockedMobs = setmetatable({}, { __mode = "k" })
 local function bringMobs(state, matcher)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies then return end
     local root = state.RootPart
     local drop = CFG.BringDrop
     if CFG.LowLevelGodsGuard and (getPlayerLevel() or 9999) < CFG.LowLevelMax then drop = CFG.BringDropLowLevel end
-    local target = root.CFrame * CFrame.new(0, -drop, 0)
+    -- Diem gom co dinh: 4-6 stud truoc mat va thap hon nhan vat mot doan; tat ca quai cung chui vao 1 diem
+    local target = root.CFrame * CFrame.new(0, -drop, -4)
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
@@ -1016,8 +1071,17 @@ local function bringMobs(state, matcher)
             if mRoot and mHum and mHum.Health > 0
                 and (mRoot.Position - root.Position).Magnitude <= CFG.BringRadius then
                 pcall(function()
-                    mRoot.CanCollide = false
+                    -- Lan dau gap quai: tat va cham cho moi BasePart, khoa di chuyen (khong bi day lech/chay lai)
+                    if not lockedMobs[mob] then
+                        lockedMobs[mob] = true
+                        for _, d in ipairs(mob:GetDescendants()) do
+                            if d:IsA("BasePart") then d.CanCollide = false end
+                        end
+                        mHum.PlatformStand = true
+                        mHum.JumpPower = 0
+                    end
                     mRoot.AssemblyLinearVelocity = Vector3.zero
+                    mRoot.AssemblyAngularVelocity = Vector3.zero
                     mHum.WalkSpeed = 0
                     mRoot.CFrame = target
                 end)
@@ -1703,7 +1767,7 @@ local function setupStatusHud()
     Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
     local panel = Instance.new("Frame")
-    panel.Size = UDim2.new(0, 340, 0, 230)
+    panel.Size = UDim2.new(0, 340, 0, 60)
     panel.Position = UDim2.new(0.5, -160, 0, 36)
     panel.BackgroundColor3 = Color3.fromRGB(16, 20, 28)
     panel.BackgroundTransparency = 0.15
@@ -1724,13 +1788,14 @@ local function setupStatusHud()
     infoLbl.Text = "Dang tai trang thai..."
     infoLbl.Parent = panel
 
-    local enabled = true
+    -- Nut chi AN/HIEN bang thong tin; script van chay binh thuong khi an
+    local shown = true
+    btn.Text = "AN UI"
     track(btn.MouseButton1Click:Connect(function()
-        enabled = not enabled
-        enabledFlag = enabled
-        btn.Text = enabled and "KAITUN: ON" or "KAITUN: OFF"
-        btn.BackgroundColor3 = enabled and Color3.fromRGB(0, 165, 110) or Color3.fromRGB(190, 60, 60)
-        panel.Visible = enabled
+        shown = not shown
+        panel.Visible = shown
+        btn.Text = shown and "AN UI" or "HIEN UI"
+        btn.BackgroundColor3 = shown and Color3.fromRGB(0, 165, 110) or Color3.fromRGB(70, 80, 100)
     end))
 
     task.spawn(function()
@@ -1751,15 +1816,18 @@ local function setupStatusHud()
                         HudState.MeleeNote,
                         HudState.MeleeProgress,
                         HudState.StatNote .. (HudState.NetNote and (" | " .. HudState.NetNote) or "")
-                            .. (HudState.CodeNote and ("\n" .. HudState.CodeNote) or ""),
+                            .. (HudState.CodeNote and ("\n" .. HudState.CodeNote) or "")
+                            .. (HudState.CapNote and ("\n" .. HudState.CapNote) or ""),
                         HudState.FruitNote .. (HudState.FruitDiag ~= "" and (" | " .. HudState.FruitDiag) or "")
                     )
+                    -- Thu gon khung theo dung noi dung (khong de khoang trong o duoi)
+                    panel.Size = UDim2.new(0, 340, 0, math.floor(infoLbl.TextBounds.Y) + 14)
                 end
             end)
         end
     end)
 
-    return function() return enabled end
+    return function() return true end
 end
 
 -- ================== VONG LAP CHINH ==================
