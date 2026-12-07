@@ -8,6 +8,29 @@
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 
+-- Bao hieu script da bat dau chay (tu mat sau 6 giay); khong thay dong nay = file chua duoc tai/chay
+task.spawn(function()
+    pcall(function()
+        local lp = game:GetService("Players").LocalPlayer
+        local pg = lp:WaitForChild("PlayerGui", 10)
+        local sg = Instance.new("ScreenGui")
+        sg.Name = "MokoginhToast"
+        sg.ResetOnSpawn = false
+        sg.Parent = pg
+        local l = Instance.new("TextLabel")
+        l.Size = UDim2.new(0, 260, 0, 24)
+        l.Position = UDim2.new(0.5, -130, 0, 2)
+        l.BackgroundColor3 = Color3.fromRGB(0, 90, 60)
+        l.TextColor3 = Color3.fromRGB(255, 255, 255)
+        l.Font = Enum.Font.GothamBold
+        l.TextSize = 12
+        l.Text = "Mokoginh: da tai script..."
+        l.Parent = sg
+        task.wait(6)
+        sg:Destroy()
+    end)
+end)
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
@@ -37,7 +60,7 @@ end
 
 -- ================== CAU HINH ==================
 local CFG = {
-    FlySpeed = 250,
+    FlySpeed = 300,
     FarmOffsetY = 20.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
     BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
@@ -978,7 +1001,8 @@ do
     end
 
     if CFG.ExtendHits and hasFn(hookmetamethod) and hasFn(getnamecallmethod) then
-        pcall(function()
+        -- Cai hook tre 8 giay: script/HUD len truoc, neu hook gay loi thi van thay HUD de biet
+        task.delay(8, function() pcall(function()
             if not env.MokoginhHitHookInstalled then
                 local old
                 local function hookFn(self, ...)
@@ -997,7 +1021,7 @@ do
             end
             HitState.On = true
             HudState.HitNote = "Hit: hook OK, cho game tu danh..."
-        end)
+        end) end)
     else
         HudState.HitNote = "Hit: khong co hookmetamethod (dung du phong)"
     end
