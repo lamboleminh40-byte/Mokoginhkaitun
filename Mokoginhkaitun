@@ -61,8 +61,8 @@ local CFG = {
     LowLevelGodsGuard = true,
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
-    UseNetAttack = true,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
-    AttackInterval = 0.08,   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
+    UseNetAttack = false,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
+    AttackInterval = 0.05,   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
     BossWaitSeconds = 25,     -- boss khong co trong server: cho bao lau roi doi server
     HopCooldown = 45,         -- toi thieu giua 2 lan doi server
     AutoQuest = true,        -- false = chi danh quai, khong nhan quest (mastery khong can quest)
@@ -896,7 +896,12 @@ local function netAttack(char, matcher)
         table.insert(rotated, list[((NetRot - 1 + i) % #list) + 1])
     end
     NetRes.Attack:FireServer(0)
-    NetRes.Hit:FireServer(rotated[1][2], rotated)
+local primaryTarget = rotated[1][2]
+local partsList = {}
+for _, mob in ipairs(rotated) do
+    table.insert(partsList, mob[2])
+end
+NetRes.Hit:FireServer(primaryTarget, partsList)
     local sent = #rotated
     NetFires = NetFires + 1
     HudState.NetNote = string.format("Net: %d lan, %d quai/nhip", NetFires, sent)
@@ -907,9 +912,9 @@ local function fastAttack(char)
     if not char or dialogOpen or os.clock() - lastAtk < CFG.AttackInterval then return end
     lastAtk = os.clock()
 
-    if CFG.UseNetAttack and EngageState and EngageState.Matcher then
-        pcall(netAttack, char, EngageState.Matcher)
-    end
+    if EngageState and EngageState.Matcher then
+    pcall(netAttack, char, EngageState.Matcher)
+end
 
     for _, child in ipairs(char:GetChildren()) do
         if child:IsA("Tool") then
