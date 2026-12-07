@@ -38,14 +38,14 @@ end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 300,
-    FarmOffsetY = 7.0,       -- (che do test danh sat)       -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
+    FarmOffsetY = 8.0,       -- bay cao hon bai quai bao nhieu stud (giu sat tam danh de don an ca cum)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
-    BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
-    BringDrop = 4.0,         -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
-    BringDropLowLevel = 6.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
-    AttackRange = 28,
+    BringRadius = 95,        -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat (gon 1 bai, tranh keo lac)
+    BringDrop = 4.0,         -- quai bi keo nam duoi nhan vat bao nhieu stud (sat tam danh/hitbox)
+    BringDropLowLevel = 5.0, -- nhu tren nhung khi level thap (< 80)
+    AttackRange = 32,
     LoopDelay = 0.25,
-    -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
+    -- Level < 80: cay God's Guard (Sky Island, Sea 1) khong can quest; tu Level 80 tro len cay quest thuong
     -- Tu nhap code khi vao game (Remotes.Redeem). Code cu/het han chi tra loi loi, khong sao.
     -- Danh sach lay tu noping.com / buffbuff.com (ngay 1/12/2026), chua kiem tra tung code trong game.
     AutoRedeemCodes = true,
@@ -59,9 +59,9 @@ local CFG = {
     ResetCodes = { "SUB2GAMERROBOT_RESET1", "KITT_RESET", "Sub2UncleKizaru" },
     SmoothFly = true,        -- bay bang van toc (muot). Neu bi ket/khong bay duoc thi dat false de dung dich CFrame
     LowLevelGodsGuard = true,
-    LowLevelMax = 80,
+    LowLevelMax = 80,        -- chi ap dung cho Lv < 80; tu Lv 80 tro len nhan quest binh thuong
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
-    UseNetAttack = false,     -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
+    UseNetAttack = false,    -- mac dinh tat vi RegisterHit o ban game nay chi an dame 1 con
     AttackInterval = 0.1,
     CaptureHit = false,       -- BAT khi can ghi lai lenh RegisterHit that cua game (xem HUD dong Ghi hit); xong thi tat vi lam nang may   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
     BossWaitSeconds = 25,     -- boss khong co trong server: cho bao lau roi doi server
@@ -79,7 +79,7 @@ local CFG = {
     StatPriority = { "Melee", "Defense", "Sword" },   -- Melee max -> Defense max -> Sword
     StatMax = 2550,                          -- muc toi da moi chi so (CHUA xac minh; server van la noi quyet dinh)
 
-    UseMouseClick = true,    -- click giua man hinh khi danh (gay phien: mac dinh tat, da co danh qua remote)
+    UseMouseClick = true,    -- bat de danh thuong/combat an lan ca cum quai
 
     AutoMelee = true,
     TargetMastery = 400,     -- dat toi muc nay thi doi sang melee ke tiep
@@ -239,6 +239,7 @@ local followRoot = nil
 local followDir = Vector3.new(0, 0, 1)   -- huong dung so voi quai (ngang), giu co dinh de khong xoay vong
 local arrived = false
 local lastDt = 1 / 30
+local engageAnchor = nil   -- diem lo lung co dinh tren bai quai (khong bam theo quai bi keo -> khong troi len)
 
 local function setHover(root, active)
     if not root or not root.Parent then return end
@@ -876,12 +877,13 @@ local function netAttack(char, matcher)
     local root = char:FindFirstChild("HumanoidRootPart")
     local enemies = workspace:FindFirstChild("Enemies")
     if not root or not enemies then return end
+    local center = engageAnchor or root.Position
     local list, headPart = {}, nil
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local r = mob:FindFirstChild("HumanoidRootPart")
             local h = mob:FindFirstChildOfClass("Humanoid")
-            if r and h and h.Health > 0 and (r.Position - root.Position).Magnitude <= 60 then
+            if r and h and h.Health > 0 and (r.Position - center).Magnitude <= 65 then
                 local part = mob:FindFirstChild("Head") or r
                 headPart = headPart or part
                 table.insert(list, { mob, part })
@@ -889,8 +891,6 @@ local function netAttack(char, matcher)
         end
     end
     if #list == 0 then return end
-    -- 2 lenh moi nhip (RegisterAttack + RegisterHit). Server chi tinh sat thuong cho con dau danh sach
-    -- moi nhip nen xoay con dau de lan luot ca dam deu bi danh (gui nhieu lenh moi nhip gay lag va bi server bo qua).
     NetRot = (NetRot % #list) + 1
     local rotated = {}
     for i = 0, #list - 1 do
@@ -1054,36 +1054,33 @@ local function findSpawnPos(mobNames)
     return nil
 end
 
--- Keo moi quai khop `matcher` trong ban kinh ve ngay duoi chan nhan vat (de don danh trung ca dam)
-local lockedMobs = setmetatable({}, { __mode = "k" })
+-- Keo moi quai khop `matcher` trong ban kinh ve dung 1 diem sat nhau duoi chan (de don danh trung ca cum)
 local function bringMobs(state, matcher)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies then return end
     local root = state.RootPart
     local drop = CFG.BringDrop
     if CFG.LowLevelGodsGuard and (getPlayerLevel() or 9999) < CFG.LowLevelMax then drop = CFG.BringDropLowLevel end
-    -- Diem gom co dinh: 4-6 stud truoc mat va thap hon nhan vat mot doan; tat ca quai cung chui vao 1 diem
-    local target = root.CFrame * CFrame.new(0, -drop, -4)
+    local anchorXZ = engageAnchor and Vector3.new(engageAnchor.X, root.Position.Y, engageAnchor.Z) or root.Position
+    local targetCFrame = CFrame.new(anchorXZ.X, root.Position.Y - drop, anchorXZ.Z)
+
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local mHum = mob:FindFirstChildOfClass("Humanoid")
             if mRoot and mHum and mHum.Health > 0
-                and (mRoot.Position - root.Position).Magnitude <= CFG.BringRadius then
+                and (mRoot.Position - anchorXZ).Magnitude <= CFG.BringRadius then
                 pcall(function()
-                    -- Lan dau gap quai: tat va cham cho moi BasePart, khoa di chuyen (khong bi day lech/chay lai)
-                    if not lockedMobs[mob] then
-                        lockedMobs[mob] = true
-                        for _, d in ipairs(mob:GetDescendants()) do
-                            if d:IsA("BasePart") then d.CanCollide = false end
-                        end
-                        mHum.PlatformStand = true
-                        mHum.JumpPower = 0
-                    end
+                    mHum.WalkSpeed = 0
+                    mHum.PlatformStand = true
                     mRoot.AssemblyLinearVelocity = Vector3.zero
                     mRoot.AssemblyAngularVelocity = Vector3.zero
-                    mHum.WalkSpeed = 0
-                    mRoot.CFrame = target
+                    for _, p in ipairs(mob:GetChildren()) do
+                        if p:IsA("BasePart") then
+                            p.CanCollide = false
+                        end
+                    end
+                    mRoot.CFrame = targetCFrame
                 end)
             end
         end
@@ -1091,14 +1088,12 @@ local function bringMobs(state, matcher)
 end
 
 -- Xa quai -> bay len tren bai quai. Gan quai -> dung yen tren cao, keo quai ve duoi chan, danh.
-local engageAnchor = nil   -- diem lo lung co dinh tren bai quai (khong bam theo quai bi keo -> khong troi len)
-
 local function engage(state, mob, mRoot, matcher)
     local rootPos = state.RootPart.Position
 
     -- Dat diem neo moi khi bat dau bai quai moi (quai nam xa diem neo cu)
     if not engageAnchor
-        or (mRoot.Position - engageAnchor).Magnitude > CFG.BringRadius * 0.8 + CFG.FarmOffsetY then
+        or (mRoot.Position - engageAnchor).Magnitude > CFG.BringRadius + CFG.FarmOffsetY + 10 then
         engageAnchor = mRoot.Position + Vector3.new(0, CFG.FarmOffsetY, 0)
     end
 
@@ -1125,8 +1120,7 @@ local function engage(state, mob, mRoot, matcher)
     end
 end
 
--- Luong keo quai + danh chay rieng: vong lap chinh chi chay ~4 lan/giay nen quai kip chay lai va
--- danh bi cham. Luong nay giu quai dinh duoi chan va danh moi CFG.AttackInterval giay.
+-- Luong keo quai + danh chay rieng: giu quai chụm duoi chan va danh moi CFG.AttackInterval giay.
 task.spawn(function()
     local lastTick = 0
     while Kaitun.Running do
@@ -1888,7 +1882,8 @@ local function cycle()
 
     if Mode == "idle" then Mode = "hold" end
 
-    local lowMode = CFG.LowLevelGodsGuard and state.Level < CFG.LowLevelMax
+    -- Chi bo quest danh God's Guard khi Level < 80; tu Level 80 tro len nhan quest thuong
+    local lowMode = CFG.LowLevelGodsGuard and (state.Level < CFG.LowLevelMax)
 
     if CFG.AutoRedeemCodes and not codesStarted then
         codesStarted = true
@@ -1896,7 +1891,7 @@ local function cycle()
     end
 
     runAutoRandomFruit()
-    if not lowMode then runMeleePlan() end   -- level thap: chua di mua vo/key o Sea khac
+    if not lowMode then runMeleePlan() end   -- level < 80: chua di mua vo/key o Sea khac
     equipMelee(state.Character)
     runAutoStats()
 
@@ -1916,12 +1911,12 @@ local function cycle()
         end
     end
 
-    -- Level thap: bo cay quest thuong, di danh God's Guard (Sea 1) den khi du level
+    -- Level < 80: bo cay quest thuong, di danh God's Guard (Sea 1) den khi du 80
     if lowMode then
         if state.Sea ~= 1 then
             local ok, why, transient = ensureSea(1)
             holdHere()
-            setHud("Level thap: ve Sea 1", tostring(why), 0)
+            setHud("Level < 80: ve Sea 1", tostring(why), 0)
             return
         end
         local gg = function(n) return mobNameMatches(n, { "God's Guard", "Gods Guard" }) end
