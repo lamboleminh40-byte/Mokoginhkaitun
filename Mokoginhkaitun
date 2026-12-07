@@ -8,6 +8,9 @@
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 
+-- Bat loi luc tai script: neu co loi, hien chu do tren man hinh (kem dong loi) thay vi im lang
+local __MK_OK, __MK_ERR = xpcall(function()
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
@@ -40,10 +43,13 @@ local CFG = {
     FlySpeed = 250,
     FarmOffsetY = 20.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
-    BringRadius = 300,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
-    BringDrop = 20.0,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
+    BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
+    BringDrop = 14.0,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
+    BringMethod = "BodyPosition",   -- "BodyPosition" (luc hut muot) hoac "CFrame" (dat toa do truc tiep)
+    HitboxSize = 30,         -- phong to hitbox cua quai (stud) de don danh quet trung ca dam; 0 = tat
+    BringForward = 0.0,      -- lech ve phia truoc mat nhan vat (stud); 0 = ngay duoi chan
     BringDropLowLevel = 20.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
-    AttackRange = 100,
+    AttackRange = 28,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
     -- Tu nhap code khi vao game (Remotes.Redeem). Code cu/het han chi tra loi loi, khong sao.
@@ -61,8 +67,10 @@ local CFG = {
     LowLevelGodsGuard = true,
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
-    UseNetAttack = false,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
-    AttackInterval = 0.05,   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
+    ExtendHits = true,        -- chan lenh RegisterHit that cua game khi danh va THEM ca dam quai vao (can hookmetamethod)
+    UseNetAttack = true,      -- du phong: tu gui RegisterAttack/RegisterHit khi game khong tu danh (tu dong tat khi game dang tu danh)
+    AttackInterval = 0.2,     -- giay giua 2 lan kich hoat danh (game co toc do danh toi da rieng, nhanh hon se bi bo qua)
+    CaptureHit = false,       -- BAT khi can ghi lai lenh RegisterHit that cua game (xem HUD dong Ghi hit); xong thi tat vi lam nang may   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
     BossWaitSeconds = 25,     -- boss khong co trong server: cho bao lau roi doi server
     HopCooldown = 45,         -- toi thieu giua 2 lan doi server
     AutoQuest = true,        -- false = chi danh quai, khong nhan quest (mastery khong can quest)
@@ -890,28 +898,187 @@ local function netAttack(char, matcher)
     if #list == 0 then return end
     -- 2 lenh moi nhip (RegisterAttack + RegisterHit). Server chi tinh sat thuong cho con dau danh sach
     -- moi nhip nen xoay con dau de lan luot ca dam deu bi danh (gui nhieu lenh moi nhip gay lag va bi server bo qua).
-   -- Sử dụng Hitbox Extender: Đánh trúng tất cả quái trong tầm AttackRange (VD: 100 studs)
-local partsList = {}
-for _, mob in ipairs(list) do
-    table.insert(partsList, mob[2])
+    NetRot = (NetRot % #list) + 1
+    local rotated = {}
+    for i = 0, #list - 1 do
+        table.insert(rotated, list[((NetRot - 1 + i) % #list) + 1])
+    end
+    NetRes.Attack:FireServer(0)
+    NetRes.Hit:FireServer(rotated[1][2], rotated)
+    local sent = #rotated
+    NetFires = NetFires + 1
+    HudState.NetNote = string.format("Net: %d lan, %d quai/nhip", NetFires, sent)
 end
 
-if #partsList > 0 then
-    NetRes.Attack:FireServer(0)
-    -- Gửi lệnh đánh vào con đầu tiên, kèm theo toàn bộ danh sách quái trong tầm
-    NetRes.Hit:FireServer(partsList[1], partsList)
-    NetFires = NetFires + 1
-    HudState.NetNote = string.format("Net: %d lan, %d quai/nhip (Hitbox)", NetFires, #partsList)
+-- Ghi lai doi so that cua RegisterHit khi BAN danh tay (de khop dung cach game gui khi trung nhieu quai).
+local function describeArg(v, depth)
+    depth = depth or 0
+    local t = typeof(v)
+    if t == "Instance" then return v.ClassName .. ":" .. v.Name end
+    if t == "string" then return '"' .. string.sub(v, 1, 60) .. '"' end
+    if t == "table" then
+        if depth >= 3 then return "{...}" end
+        local parts, n = {}, 0
+        for k, x in pairs(v) do
+            n = n + 1
+            if n <= 4 then table.insert(parts, tostring(k) .. "=" .. describeArg(x, depth + 1)) end
+        end
+        return "{n=" .. n .. " " .. table.concat(parts, ", ") .. "}"
+    end
+    return tostring(v)
 end
+
+local function startHitCapture()
+    if not (hasFn(hookmetamethod) and hasFn(getnamecallmethod)) then
+        HudState.CapNote = "Ghi hit: executor khong co hookmetamethod"
+        return
+    end
+    local count, old = 0, nil
+    local function hook(self, ...)
+        local ok = pcall(function()
+            if getnamecallmethod() == "FireServer" and typeof(self) == "Instance"
+                and string.find(self.Name, "RegisterHit", 1, true)
+                and not (hasFn(checkcaller) and checkcaller()) then
+                count = count + 1
+                local args = table.pack(...)
+                local parts = {}
+                for i = 1, args.n do table.insert(parts, "[" .. i .. "] " .. describeArg(args[i])) end
+                local line = table.concat(parts, " | ")
+                HudState.CapNote = "Ghi hit #" .. count .. ": " .. string.sub(line, 1, 160)
+                if hasFn(writefile) and count <= 40 then
+                    local prev = ""
+                    if hasFn(readfile) and hasFn(isfile) and isfile("Mokoginh_hitlog.txt") then prev = readfile("Mokoginh_hitlog.txt") end
+                    writefile("Mokoginh_hitlog.txt", prev .. "#" .. count .. " " .. line .. "\n")
+                end
+            end
+        end)
+        return old(self, ...)
+    end
+    old = hookmetamethod(game, "__namecall", hasFn(newcclosure) and newcclosure(hook) or hook)
+    HudState.CapNote = "Ghi hit: dang cho ban danh tay..."
+end
+if CFG.CaptureHit then pcall(startHitCapture) end
+
+-- ===== Mo rong lenh danh THAT cua game: khi game gui RegisterHit, them ca dam quai vao danh sach muc tieu.
+-- Giu nguyen dinh dang/hash/nhip danh cua game nen khong bi server chan; chi can nhieu quai nam trong tam danh.
+local HookOn, LastRealHit, RealHits, ExtraAdded = false, 0, 0, 0
+
+local function mobModelOf(x)
+    if typeof(x) ~= "Instance" then return nil end
+    if x:IsA("Model") then return x end
+    return x:FindFirstAncestorOfClass("Model")
+end
+
+local function extendHitArgs(args)
+    local matcher = EngageState.Matcher
+    if not matcher or os.clock() - EngageState.At > 1.2 then return end
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local enemies = workspace:FindFirstChild("Enemies")
+    if not root or not enemies then return end
+
+    local ti
+    for i = 1, args.n do
+        if type(args[i]) == "table" then ti = i; break end
+    end
+    if not ti then return end
+    local targets = args[ti]
+    local sample = targets[1]
+    if sample == nil then return end
+
+    local have = {}
+    if type(sample) == "table" then
+        for _, e in ipairs(targets) do
+            if type(e) == "table" then
+                for _, v in pairs(e) do local m = mobModelOf(v); if m then have[m] = true end end
+            end
+        end
+    else
+        for _, e in ipairs(targets) do local m = mobModelOf(e); if m then have[m] = true end end
+    end
+
+    local newList = {}
+    for _, e in ipairs(targets) do table.insert(newList, e) end
+    local added = 0
+    for _, mob in ipairs(enemies:GetChildren()) do
+        if added >= 8 then break end
+        if not have[mob] and matcher(mob.Name) then
+            local r = mob:FindFirstChild("HumanoidRootPart")
+            local h = mob:FindFirstChildOfClass("Humanoid")
+            if r and h and h.Health > 0 and (r.Position - root.Position).Magnitude <= 60 then
+                local part = mob:FindFirstChild("Head") or r
+                local entry
+                if type(sample) == "table" then
+                    entry = {}
+                    for k, v in pairs(sample) do
+                        if typeof(v) == "Instance" then
+                            entry[k] = v:IsA("Model") and mob or part
+                        else
+                            entry[k] = v
+                        end
+                    end
+                else
+                    entry = (typeof(sample) == "Instance" and sample:IsA("Model")) and mob or part
+                end
+                table.insert(newList, entry)
+                added = added + 1
+            end
+        end
+    end
+    if added > 0 then
+        args[ti] = newList
+        ExtraAdded = ExtraAdded + added
+    end
+end
+
+local function installHitExtender()
+    if not (hasFn(hookmetamethod) and hasFn(getnamecallmethod)) then
+        HudState.HitNote = "Hit: executor khong co hookmetamethod (dung du phong)"
+        return
+    end
+    -- Moi lan chay lai script chi cap nhat ham xu ly; hook that chi cai MOT lan (tranh chong nhieu lop hook gay lag)
+    env.MokoginhOnHit = function(args)
+        LastRealHit = os.clock()
+        RealHits = RealHits + 1
+        pcall(extendHitArgs, args)
+        if RealHits % 10 == 1 then
+            HudState.HitNote = string.format("Hit: game tu danh %d lan, them %d quai vao danh sach", RealHits, ExtraAdded)
+        end
+    end
+    if env.MokoginhHitHookInstalled then
+        HookOn = true
+        HudState.HitNote = "Hit: hook da co, cho game tu danh..."
+        return
+    end
+    local old
+    local function hookFn(self, ...)
+        if getnamecallmethod() == "FireServer" and typeof(self) == "Instance"
+            and string.find(self.Name, "RegisterHit", 1, true)
+            and not (hasFn(checkcaller) and checkcaller()) then
+            local args = table.pack(...)
+            local f = env.MokoginhOnHit
+            if f and env.MokoginhKaitun and env.MokoginhKaitun.Running then f(args) end
+            return old(self, table.unpack(args, 1, args.n))
+        end
+        return old(self, ...)
+    end
+    old = hookmetamethod(game, "__namecall", hasFn(newcclosure) and newcclosure(hookFn) or hookFn)
+    env.MokoginhHitHookInstalled = true
+    HookOn = true
+    HudState.HitNote = "Hit: hook OK, cho game tu danh..."
+end
+if CFG.ExtendHits then pcall(installHitExtender) end
 
 local lastAtk = 0
 local function fastAttack(char)
     if not char or dialogOpen or os.clock() - lastAtk < CFG.AttackInterval then return end
     lastAtk = os.clock()
 
-    if EngageState and EngageState.Matcher then
-    pcall(netAttack, char, EngageState.Matcher)
-end
+    -- Du phong tu gui chi chay khi game KHONG tu danh (neu hook dang thay game gui RegisterHit thi thoi, tranh ban bi bop toc do)
+    local gameAttacking = HookOn and os.clock() - LastRealHit < 2
+    if CFG.UseNetAttack and not gameAttacking and EngageState and EngageState.Matcher then
+        pcall(netAttack, char, EngageState.Matcher)
+    end
 
     for _, child in ipairs(char:GetChildren()) do
         if child:IsA("Tool") then
@@ -1007,13 +1174,15 @@ local function findSpawnPos(mobNames)
 end
 
 -- Keo moi quai khop `matcher` trong ban kinh ve ngay duoi chan nhan vat (de don danh trung ca dam)
+local lockedMobs = setmetatable({}, { __mode = "k" })
 local function bringMobs(state, matcher)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies then return end
     local root = state.RootPart
     local drop = CFG.BringDrop
     if CFG.LowLevelGodsGuard and (getPlayerLevel() or 9999) < CFG.LowLevelMax then drop = CFG.BringDropLowLevel end
-    local target = root.CFrame * CFrame.new(0, -drop, 0)
+    -- Diem gom co dinh: 4-6 stud truoc mat va thap hon nhan vat mot doan; tat ca quai cung chui vao 1 diem
+    local target = root.CFrame * CFrame.new(0, -drop, -CFG.BringForward)
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
@@ -1021,10 +1190,38 @@ local function bringMobs(state, matcher)
             if mRoot and mHum and mHum.Health > 0
                 and (mRoot.Position - root.Position).Magnitude <= CFG.BringRadius then
                 pcall(function()
-                    mRoot.CanCollide = false
-                    mRoot.AssemblyLinearVelocity = Vector3.zero
+                    -- Lan dau gap quai: tat va cham cho moi BasePart, khoa di chuyen (khong bi day lech/chay lai)
+                    if not lockedMobs[mob] then
+                        lockedMobs[mob] = true
+                        for _, d in ipairs(mob:GetDescendants()) do
+                            if d:IsA("BasePart") then d.CanCollide = false end
+                        end
+                        mHum.PlatformStand = true
+                        mHum.JumpPower = 0
+                        if CFG.HitboxSize and CFG.HitboxSize > 0 then
+                            mRoot.Size = Vector3.new(CFG.HitboxSize, CFG.HitboxSize, CFG.HitboxSize)
+                            mRoot.Transparency = 0.9
+                        end
+                        -- Gom lan dau: dua quai xa vao gan truoc, sau do luc hut lo phan con lai
+                        if (mRoot.Position - target.Position).Magnitude > 60 then mRoot.CFrame = target end
+                    end
+                    mRoot.AssemblyAngularVelocity = Vector3.zero
                     mHum.WalkSpeed = 0
-                    mRoot.CFrame = target
+                    if CFG.BringMethod == "BodyPosition" then
+                        local bp = mRoot:FindFirstChild("MokoginhBP")
+                        if not bp then
+                            bp = Instance.new("BodyPosition")
+                            bp.Name = "MokoginhBP"
+                            bp.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+                            bp.P = 40000
+                            bp.D = 2500
+                            bp.Parent = mRoot
+                        end
+                        bp.Position = target.Position
+                    else
+                        mRoot.AssemblyLinearVelocity = Vector3.zero
+                        mRoot.CFrame = target
+                    end
                 end)
             end
         end
@@ -1757,7 +1954,9 @@ local function setupStatusHud()
                         HudState.MeleeNote,
                         HudState.MeleeProgress,
                         HudState.StatNote .. (HudState.NetNote and (" | " .. HudState.NetNote) or "")
-                            .. (HudState.CodeNote and ("\n" .. HudState.CodeNote) or ""),
+                            .. (HudState.HitNote and ("\n" .. HudState.HitNote) or "")
+                            .. (HudState.CodeNote and ("\n" .. HudState.CodeNote) or "")
+                            .. (HudState.CapNote and ("\n" .. HudState.CapNote) or ""),
                         HudState.FruitNote .. (HudState.FruitDiag ~= "" and (" | " .. HudState.FruitDiag) or "")
                     )
                     -- Thu gon khung theo dung noi dung (khong de khoang trong o duoi)
@@ -1979,4 +2178,39 @@ function Kaitun.Stop()
     local _, root = getCharParts()
     if root then setHover(root, false) end
     if hudGui then pcall(function() hudGui:Destroy() end) end
+    for mob in pairs(lockedMobs) do
+        pcall(function()
+            local r = mob:FindFirstChild("HumanoidRootPart")
+            local bp = r and r:FindFirstChild("MokoginhBP")
+            if bp then bp:Destroy() end
+        end)
+    end
+end
+
+end, function(e)
+    return tostring(e) .. " | " .. string.sub(tostring(debug.traceback()), 1, 400)
+end)
+
+if not __MK_OK then
+    warn("[Mokoginh] LOI TAI SCRIPT:", __MK_ERR)
+    pcall(function()
+        local lp = game:GetService("Players").LocalPlayer
+        local pg = lp:WaitForChild("PlayerGui", 10)
+        local sg = Instance.new("ScreenGui")
+        sg.Name = "MokoginhLoiTai"
+        sg.ResetOnSpawn = false
+        sg.Parent = pg
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(0.9, 0, 0, 140)
+        lbl.Position = UDim2.new(0.05, 0, 0, 40)
+        lbl.BackgroundColor3 = Color3.fromRGB(120, 0, 0)
+        lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        lbl.TextWrapped = true
+        lbl.TextSize = 12
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.TextYAlignment = Enum.TextYAlignment.Top
+        lbl.Text = "MOKOGINH LOI TAI SCRIPT (chup man hinh nay gui lai):\n" .. tostring(__MK_ERR)
+        lbl.Parent = sg
+    end)
 end
