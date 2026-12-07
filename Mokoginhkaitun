@@ -41,8 +41,9 @@ local CFG = {
     FarmOffsetY = 20.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
     BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
-    BringDrop = 4.0,         -- quai bi keo nam duoi nhan vat bao nhieu stud
-    AttackRange = 24,
+    BringDrop = 14.0,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
+    BringDropLowLevel = 20.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
+    AttackRange = 28,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
     SmoothFly = true,         -- bay bang van toc (muot). Neu bi ket/khong bay duoc thi dat false de dung dich CFrame
@@ -874,7 +875,11 @@ local function netAttack(char, matcher)
     end
     if #list == 0 then return end
     NetRes.Attack:FireServer(0)
-    NetRes.Hit:FireServer(headPart, list)
+    -- Video cho thay gui ca danh sach thi chi trung 1 con: gui rieng tung con (toi da 6 con moi nhip)
+    for i, entry in ipairs(list) do
+        if i > 6 then break end
+        NetRes.Hit:FireServer(entry[2], { entry })
+    end
     NetFires = NetFires + 1
     HudState.NetNote = "Net: da gui " .. NetFires .. " lan danh"
 end
@@ -986,7 +991,9 @@ local function bringMobs(state, matcher)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies then return end
     local root = state.RootPart
-    local target = root.CFrame * CFrame.new(0, -CFG.BringDrop, -3)
+    local drop = CFG.BringDrop
+    if CFG.LowLevelGodsGuard and (getPlayerLevel() or 9999) < CFG.LowLevelMax then drop = CFG.BringDropLowLevel end
+    local target = root.CFrame * CFrame.new(0, -drop, 0)
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
