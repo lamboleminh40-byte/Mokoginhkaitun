@@ -62,7 +62,8 @@ local CFG = {
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
     UseNetAttack = true,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
-    AttackInterval = 0.15,   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
+    AutoHaki = true,          -- tu bat Haki vu trang (Buso)
+    AttackInterval = 0.05,   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
     BossWaitSeconds = 25,     -- boss khong co trong server: cho bao lau roi doi server
     HopCooldown = 45,         -- toi thieu giua 2 lan doi server
     AutoQuest = true,        -- false = chi danh quai, khong nhan quest (mastery khong can quest)
@@ -109,7 +110,8 @@ local QuestData = {
     { Sea = 1, MinLv = 10, MaxLv = 14, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 2, MobName = "Trainee", MobKeywords = { "trainee" }, MobPos = Vector3.new(-2700, 25, 2100) },
     { Sea = 1, MinLv = 15, MaxLv = 29, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 1, MobName = "Monkey", MobKeywords = { "monkey" }, MobPos = Vector3.new(-1490, 40, 35) },
     { Sea = 1, MinLv = 30, MaxLv = 59, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 2, MobName = "Gorilla", MobKeywords = { "gorilla" }, MobPos = Vector3.new(-1235, 90, -485) },
-    { Sea = 1, MinLv = 60, MaxLv = 89, NpcPos = Vector3.new(944, 15, 4373), QuestName = "DesertQuest", QuestLine = 1, MobName = "Desert Bandit", MobKeywords = { "desert bandit", "bandit" }, MobPos = Vector3.new(932, 7, 4484) },
+    { Sea = 1, MinLv = 60, MaxLv = 74, NpcPos = Vector3.new(944, 15, 4373), QuestName = "DesertQuest", QuestLine = 1, MobName = "Desert Bandit", MobKeywords = { "desert bandit", "bandit" }, MobPos = Vector3.new(932, 7, 4484) },
+    { Sea = 1, MinLv = 75, MaxLv = 89, NpcPos = Vector3.new(944, 15, 4373), QuestName = "DesertQuest", QuestLine = 2, MobName = "Desert Officer", MobKeywords = { "desert officer", "officer" }, MobPos = Vector3.new(1617, 7, 4413) },
     { Sea = 1, MinLv = 90, MaxLv = 249, NpcPos = Vector3.new(1382, 87, -1298), QuestName = "FrozenQuest", QuestLine = 1, MobName = "Snow Bandit", MobKeywords = { "snow bandit" }, MobPos = Vector3.new(1355, 87, -1325) },
     { Sea = 1, MinLv = 250, MaxLv = 624, NpcPos = Vector3.new(-4840, 718, -2620), QuestName = "SkyExp1Quest", QuestLine = 1, MobName = "God's Guard", MobKeywords = { "god's guard", "guard" }, MobPos = Vector3.new(-4720, 845, -1935) },
     { Sea = 1, MinLv = 625, MaxLv = 699, NpcPos = Vector3.new(-7858, 5545, -381), QuestName = "FountainQuest", QuestLine = 1, MobName = "Galley Pirate", MobKeywords = { "galley pirate", "pirate" }, MobPos = Vector3.new(-5580, 75, 4460) },
@@ -566,7 +568,7 @@ local function savePlan()
         return HttpService:JSONEncode({
             Progress = Plan.Progress, Fail = Plan.Fail, LastTravel = Plan.LastTravel,
             Goal = Plan.Goal, FarmSea = Plan.FarmSea, GoalBlockedUntil = Plan.GoalBlockedUntil,
-            Redeemed = Plan.Redeemed
+            Redeemed = Plan.Redeemed, QuestKey = Plan.QuestKey
         })
     end)
     if not okEnc then return end
@@ -598,6 +600,7 @@ local function loadPlan()
             Plan.FarmSea = tonumber(t.FarmSea)
             Plan.GoalBlockedUntil = tonumber(t.GoalBlockedUntil) or 0
             if type(t.Redeemed) == "table" then Plan.Redeemed = t.Redeemed end
+            if type(t.QuestKey) == "string" then Plan.QuestKey = t.QuestKey end
         end
     end)
 end
@@ -1917,6 +1920,19 @@ local function cycle()
         return
     end
 
+    -- Doi quest (vd Lv75 chuyen tu Desert Bandit sang Desert Officer): bo quest cu roi nhan quest dung cap
+    local questKey = quest.QuestName .. ":" .. tostring(quest.QuestLine)
+    if CFG.AutoQuest and Plan.QuestKey ~= questKey then
+        if Plan.QuestKey ~= nil or hasQuestActive() then
+            local commF = getCommF()
+            if commF and hasQuestActive() then pcall(function() commF:InvokeServer("AbandonQuest") end) end
+            task.wait(0.6)
+        end
+        Plan.QuestKey = questKey
+        savePlan()
+        questMissCount = 4
+    end
+
     if CFG.AutoQuest and not hasQuestActive() then
         questMissCount = questMissCount + 1
         if questMissCount >= 4 then   -- chong nhap nhay: phai thieu quest vai vong lien tiep moi di nhan
@@ -1948,6 +1964,24 @@ local function cycle()
         end
     end
 end
+
+-- Bat Haki vu trang (Buso) MOT LAN luc vao game (neu chua bat)
+task.spawn(function()
+    if not CFG.AutoHaki then return end
+    for _ = 1, 20 do   -- cho nhan vat vao game (toi da ~60 giay), kiem tra 1 lan roi thoi
+        task.wait(3)
+        local ch = LocalPlayer.Character
+        if ch and ch:FindFirstChild("HumanoidRootPart") then
+            pcall(function()
+                if not ch:FindFirstChild("HasBuso") then
+                    local commF = getCommF()
+                    if commF then commF:InvokeServer("Buso") end
+                end
+            end)
+            return
+        end
+    end
+end)
 
 task.spawn(function()
     ensurePiratesTeam()
