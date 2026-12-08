@@ -84,6 +84,8 @@ local CFG = {
     LowLevelGodsGuard = true,
     LowLevelMax = 80,
     GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),   -- bai God's Guard (toa do nho tu cac script khac, chua xac minh)
+    SingleTarget = false,     -- true = chi keo/danh con gan nhat, ha xong moi sang con khac
+    SweepMode = true,         -- gom ca dam, moi nhip danh MOT con theo vong (con 1, 2, 3...), keo lai lien tuc, het vong lai bat dau
     ExtendHits = true,        -- chan RegisterHit that cua game va them ca dam quai (can hookmetamethod)
     BringMethod = "CFrame",   -- "CFrame" (mac dinh, da thay quai ve sat) hoac "BodyPosition" (thu nghiem: tren may ban quai khong chiu bi keo)
     HitboxSize = 30,          -- phong to hitbox quai (stud), 0 = tat
@@ -882,7 +884,7 @@ end
 -- ================== TAN CONG ==================
 -- Danh qua remote cua game (ReplicatedStorage.Modules.Net["RE/RegisterAttack"/"RE/RegisterHit"]).
 -- Ten/doi so lay tu cac script khac, CHUA xac minh voi ban game cua ban: moi lenh deu pcall.
-local EngageState = { Matcher = nil, At = 0 }
+local EngageState = { Matcher = nil, At = 0, Target = nil }
 local NetRes = nil
 local NetFires = 0
 local NetRot = 0
@@ -902,8 +904,9 @@ local function netAttack(char, matcher)
     local enemies = workspace:FindFirstChild("Enemies")
     if not root or not enemies then return end
     local list, headPart = {}, nil
+    local only = CFG.SingleTarget and EngageState.Target or nil
     for _, mob in ipairs(enemies:GetChildren()) do
-        if matcher(mob.Name) then
+        if matcher(mob.Name) and (not only or mob == only) then
             local r = mob:FindFirstChild("HumanoidRootPart")
             local h = mob:FindFirstChildOfClass("Humanoid")
             if r and h and h.Health > 0 and (r.Position - root.Position).Magnitude <= 60 then
@@ -922,6 +925,7 @@ local function netAttack(char, matcher)
         table.insert(rotated, list[((NetRot - 1 + i) % #list) + 1])
     end
     NetRes.Attack:FireServer(0)
+    if CFG.SweepMode then rotated = { rotated[1] } end
     NetRes.Hit:FireServer(rotated[1][2], rotated)
     local sent = #rotated
     NetFires = NetFires + 1
@@ -935,6 +939,7 @@ end
 local HitState = { On = false, Last = 0, HitTpl = nil, AtkTpl = nil, HitRemote = nil, AtkRemote = nil, Replay = nil }
 do
     local RealHits, Extra, Replayed = 0, 0, 0
+    local sweepIdx = 0
     local sampleText = ""
 
     local function describe(v, depth)
@@ -976,9 +981,10 @@ do
         local out = {}
         local enemies = workspace:FindFirstChild("Enemies")
         if not enemies then return out end
+        local only = CFG.SingleTarget and EngageState.Target or nil
         for _, mob in ipairs(enemies:GetChildren()) do
             if #out >= limit then break end
-            if matcher(mob.Name) then
+            if matcher(mob.Name) and (not only or mob == only) then
                 local r = mob:FindFirstChild("HumanoidRootPart")
                 local h = mob:FindFirstChildOfClass("Humanoid")
                 if r and h and h.Health > 0 and (r.Position - root.Position).Magnitude <= 60 then
@@ -1042,7 +1048,14 @@ do
         local mobs = liveMobs(matcher, root, 8)
         if #mobs == 0 then return true end
         local entries = {}
-        for _, m in ipairs(mobs) do table.insert(entries, mkEntry(sample, m.mob, m.part)) end
+        if CFG.SweepMode then
+            sweepIdx = (sweepIdx % #mobs) + 1
+            local m = mobs[sweepIdx]
+            entries = { mkEntry(sample, m.mob, m.part) }
+            mobs = { m }
+        else
+            for _, m in ipairs(mobs) do table.insert(entries, mkEntry(sample, m.mob, m.part)) end
+        end
         local newArgs = { n = tpl.n }
         for i = 1, tpl.n do newArgs[i] = tpl[i] end
         newArgs[ti] = entries
@@ -1230,8 +1243,9 @@ local function bringMobs(state, matcher)
     local drop = CFG.BringDrop
     if CFG.LowLevelGodsGuard and (getPlayerLevel() or 9999) < CFG.LowLevelMax then drop = CFG.BringDropLowLevel end
     local target = root.CFrame * CFrame.new(0, -drop, 0)
+    local only = CFG.SingleTarget and EngageState.Target or nil
     for _, mob in ipairs(enemies:GetChildren()) do
-        if matcher(mob.Name) then
+        if matcher(mob.Name) and (not only or mob == only) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local mHum = mob:FindFirstChildOfClass("Humanoid")
             if mRoot and mHum and mHum.Health > 0
@@ -1301,6 +1315,7 @@ local function engage(state, mob, mRoot, matcher)
     setHud("Dang danh", mob.Name, dist)
     -- Luong rieng (ben duoi) lo viec keo quai + danh lien tuc moi Heartbeat
     EngageState.Matcher = matcher
+    EngageState.Target = mob
     EngageState.At = os.clock()
     if dist <= CFG.AttackRange then
         fastAttack(state.Character)
