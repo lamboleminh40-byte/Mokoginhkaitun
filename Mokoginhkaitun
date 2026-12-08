@@ -24,7 +24,7 @@ task.spawn(function()
         l.TextColor3 = Color3.fromRGB(255, 255, 255)
         l.Font = Enum.Font.GothamBold
         l.TextSize = 12
-        l.Text = "Mokoginh [ban 08-12-l]: da tai script..."
+        l.Text = "Mokoginh [ban 08-12-m]: da tai script..."
         l.Parent = sg
         task.wait(6)
         sg:Destroy()
@@ -967,6 +967,7 @@ end
 --  (1) mo rong lenh game tu gui: them ca dam quai vao danh sach muc tieu;
 --  (2) khi bot tu danh: gui lai dung mau da hoc (dung dinh dang/doi so cua game) nhung voi ca dam quai.
 -- Toan bo nam trong khoi do...end rieng va pcall: loi thi bo qua, khong anh huong phan con lai.
+local HIT_FILE = "Mokoginh_hit_" .. tostring(LocalPlayer.UserId) .. ".json"
 local HitState = { On = false, Last = 0, HitTpl = nil, AtkTpl = nil, HitRemote = nil, AtkRemote = nil, Replay = nil }
 do
     local RealHits, Extra, Replayed = 0, 0, 0
@@ -1090,7 +1091,8 @@ do
         for i = 1, tpl.n do newArgs[i] = tpl[i] end
         newArgs[ti] = others
         if typeof(newArgs[1]) == "Instance" then newArgs[1] = main.part end
-        if atk and atkR then pcall(function() atkR:FireServer(table.unpack(atk, 1, atk.n)) end) end
+        if atk and atkR then pcall(function() atkR:FireServer(table.unpack(atk, 1, atk.n)) end)
+        elseif atkR then pcall(function() atkR:FireServer(0) end) end
         hitR:FireServer(table.unpack(newArgs, 1, newArgs.n))
         Replayed = Replayed + 1
         HudState.HitNote = string.format("Hit: gui theo mau %d lan (1 chinh + %d con khac/nhip) | mau: %s", Replayed, #others, sampleText)
@@ -1111,6 +1113,19 @@ do
             local copy = { n = args.n }
             for i = 1, args.n do copy[i] = args[i] end
             HitState.HitTpl, HitState.HitRemote = copy, remote
+            -- Luu hinh dang + cac doi so chuoi (ma hash) de lan sau dung ngay, khong can bam man hinh
+            pcall(function()
+                local strs = {}
+                for i = 1, args.n do
+                    if type(args[i]) == "string" then strs[tostring(i)] = args[i] end
+                end
+                local enc = HttpService:JSONEncode({ n = args.n, ti = ti, strs = strs })
+                if enc ~= env.MokoginhHitSaved then
+                    env.MokoginhHitSaved = enc
+                    env.MokoginhHitMem = enc
+                    if CAN_PERSIST then writefile(HIT_FILE, enc) end
+                end
+            end)
         end
         local text = ""
         pcall(function()
@@ -1125,6 +1140,25 @@ do
             HudState.HitNote = string.format("Hit: da hoc mau (game danh %d lan, them %d con) | mau: %s", RealHits, Extra, sampleText)
         end
     end
+
+    -- Dung mau da luu tu lan truoc (neu co) lam mau tam; khi game tu danh thi hook se thay bang mau that
+    pcall(function()
+        local raw = env.MokoginhHitMem
+        if not raw and CAN_PERSIST and fileExists(HIT_FILE) then raw = readfile(HIT_FILE) end
+        if type(raw) ~= "string" or raw == "" then return end
+        local d = HttpService:JSONDecode(raw)
+        local m = ReplicatedStorage:FindFirstChild("Modules")
+        local net = m and m:FindFirstChild("Net")
+        local hitR = net and net:FindFirstChild("RE/RegisterHit")
+        if type(d) ~= "table" or not hitR or not d.n or not d.ti then return end
+        local tpl = { n = d.n }
+        tpl[1] = workspace -- cho giu cho, Replay se thay bang phan dau quai that
+        for k, s in pairs(d.strs or {}) do tpl[tonumber(k)] = s end
+        tpl[d.ti] = {}
+        HitState.HitTpl, HitState.HitRemote = tpl, hitR
+        HitState.AtkRemote = net:FindFirstChild("RE/RegisterAttack")
+        HudState.HitNote = "Hit: dung mau da luu (khong can bam man hinh)"
+    end)
 
     if CFG.ExtendHits and hasFn(hookmetamethod) and hasFn(getnamecallmethod) then
         -- Cai hook tre 8 giay: script/HUD len truoc, neu hook gay loi thi van thay HUD de biet
@@ -1158,7 +1192,7 @@ do
 end
 
 local lastLearnClick = 0
-local learnClicks = 0 -- toi da 3 lan bam hoc mau, sau do thoi (khong click lien tuc)
+local learnClicks = 0 -- toi da 6 lan bam hoc mau, sau do thoi (khong click lien tuc)
 local lastAtk = 0
 local function fastAttack(char)
     if not char or dialogOpen or os.clock() - lastAtk < CFG.AttackInterval then return end
@@ -1166,7 +1200,7 @@ local function fastAttack(char)
 
     -- Chua hoc duoc mau lenh danh that: tu bam man hinh vai lan (1 lan/giay) de game gui RegisterHit, hook se hoc mau. Hoc xong thi thoi.
     if HitState.On and not HitState.HitTpl and VirtualInputManager and not dialogOpen
-        and os.clock() - lastLearnClick > 1.0 and learnClicks < 3 and EngageState.Matcher then
+        and os.clock() - lastLearnClick > 2.0 and learnClicks < 6 and EngageState.Matcher then
         lastLearnClick = os.clock()
         learnClicks = learnClicks + 1
         pcall(function()
