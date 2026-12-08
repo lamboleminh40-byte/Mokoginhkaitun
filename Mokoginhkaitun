@@ -24,7 +24,7 @@ task.spawn(function()
         l.TextColor3 = Color3.fromRGB(255, 255, 255)
         l.Font = Enum.Font.GothamBold
         l.TextSize = 12
-        l.Text = "Mokoginh [ban 08-12-c]: da tai script..."
+        l.Text = "Mokoginh [ban 08-12-e]: da tai script..."
         l.Parent = sg
         task.wait(6)
         sg:Destroy()
@@ -941,6 +941,7 @@ do
     local RealHits, Extra, Replayed = 0, 0, 0
     local sweepIdx = 0
     local sampleText = ""
+    local lastShown = ""
 
     local function describe(v, depth)
         depth = depth or 0
@@ -1080,14 +1081,24 @@ do
             return
         end
         RealHits = RealHits + 1
-        HitState.HitTpl, HitState.HitRemote = args, remote
+        local ti = findTargetsIndex(args)
+        local hasTargets = ti ~= nil and type(args[ti]) == "table" and args[ti][1] ~= nil
+        local text = ""
         pcall(function()
             local parts = {}
             for i = 1, args.n do table.insert(parts, "[" .. i .. "]" .. describe(args[i])) end
-            sampleText = string.sub(table.concat(parts, " "), 1, 150)
+            text = string.sub(table.concat(parts, " "), 1, 150)
         end)
+        -- Chi giu lam mau khi lenh co danh sach muc tieu (danh trung quai that); lenh danh vao dat/may bo qua
+        if hasTargets then
+            HitState.HitTpl, HitState.HitRemote = args, remote
+            sampleText = "(trung quai) " .. text
+        elseif sampleText == "" then
+            sampleText = "(khong co quai) " .. text
+        end
         pcall(extend, args)
-        if RealHits % 10 == 1 then
+        if sampleText ~= lastShown then
+            lastShown = sampleText
             HudState.HitNote = string.format("Hit: game tu danh %d lan, them %d quai | mau: %s", RealHits, Extra, sampleText)
         end
     end
@@ -1242,7 +1253,8 @@ local function bringMobs(state, matcher)
     local root = state.RootPart
     local drop = CFG.BringDrop
     if CFG.LowLevelGodsGuard and (getPlayerLevel() or 9999) < CFG.LowLevelMax then drop = CFG.BringDropLowLevel end
-    local target = root.CFrame * CFrame.new(0, -drop, 0)
+    -- Chi lay vi tri (khong lay huong xoay) de quai khong xoay theo nhan vat
+    local target = CFrame.new(root.Position + Vector3.new(0, -drop, 0))
     local only = CFG.SingleTarget and EngageState.Target or nil
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) and (not only or mob == only) then
@@ -1325,7 +1337,7 @@ end
 -- Luong keo quai + danh chay rieng: vong lap chinh chi chay ~4 lan/giay nen quai kip chay lai va
 -- danh bi cham. Luong nay giu quai dinh duoi chan va danh moi CFG.AttackInterval giay.
 task.spawn(function()
-    local lastTick = 0
+    local lastTick, lastDiag = 0, 0
     while Kaitun.Running do
         RunService.Heartbeat:Wait()
         -- Gioi han ~20 lan/giay: quet Enemies moi khung hinh la nguyen nhan gay lag tren dien thoai
@@ -1337,6 +1349,25 @@ task.spawn(function()
             if root then
                 pcall(bringMobs, { RootPart = root }, EngageState.Matcher)
                 pcall(fastAttack, char)
+                -- Chan doan: mau + khoang cach tung quai gan nhan vat (cap nhat 2 lan/giay)
+                if os.clock() - lastDiag > 0.5 then
+                    lastDiag = os.clock()
+                    pcall(function()
+                        local en = workspace:FindFirstChild("Enemies")
+                        local parts = {}
+                        for _, mob in ipairs(en and en:GetChildren() or {}) do
+                            if #parts >= 4 then break end
+                            if EngageState.Matcher(mob.Name) then
+                                local r = mob:FindFirstChild("HumanoidRootPart")
+                                local h = mob:FindFirstChildOfClass("Humanoid")
+                                if r and h and h.Health > 0 and (r.Position - root.Position).Magnitude <= 80 then
+                                    table.insert(parts, string.format("%d/%d@%dm", h.Health, h.MaxHealth, (r.Position - root.Position).Magnitude))
+                                end
+                            end
+                        end
+                        HudState.MobDiag = "Quai: " .. (#parts > 0 and table.concat(parts, "  ") or "khong co")
+                    end)
+                end
             end
         end
     end
@@ -2017,6 +2048,7 @@ local function setupStatusHud()
                         HudState.MeleeProgress,
                         HudState.StatNote .. (HudState.NetNote and (" | " .. HudState.NetNote) or "")
                             .. (HudState.HitNote and ("\n" .. HudState.HitNote) or "")
+                            .. (HudState.MobDiag and ("\n" .. HudState.MobDiag) or "")
                             .. (HudState.CodeNote and ("\n" .. HudState.CodeNote) or ""),
                         HudState.FruitNote .. (HudState.FruitDiag ~= "" and (" | " .. HudState.FruitDiag) or "")
                     )
