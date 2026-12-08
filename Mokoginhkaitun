@@ -24,7 +24,7 @@ task.spawn(function()
         l.TextColor3 = Color3.fromRGB(255, 255, 255)
         l.Font = Enum.Font.GothamBold
         l.TextSize = 12
-        l.Text = "Mokoginh: da tai script..."
+        l.Text = "Mokoginh [ban 08-12-c]: da tai script..."
         l.Parent = sg
         task.wait(6)
         sg:Destroy()
