@@ -24,7 +24,7 @@ task.spawn(function()
         l.TextColor3 = Color3.fromRGB(255, 255, 255)
         l.Font = Enum.Font.GothamBold
         l.TextSize = 12
-        l.Text = "Mokoginh [ban 08-12-f]: da tai script..."
+        l.Text = "Mokoginh [ban 08-12-g]: da tai script..."
         l.Parent = sg
         task.wait(6)
         sg:Destroy()
@@ -888,6 +888,8 @@ local EngageState = { Matcher = nil, At = 0, Target = nil }
 local NetRes = nil
 local NetFires = 0
 local NetRot = 0
+local NetFmt, NetFmtStart, NetScore, NetLocked, NetFails = 1, 0, 0, false, 0
+local NetLastHp = setmetatable({}, { __mode = "k" })
 local function netAttack(char, matcher)
     if NetRes == nil then
         NetRes = false
@@ -917,19 +919,49 @@ local function netAttack(char, matcher)
         end
     end
     if #list == 0 then return end
-    -- 2 lenh moi nhip (RegisterAttack + RegisterHit). Server chi tinh sat thuong cho con dau danh sach
-    -- moi nhip nen xoay con dau de lan luot ca dam deu bi danh (gui nhieu lenh moi nhip gay lag va bi server bo qua).
-    NetRot = (NetRot % #list) + 1
-    local rotated = {}
-    for i = 0, #list - 1 do
-        table.insert(rotated, list[((NetRot - 1 + i) % #list) + 1])
+
+    -- Tu do dinh dang lenh: thu lan luot 4 kieu RegisterHit, kieu nao lam MAT MAU con quai KHAC con dang bi Activate danh
+    -- thi khoa kieu do. (Activate co the da danh con gan nhat nen chi tinh sat thuong len cac con con lai.)
+    local now = os.clock()
+    local target = EngageState.Target
+    if NetFmtStart == 0 then NetFmtStart = now end
+    for _, e in ipairs(list) do
+        local h = e[1]:FindFirstChildOfClass("Humanoid")
+        local prev = NetLastHp[e[1]]
+        if h and prev and h.Health < prev and e[1] ~= target then NetScore = NetScore + (prev - h.Health) end
+        if h then NetLastHp[e[1]] = h.Health end
     end
+    if not NetLocked and now - NetFmtStart > 3.5 then
+        if NetScore > 0 then
+            NetLocked = true
+            HudState.NetNote = string.format("Net: KHOA dinh dang %d (lam mat mau con khac)", NetFmt)
+        else
+            NetFmt = (NetFmt % 4) + 1
+            NetFmtStart = now
+            NetFails = NetFails + 1
+        end
+    end
+
+    NetRot = (NetRot % #list) + 1
+    local pick = list[NetRot]
+    -- uu tien con KHONG phai muc tieu Activate de do duoc dinh dang dung
+    if not NetLocked and #list > 1 and pick[1] == target then pick = list[(NetRot % #list) + 1] end
+    local mob, part = pick[1], pick[2]
+
     NetRes.Attack:FireServer(0)
-    if CFG.SweepMode then rotated = { rotated[1] } end
-    NetRes.Hit:FireServer(rotated[1][2], rotated)
-    local sent = #rotated
+    if NetFmt == 1 then
+        NetRes.Hit:FireServer(part, { { mob, part } })
+    elseif NetFmt == 2 then
+        NetRes.Hit:FireServer(part)
+    elseif NetFmt == 3 then
+        NetRes.Hit:FireServer(part, { mob })
+    else
+        NetRes.Hit:FireServer(part, { part })
+    end
     NetFires = NetFires + 1
-    HudState.NetNote = string.format("Net: %d lan, %d quai/nhip", NetFires, sent)
+    if not NetLocked then
+        HudState.NetNote = string.format("Net: thu dinh dang %d/4 (diem %d, da doi %d lan)", NetFmt, math.floor(NetScore), NetFails)
+    end
 end
 
 -- Hoc lenh danh THAT cua game (RegisterAttack/RegisterHit) tu lan ban danh tay dau tien, roi:
