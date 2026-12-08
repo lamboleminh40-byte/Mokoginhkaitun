@@ -40,10 +40,11 @@ local CFG = {
     FlySpeed = 300,
     FarmOffsetY = 14.5,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
-    BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
-    BringForward = 2.5,      -- lech quai ra phia truoc nhan vat (stud), cung mot diem cho ca dam
+    BringRadius = 250,       -- keo quai trong ban kinh nay ve cum quanh quai muc tieu
+    BringForward = 2.5,      -- lech cum quai ra phia truoc nhan vat (stud)
     BringDrop = 13.5,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
     BringDropLowLevel = 13.5,-- nhu tren nhung khi level thap (de chet 1-2 don)
+    SpreadRadius = 5.5,      -- ban kinh rai nhe quanh tam cum (stud) de danh lay lan khong chong khit 1 diem
     AttackRange = 28,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
@@ -1208,7 +1209,7 @@ local function pickSpawnSpot(quest, rootPos)
     return findFallbackSpotInMap(quest), "bang"
 end
 
--- Keo moi quai khop `matcher` trong ban kinh ve ngay duoi chan nhan vat (de don danh trung ca dam)
+-- Keo moi quai khop `matcher` trong ban kinh ve cum quanh diem danh (de don danh/lan trung ca dam)
 -- Giu quyen vat ly cua quai gan nhan vat (neu executor ho tro), de luc keo quai khong bi server day nguoc
 local lockedMobs = setmetatable({}, { __mode = "k" })
 local lastSimSet = -100
@@ -1225,8 +1226,8 @@ local function boostSimulation()
     end)
 end
 
--- Gom TAT CA quai ve CUNG MOT DIEM (duoi chan, hoi lech ra phia truoc) de don danh/ky nang vung quet trung ca dam.
--- Chi dat vi tri (khong xoay theo nhan vat) nen quai khong bi xoay/giat theo huong nhin.
+-- Gom quai ve cum quanh tam (duoi chan, hoi lech ra phia truoc) co do gian nhe quanh tam de danh lay lan
+-- ma khong ep chong khit 1 diem hay xoay theo huong nhin.
 local function bringMobs(state, matcher)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies then return end
@@ -1238,13 +1239,19 @@ local function bringMobs(state, matcher)
     local flat = Vector3.new(look.X, 0, look.Z)
     if flat.Magnitude > 0.01 then flat = flat.Unit * (CFG.BringForward or 0) else flat = Vector3.zero end
     local clusterCenter = root.Position + Vector3.new(0, -drop, 0) + flat
-    local target = CFrame.new(clusterCenter)
+    local spreadR = CFG.SpreadRadius or 5.5
+    local idx = 0
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local mHum = mob:FindFirstChildOfClass("Humanoid")
             if mRoot and mHum and mHum.Health > 0
                 and (mRoot.Position - root.Position).Magnitude <= CFG.BringRadius then
+                idx = idx + 1
+                local angle = idx * 2.3999632
+                local rDist = math.min(spreadR, math.sqrt(idx) * 1.45)
+                local offset = Vector3.new(math.cos(angle) * rDist, 0, math.sin(angle) * rDist)
+                local target = CFrame.new(clusterCenter + offset)
                 pcall(function()
                     if not lockedMobs[mob] then
                         lockedMobs[mob] = true
@@ -1268,7 +1275,7 @@ local function bringMobs(state, matcher)
     end
 end
 
--- Xa quai -> bay len tren bai quai. Gan quai -> dung yen tren cao, keo quai ve duoi chan, danh.
+-- Xa quai -> bay len tren bai quai. Gan quai -> dung yen tren cao, keo quai ve cum danh lay lan.
 local engageAnchor = nil   -- diem lo lung co dinh tren bai quai (khong bam theo quai bi keo -> khong troi len)
 
 local function engage(state, mob, mRoot, matcher)
@@ -1294,7 +1301,7 @@ local function engage(state, mob, mRoot, matcher)
     holdHere()
     if matcher then bringMobs(state, matcher) end
     local dist = (state.RootPart.Position - mRoot.Position).Magnitude
-    setHud("Dang danh", mob.Name, dist)
+    setHud("Dang danh lan", mob.Name, dist)
     -- Luong rieng (ben duoi) lo viec keo quai + danh lien tuc moi Heartbeat
     EngageState.Matcher = matcher
     EngageState.At = os.clock()
@@ -1304,7 +1311,7 @@ local function engage(state, mob, mRoot, matcher)
 end
 
 -- Luong keo quai + danh chay rieng: vong lap chinh chi chay ~4 lan/giay nen quai kip chay lai va
--- danh bi cham. Luong nay giu quai dinh duoi chan va danh moi CFG.AttackInterval giay.
+-- danh bi cham. Luong nay giu quai dinh cum danh lay lan va danh moi CFG.AttackInterval giay.
 task.spawn(function()
     local lastTick = 0
     while Kaitun.Running do
