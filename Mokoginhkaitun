@@ -1,4 +1,4 @@
--- [[ MOKOGINH KAITUN - ULTIMATE COMBO (isnetworkowner + BODY POSITION + HITBOX) ]] --
+-- [[ MOKOGINH KAITUN - FULL QUESTS + AUTO SABER & CDK ]] --
 if not game:IsLoaded() then game.Loaded:Wait() end
 
 local Players = game:GetService("Players")
@@ -19,12 +19,16 @@ local function track(conn) table.insert(Kaitun.Conns, conn); return conn end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 300,
-    FarmOffsetY = 20.0,      -- Bay cao 20 studs
-    BringRadius = 150,       -- Bán kính kéo quái
-    BringDrop = 10.0,        -- Kéo quái lơ lửng dưới chân 10 studs
+    FarmOffsetY = 20.0,      
+    BringRadius = 150,       
+    BringDrop = 10.0,        
     BringDropLowLevel = 10.0,
-    AttackRange = 80,        -- Tầm Hitbox rộng
+    AttackRange = 80,        
     LoopDelay = 0.25,
+    
+    AutoGetWeapons = true,   
+    LevelForSaber = 1000,    
+    LevelForCDK = 2200,      
     
     AutoRedeemCodes = true,
     RedeemResetCodes = false,   
@@ -65,26 +69,101 @@ local CFG = {
 }
 
 local SeaPlaceIds = { Sea1 = 2753915549, Sea2 = 4442272183, Sea3 = 7449423635 }
+
+-- [CẬP NHẬT] TOÀN BỘ QUEST CỦA 3 SEA
 local QuestData = {
-    { Sea = 1, MinLv = 1, MaxLv = 9, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 1, MobName = "Bandit", MobKeywords = { "bandit" }, MobPos = Vector3.new(1145, 17, 1630) },
-    { Sea = 1, MinLv = 10, MaxLv = 14, NpcPos = Vector3.new(1059, 16, 1546), QuestName = "BanditQuest1", QuestLine = 2, MobName = "Trainee", MobKeywords = { "trainee" }, MobPos = Vector3.new(-2700, 25, 2100) },
-    { Sea = 1, MinLv = 15, MaxLv = 29, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 1, MobName = "Monkey", MobKeywords = { "monkey" }, MobPos = Vector3.new(-1490, 40, 35) },
-    { Sea = 1, MinLv = 30, MaxLv = 59, NpcPos = Vector3.new(-1598, 36, 153), QuestName = "JungleQuest", QuestLine = 2, MobName = "Gorilla", MobKeywords = { "gorilla" }, MobPos = Vector3.new(-1235, 90, -485) },
-    { Sea = 1, MinLv = 60, MaxLv = 89, NpcPos = Vector3.new(944, 15, 4373), QuestName = "DesertQuest", QuestLine = 1, MobName = "Desert Bandit", MobKeywords = { "desert bandit", "bandit" }, MobPos = Vector3.new(932, 7, 4484) },
-    { Sea = 1, MinLv = 90, MaxLv = 249, NpcPos = Vector3.new(1382, 87, -1298), QuestName = "FrozenQuest", QuestLine = 1, MobName = "Snow Bandit", MobKeywords = { "snow bandit" }, MobPos = Vector3.new(1355, 87, -1325) },
-    { Sea = 1, MinLv = 250, MaxLv = 624, NpcPos = Vector3.new(-4840, 718, -2620), QuestName = "SkyExp1Quest", QuestLine = 1, MobName = "God's Guard", MobKeywords = { "god's guard", "guard" }, MobPos = Vector3.new(-4720, 845, -1935) },
-    { Sea = 1, MinLv = 625, MaxLv = 699, NpcPos = Vector3.new(-7858, 5545, -381), QuestName = "FountainQuest", QuestLine = 1, MobName = "Galley Pirate", MobKeywords = { "galley pirate", "pirate" }, MobPos = Vector3.new(-5580, 75, 4460) },
-    { Sea = 2, MinLv = 700, MaxLv = 724, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 1, MobName = "Raider", MobKeywords = { "raider" }, MobPos = Vector3.new(-746, 39, 2390) },
-    { Sea = 2, MinLv = 725, MaxLv = 874, NpcPos = Vector3.new(-427, 73, 1836), QuestName = "Area1Quest", QuestLine = 2, MobName = "Mercenary", MobKeywords = { "mercenary" }, MobPos = Vector3.new(-975, 73, 1420) },
-    { Sea = 2, MinLv = 875, MaxLv = 999, NpcPos = Vector3.new(638, 73, 918), QuestName = "IceSideQuest", QuestLine = 1, MobName = "Snow Trooper", MobKeywords = { "snow trooper", "trooper" }, MobPos = Vector3.new(550, 125, -1240) },
-    { Sea = 2, MinLv = 1000, MaxLv = 1424, NpcPos = Vector3.new(1380, 132, -132), QuestName = "ForgottenQuest", QuestLine = 1, MobName = "Forgotten Skeleton", MobKeywords = { "forgotten skeleton", "skeleton" }, MobPos = Vector3.new(1310, 132, -1330) },
-    { Sea = 2, MinLv = 1425, MaxLv = 3000, NpcPos = Vector3.new(-2440, 73, -3215), QuestName = "MiniSkyQuest", QuestLine = 1, MobName = "Dark Master", MobKeywords = { "dark master", "master" }, MobPos = Vector3.new(-2430, 130, -3330) },
-    { Sea = 3, MinLv = 1500, MaxLv = 1574, NpcPos = Vector3.new(-290, 45, 5580), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobKeywords = { "pirate millionaire", "millionaire" }, MobPos = Vector3.new(-290, 45, 5580) },
-    { Sea = 3, MinLv = 1575, MaxLv = 1699, NpcPos = Vector3.new(5700, 1020, -250), QuestName = "AmazonQuest", QuestLine = 1, MobName = "Dragon Crew Warrior", MobKeywords = { "dragon crew warrior", "warrior" }, MobPos = Vector3.new(5850, 1020, -480) },
-    { Sea = 3, MinLv = 1700, MaxLv = 1774, NpcPos = Vector3.new(2180, 30, -7120), QuestName = "GreatTreeQuest", QuestLine = 1, MobName = "Marine Commodore", MobKeywords = { "marine commodore", "commodore" }, MobPos = Vector3.new(2450, 75, -6780) },
-    { Sea = 3, MinLv = 1775, MaxLv = 1974, NpcPos = Vector3.new(-13280, 330, -7630), QuestName = "DeepJungleQuest", QuestLine = 1, MobName = "Fishman Raider", MobKeywords = { "fishman raider", "raider" }, MobPos = Vector3.new(-10500, 330, -8450) },
-    { Sea = 3, MinLv = 1975, MaxLv = 2074, NpcPos = Vector3.new(-5040, 315, -3150), QuestName = "CastleQuest", QuestLine = 1, MobName = "Royal Squad", MobKeywords = { "royal squad", "squad" }, MobPos = Vector3.new(-5200, 315, -3500) },
-    { Sea = 3, MinLv = 2075, MaxLv = 2199, NpcPos = Vector3.new(-9515, 140, 5520), QuestName = "HauntedQuest1", QuestLine = 1, MobName = "Reborn Skeleton", MobKeywords = { "reborn skeleton", "skeleton" }, MobPos = Vector3.new(-8760, 140, 6150) }
+    -- SEA 1
+    { Sea = 1, MinLv = 1, MaxLv = 9, NpcPos = Vector3.new(1045, 16, 1546), QuestName = "BanditQuest1", QuestLine = 1, MobName = "Bandit", MobKeywords = { "bandit" }, MobPos = Vector3.new(1145, 17, 1630) },
+    { Sea = 1, MinLv = 10, MaxLv = 14, NpcPos = Vector3.new(-1448, 67, 11), QuestName = "JungleQuest", QuestLine = 1, MobName = "Monkey", MobKeywords = { "monkey" }, MobPos = Vector3.new(-1490, 40, 35) },
+    { Sea = 1, MinLv = 15, MaxLv = 29, NpcPos = Vector3.new(-1448, 67, 11), QuestName = "JungleQuest", QuestLine = 2, MobName = "Gorilla", MobKeywords = { "gorilla" }, MobPos = Vector3.new(-1235, 90, -485) },
+    { Sea = 1, MinLv = 30, MaxLv = 39, NpcPos = Vector3.new(-1103, 13, 3896), QuestName = "BuggyQuest1", QuestLine = 1, MobName = "Pirate", MobKeywords = { "pirate" }, MobPos = Vector3.new(-1140, 14, 4322) },
+    { Sea = 1, MinLv = 40, MaxLv = 59, NpcPos = Vector3.new(-1103, 13, 3896), QuestName = "BuggyQuest1", QuestLine = 2, MobName = "Brute", MobKeywords = { "brute" }, MobPos = Vector3.new(-1140, 14, 4322) },
+    { Sea = 1, MinLv = 60, MaxLv = 74, NpcPos = Vector3.new(924, 6, 4481), QuestName = "DesertQuest", QuestLine = 1, MobName = "Desert Bandit", MobKeywords = { "desert bandit" }, MobPos = Vector3.new(932, 7, 4484) },
+    { Sea = 1, MinLv = 75, MaxLv = 89, NpcPos = Vector3.new(924, 6, 4481), QuestName = "DesertQuest", QuestLine = 2, MobName = "Desert Officer", MobKeywords = { "desert officer" }, MobPos = Vector3.new(1608, 8, 4371) },
+    { Sea = 1, MinLv = 90, MaxLv = 99, NpcPos = Vector3.new(1354, 87, -1393), QuestName = "SnowQuest", QuestLine = 1, MobName = "Snow Bandit", MobKeywords = { "snow bandit" }, MobPos = Vector3.new(1355, 87, -1325) },
+    { Sea = 1, MinLv = 100, MaxLv = 119, NpcPos = Vector3.new(1354, 87, -1393), QuestName = "SnowQuest", QuestLine = 2, MobName = "Snowman", MobKeywords = { "snowman" }, MobPos = Vector3.new(1201, 144, -1550) },
+    { Sea = 1, MinLv = 120, MaxLv = 149, NpcPos = Vector3.new(-4881, 22, 4273), QuestName = "MarineQuest2", QuestLine = 1, MobName = "Chief Petty Officer", MobKeywords = { "chief petty officer" }, MobPos = Vector3.new(-4881, 22, 4273) },
+    { Sea = 1, MinLv = 150, MaxLv = 174, NpcPos = Vector3.new(-4953, 295, -2899), QuestName = "SkyQuest", QuestLine = 1, MobName = "Sky Bandit", MobKeywords = { "sky bandit" }, MobPos = Vector3.new(-4953, 295, -2899) },
+    { Sea = 1, MinLv = 175, MaxLv = 189, NpcPos = Vector3.new(-4953, 295, -2899), QuestName = "SkyQuest", QuestLine = 2, MobName = "Dark Master", MobKeywords = { "dark master" }, MobPos = Vector3.new(-5259, 391, -2229) },
+    { Sea = 1, MinLv = 190, MaxLv = 209, NpcPos = Vector3.new(5098, -0, 474), QuestName = "PrisonerQuest", QuestLine = 1, MobName = "Prisoner", MobKeywords = { "prisoner" }, MobPos = Vector3.new(5098, -0, 474) },
+    { Sea = 1, MinLv = 210, MaxLv = 249, NpcPos = Vector3.new(5098, -0, 474), QuestName = "PrisonerQuest", QuestLine = 2, MobName = "Dangerous Prisoner", MobKeywords = { "dangerous prisoner" }, MobPos = Vector3.new(5654, 15, 866) },
+    { Sea = 1, MinLv = 250, MaxLv = 274, NpcPos = Vector3.new(-1820, 51, -2740), QuestName = "ColosseumQuest", QuestLine = 1, MobName = "Toga Warrior", MobKeywords = { "toga warrior" }, MobPos = Vector3.new(-1820, 51, -2740) },
+    { Sea = 1, MinLv = 275, MaxLv = 299, NpcPos = Vector3.new(-1820, 51, -2740), QuestName = "ColosseumQuest", QuestLine = 2, MobName = "Gladiator", MobKeywords = { "gladiator" }, MobPos = Vector3.new(-1292, 56, -3339) },
+    { Sea = 1, MinLv = 300, MaxLv = 324, NpcPos = Vector3.new(-5411, 11, 8454), QuestName = "MagmaQuest", QuestLine = 1, MobName = "Military Soldier", MobKeywords = { "military soldier" }, MobPos = Vector3.new(-5411, 11, 8454) },
+    { Sea = 1, MinLv = 325, MaxLv = 374, NpcPos = Vector3.new(-5411, 11, 8454), QuestName = "MagmaQuest", QuestLine = 2, MobName = "Military Spy", MobKeywords = { "military spy" }, MobPos = Vector3.new(-5802, 86, 8828) },
+    { Sea = 1, MinLv = 375, MaxLv = 399, NpcPos = Vector3.new(60878, 18, 1543), QuestName = "FishmanQuest", QuestLine = 1, MobName = "Fishman Warrior", MobKeywords = { "fishman warrior" }, MobPos = Vector3.new(60878, 18, 1543) },
+    { Sea = 1, MinLv = 400, MaxLv = 449, NpcPos = Vector3.new(60878, 18, 1543), QuestName = "FishmanQuest", QuestLine = 2, MobName = "Fishman Commando", MobKeywords = { "fishman commando" }, MobPos = Vector3.new(61922, 18, 1493) },
+    { Sea = 1, MinLv = 450, MaxLv = 474, NpcPos = Vector3.new(-4710, 845, -1927), QuestName = "SkyExp1Quest", QuestLine = 1, MobName = "God's Guard", MobKeywords = { "god's guard" }, MobPos = Vector3.new(-4710, 845, -1927) },
+    { Sea = 1, MinLv = 475, MaxLv = 524, NpcPos = Vector3.new(-7678, 5566, -497), QuestName = "SkyExp1Quest", QuestLine = 2, MobName = "Shanda", MobKeywords = { "shanda" }, MobPos = Vector3.new(-7678, 5566, -497) },
+    { Sea = 1, MinLv = 525, MaxLv = 549, NpcPos = Vector3.new(-7624, 5658, -1467), QuestName = "SkyExp2Quest", QuestLine = 1, MobName = "Royal Squad", MobKeywords = { "royal squad" }, MobPos = Vector3.new(-7624, 5658, -1467) },
+    { Sea = 1, MinLv = 550, MaxLv = 624, NpcPos = Vector3.new(-7624, 5658, -1467), QuestName = "SkyExp2Quest", QuestLine = 2, MobName = "Royal Soldier", MobKeywords = { "royal soldier" }, MobPos = Vector3.new(-7836, 5645, -1790) },
+    { Sea = 1, MinLv = 625, MaxLv = 649, NpcPos = Vector3.new(5551, 78, 3930), QuestName = "FountainQuest", QuestLine = 1, MobName = "Galley Pirate", MobKeywords = { "galley pirate" }, MobPos = Vector3.new(5551, 78, 3930) },
+    { Sea = 1, MinLv = 650, MaxLv = 699, NpcPos = Vector3.new(5551, 78, 3930), QuestName = "FountainQuest", QuestLine = 2, MobName = "Galley Captain", MobKeywords = { "galley captain" }, MobPos = Vector3.new(5441, 42, 4950) },
+
+    -- SEA 2
+    { Sea = 2, MinLv = 700, MaxLv = 724, NpcPos = Vector3.new(-728, 52, 2345), QuestName = "Area1Quest", QuestLine = 1, MobName = "Raider", MobKeywords = { "raider" }, MobPos = Vector3.new(-728, 52, 2345) },
+    { Sea = 2, MinLv = 725, MaxLv = 774, NpcPos = Vector3.new(-728, 52, 2345), QuestName = "Area1Quest", QuestLine = 2, MobName = "Mercenary", MobKeywords = { "mercenary" }, MobPos = Vector3.new(-1004, 80, 1424) },
+    { Sea = 2, MinLv = 775, MaxLv = 799, NpcPos = Vector3.new(1068, 137, 1322), QuestName = "Area2Quest", QuestLine = 1, MobName = "Swan Pirate", MobKeywords = { "swan pirate" }, MobPos = Vector3.new(1068, 137, 1322) },
+    { Sea = 2, MinLv = 800, MaxLv = 874, NpcPos = Vector3.new(1068, 137, 1322), QuestName = "Area2Quest", QuestLine = 2, MobName = "Factory Staff", MobKeywords = { "factory staff" }, MobPos = Vector3.new(73, 81, -27) },
+    { Sea = 2, MinLv = 875, MaxLv = 899, NpcPos = Vector3.new(-2821, 75, -3070), QuestName = "MarineQuest3", QuestLine = 1, MobName = "Marine Lieutenant", MobKeywords = { "marine lieutenant" }, MobPos = Vector3.new(-2821, 75, -3070) },
+    { Sea = 2, MinLv = 900, MaxLv = 949, NpcPos = Vector3.new(-2821, 75, -3070), QuestName = "MarineQuest3", QuestLine = 2, MobName = "Marine Captain", MobKeywords = { "marine captain" }, MobPos = Vector3.new(-1861, 80, -3254) },
+    { Sea = 2, MinLv = 950, MaxLv = 974, NpcPos = Vector3.new(-5657, 78, -928), QuestName = "ZombieQuest", QuestLine = 1, MobName = "Zombie", MobKeywords = { "zombie" }, MobPos = Vector3.new(-5657, 78, -928) },
+    { Sea = 2, MinLv = 975, MaxLv = 999, NpcPos = Vector3.new(-5657, 78, -928), QuestName = "ZombieQuest", QuestLine = 2, MobName = "Vampire", MobKeywords = { "vampire" }, MobPos = Vector3.new(-6037, 32, -1340) },
+    { Sea = 2, MinLv = 1000, MaxLv = 1049, NpcPos = Vector3.new(549, 427, -5563), QuestName = "SnowMountainQuest", QuestLine = 1, MobName = "Snow Trooper", MobKeywords = { "snow trooper" }, MobPos = Vector3.new(549, 427, -5563) },
+    { Sea = 2, MinLv = 1050, MaxLv = 1099, NpcPos = Vector3.new(549, 427, -5563), QuestName = "SnowMountainQuest", QuestLine = 2, MobName = "Winter Warrior", MobKeywords = { "winter warrior" }, MobPos = Vector3.new(1142, 475, -5199) },
+    { Sea = 2, MinLv = 1100, MaxLv = 1124, NpcPos = Vector3.new(-5707, 15, -4513), QuestName = "IceSideQuest", QuestLine = 1, MobName = "Lab Subordinate", MobKeywords = { "lab subordinate" }, MobPos = Vector3.new(-5707, 15, -4513) },
+    { Sea = 2, MinLv = 1125, MaxLv = 1174, NpcPos = Vector3.new(-5707, 15, -4513), QuestName = "IceSideQuest", QuestLine = 2, MobName = "Horned Warrior", MobKeywords = { "horned warrior" }, MobPos = Vector3.new(-6341, 15, -5723) },
+    { Sea = 2, MinLv = 1175, MaxLv = 1199, NpcPos = Vector3.new(-5449, 76, -5808), QuestName = "FireSideQuest", QuestLine = 1, MobName = "Magma Ninja", MobKeywords = { "magma ninja" }, MobPos = Vector3.new(-5449, 76, -5808) },
+    { Sea = 2, MinLv = 1200, MaxLv = 1249, NpcPos = Vector3.new(-5449, 76, -5808), QuestName = "FireSideQuest", QuestLine = 2, MobName = "Lava Pirate", MobKeywords = { "lava pirate" }, MobPos = Vector3.new(-5213, 49, -4701) },
+    { Sea = 2, MinLv = 1250, MaxLv = 1274, NpcPos = Vector3.new(1206, 149, 33092), QuestName = "ShipQuest1", QuestLine = 1, MobName = "Ship Deckhand", MobKeywords = { "ship deckhand" }, MobPos = Vector3.new(1206, 149, 33092) },
+    { Sea = 2, MinLv = 1275, MaxLv = 1299, NpcPos = Vector3.new(1206, 149, 33092), QuestName = "ShipQuest1", QuestLine = 2, MobName = "Ship Engineer", MobKeywords = { "ship engineer" }, MobPos = Vector3.new(1036, 64, 33074) },
+    { Sea = 2, MinLv = 1300, MaxLv = 1324, NpcPos = Vector3.new(1006, 149, 33366), QuestName = "ShipQuest2", QuestLine = 1, MobName = "Ship Steward", MobKeywords = { "ship steward" }, MobPos = Vector3.new(1006, 149, 33366) },
+    { Sea = 2, MinLv = 1325, MaxLv = 1349, NpcPos = Vector3.new(1006, 149, 33366), QuestName = "ShipQuest2", QuestLine = 2, MobName = "Ship Officer", MobKeywords = { "ship officer" }, MobPos = Vector3.new(1182, 204, 33445) },
+    { Sea = 2, MinLv = 1350, MaxLv = 1374, NpcPos = Vector3.new(5966, 62, -6179), QuestName = "FrostQuest", QuestLine = 1, MobName = "Arctic Warrior", MobKeywords = { "arctic warrior" }, MobPos = Vector3.new(5966, 62, -6179) },
+    { Sea = 2, MinLv = 1375, MaxLv = 1424, NpcPos = Vector3.new(5966, 62, -6179), QuestName = "FrostQuest", QuestLine = 2, MobName = "Snow Lurker", MobKeywords = { "snow lurker" }, MobPos = Vector3.new(5407, 69, -6880) },
+    { Sea = 2, MinLv = 1425, MaxLv = 1449, NpcPos = Vector3.new(-2898, 27, -9776), QuestName = "ForgottenQuest", QuestLine = 1, MobName = "Sea Soldier", MobKeywords = { "sea soldier" }, MobPos = Vector3.new(-2898, 27, -9776) },
+    { Sea = 2, MinLv = 1450, MaxLv = 1499, NpcPos = Vector3.new(-2898, 27, -9776), QuestName = "ForgottenQuest", QuestLine = 2, MobName = "Water Fighter", MobKeywords = { "water fighter" }, MobPos = Vector3.new(-3309, 325, -10422) },
+
+    -- SEA 3
+    { Sea = 3, MinLv = 1500, MaxLv = 1524, NpcPos = Vector3.new(-246, 47, 5584), QuestName = "PiratePortQuest", QuestLine = 1, MobName = "Pirate Millionaire", MobKeywords = { "pirate millionaire" }, MobPos = Vector3.new(-246, 47, 5584) },
+    { Sea = 3, MinLv = 1525, MaxLv = 1574, NpcPos = Vector3.new(-246, 47, 5584), QuestName = "PiratePortQuest", QuestLine = 2, MobName = "Pistol Billionaire", MobKeywords = { "pistol billionaire" }, MobPos = Vector3.new(-187, 86, 6013) },
+    { Sea = 3, MinLv = 1575, MaxLv = 1599, NpcPos = Vector3.new(7014, 196, -1024), QuestName = "DragonCrewQuest", QuestLine = 1, MobName = "Dragon Crew Warrior", MobKeywords = { "dragon crew warrior" }, MobPos = Vector3.new(7014, 196, -1024) },
+    { Sea = 3, MinLv = 1600, MaxLv = 1624, NpcPos = Vector3.new(7014, 196, -1024), QuestName = "DragonCrewQuest", QuestLine = 2, MobName = "Dragon Crew Archer", MobKeywords = { "dragon crew archer" }, MobPos = Vector3.new(6792, 535, 454) },
+    { Sea = 3, MinLv = 1625, MaxLv = 1649, NpcPos = Vector3.new(4704, 1043, 679), QuestName = "VenomCrewQuest", QuestLine = 1, MobName = "Hydra Enforcer", MobKeywords = { "hydra enforcer" }, MobPos = Vector3.new(4704, 1043, 679) },
+    { Sea = 3, MinLv = 1650, MaxLv = 1699, NpcPos = Vector3.new(4704, 1043, 679), QuestName = "VenomCrewQuest", QuestLine = 2, MobName = "Venomous Assailant", MobKeywords = { "venomous assailant" }, MobPos = Vector3.new(4731, 1090, 1078) },
+    { Sea = 3, MinLv = 1700, MaxLv = 1724, NpcPos = Vector3.new(2286, 73, -7159), QuestName = "MarineTreeIsland", QuestLine = 1, MobName = "Marine Commodore", MobKeywords = { "marine commodore" }, MobPos = Vector3.new(2286, 73, -7159) },
+    { Sea = 3, MinLv = 1725, MaxLv = 1774, NpcPos = Vector3.new(2286, 73, -7159), QuestName = "MarineTreeIsland", QuestLine = 2, MobName = "Marine Rear Admiral", MobKeywords = { "marine rear admiral" }, MobPos = Vector3.new(3656, 160, -7001) },
+    { Sea = 3, MinLv = 1775, MaxLv = 1824, NpcPos = Vector3.new(-10407, 331, -8368), QuestName = "DeepForestIsland3", QuestLine = 1, MobName = "Fishman Raider", MobKeywords = { "fishman raider" }, MobPos = Vector3.new(-10407, 331, -8368) },
+    { Sea = 3, MinLv = 1825, MaxLv = 1849, NpcPos = Vector3.new(-13274, 332, -7769), QuestName = "DeepForestIsland", QuestLine = 1, MobName = "Forest Pirate", MobKeywords = { "forest pirate" }, MobPos = Vector3.new(-13274, 332, -7769) },
+    { Sea = 3, MinLv = 1850, MaxLv = 1899, NpcPos = Vector3.new(-13274, 332, -7769), QuestName = "DeepForestIsland", QuestLine = 2, MobName = "Mythological Pirate", MobKeywords = { "mythological pirate" }, MobPos = Vector3.new(-13680, 501, -6991) },
+    { Sea = 3, MinLv = 1900, MaxLv = 1924, NpcPos = Vector3.new(-12256, 331, -10485), QuestName = "DeepForestIsland2", QuestLine = 1, MobName = "Jungle Pirate", MobKeywords = { "jungle pirate" }, MobPos = Vector3.new(-12256, 331, -10485) },
+    { Sea = 3, MinLv = 1925, MaxLv = 1974, NpcPos = Vector3.new(-12256, 331, -10485), QuestName = "DeepForestIsland2", QuestLine = 2, MobName = "Musketeer Pirate", MobKeywords = { "musketeer pirate" }, MobPos = Vector3.new(-13457, 391, -9859) },
+    { Sea = 3, MinLv = 1975, MaxLv = 1999, NpcPos = Vector3.new(-8763, 165, 6159), QuestName = "HauntedQuest1", QuestLine = 1, MobName = "Reborn Skeleton", MobKeywords = { "reborn skeleton" }, MobPos = Vector3.new(-8763, 165, 6159) },
+    { Sea = 3, MinLv = 2000, MaxLv = 2024, NpcPos = Vector3.new(-8763, 165, 6159), QuestName = "HauntedQuest1", QuestLine = 2, MobName = "Living Zombie", MobKeywords = { "living zombie" }, MobPos = Vector3.new(-10144, 138, 5838) },
+    { Sea = 3, MinLv = 2025, MaxLv = 2049, NpcPos = Vector3.new(-9505, 172, 6158), QuestName = "HauntedQuest2", QuestLine = 1, MobName = "Demonic Soul", MobKeywords = { "demonic soul" }, MobPos = Vector3.new(-9505, 172, 6158) },
+    { Sea = 3, MinLv = 2050, MaxLv = 2074, NpcPos = Vector3.new(-9505, 172, 6158), QuestName = "HauntedQuest2", QuestLine = 2, MobName = "Posessed Mummy", MobKeywords = { "posessed mummy", "possessed mummy" }, MobPos = Vector3.new(-9582, 6, 6205) },
+    { Sea = 3, MinLv = 2075, MaxLv = 2099, NpcPos = Vector3.new(-2143, 47, -10029), QuestName = "NutsIslandQuest", QuestLine = 1, MobName = "Peanut Scout", MobKeywords = { "peanut scout" }, MobPos = Vector3.new(-2143, 47, -10029) },
+    { Sea = 3, MinLv = 2100, MaxLv = 2124, NpcPos = Vector3.new(-2143, 47, -10029), QuestName = "NutsIslandQuest", QuestLine = 2, MobName = "Peanut President", MobKeywords = { "peanut president" }, MobPos = Vector3.new(-1859, 38, -10422) },
+    { Sea = 3, MinLv = 2125, MaxLv = 2149, NpcPos = Vector3.new(-872, 65, -10919), QuestName = "IceCreamIslandQuest", QuestLine = 1, MobName = "Ice Cream Chef", MobKeywords = { "ice cream chef" }, MobPos = Vector3.new(-872, 65, -10919) },
+    { Sea = 3, MinLv = 2150, MaxLv = 2199, NpcPos = Vector3.new(-872, 65, -10919), QuestName = "IceCreamIslandQuest", QuestLine = 2, MobName = "Ice Cream Commander", MobKeywords = { "ice cream commander" }, MobPos = Vector3.new(-558, 112, -11290) },
+    { Sea = 3, MinLv = 2200, MaxLv = 2224, NpcPos = Vector3.new(-2374, 37, -12125), QuestName = "CakeQuest1", QuestLine = 1, MobName = "Cookie Crafter", MobKeywords = { "cookie crafter" }, MobPos = Vector3.new(-2374, 37, -12125) },
+    { Sea = 3, MinLv = 2225, MaxLv = 2249, NpcPos = Vector3.new(-2374, 37, -12125), QuestName = "CakeQuest1", QuestLine = 2, MobName = "Cake Guard", MobKeywords = { "cake guard" }, MobPos = Vector3.new(-1598, 43, -12244) },
+    { Sea = 3, MinLv = 2250, MaxLv = 2274, NpcPos = Vector3.new(-1887, 77, -12998), QuestName = "CakeQuest2", QuestLine = 1, MobName = "Baking Staff", MobKeywords = { "baking staff" }, MobPos = Vector3.new(-1887, 77, -12998) },
+    { Sea = 3, MinLv = 2275, MaxLv = 2299, NpcPos = Vector3.new(-1887, 77, -12998), QuestName = "CakeQuest2", QuestLine = 2, MobName = "Head Baker", MobKeywords = { "head baker" }, MobPos = Vector3.new(-2216, 82, -12869) },
+    { Sea = 3, MinLv = 2300, MaxLv = 2324, NpcPos = Vector3.new(-21, 80, -12352), QuestName = "ChocQuest1", QuestLine = 1, MobName = "Cocoa Warrior", MobKeywords = { "cocoa warrior" }, MobPos = Vector3.new(-21, 80, -12352) },
+    { Sea = 3, MinLv = 2325, MaxLv = 2349, NpcPos = Vector3.new(-21, 80, -12352), QuestName = "ChocQuest1", QuestLine = 2, MobName = "Chocolate Bar Battler", MobKeywords = { "chocolate bar battler" }, MobPos = Vector3.new(582, 77, -12463) },
+    { Sea = 3, MinLv = 2350, MaxLv = 2374, NpcPos = Vector3.new(165, 76, -12600), QuestName = "ChocQuest2", QuestLine = 1, MobName = "Sweet Thief", MobKeywords = { "sweet thief" }, MobPos = Vector3.new(165, 76, -12600) },
+    { Sea = 3, MinLv = 2375, MaxLv = 2399, NpcPos = Vector3.new(165, 76, -12600), QuestName = "ChocQuest2", QuestLine = 2, MobName = "Candy Rebel", MobKeywords = { "candy rebel" }, MobPos = Vector3.new(134, 77, -12876) },
+    { Sea = 3, MinLv = 2400, MaxLv = 2449, NpcPos = Vector3.new(-1310, 26, -14562), QuestName = "CandyQuest1", QuestLine = 1, MobName = "Candy Pirate", MobKeywords = { "candy pirate" }, MobPos = Vector3.new(-1310, 26, -14562) },
+    { Sea = 3, MinLv = 2450, MaxLv = 2474, NpcPos = Vector3.new(-16303, 188, -268), QuestName = "TikiQuest1", QuestLine = 1, MobName = "Isle Outlaw", MobKeywords = { "isle outlaw" }, MobPos = Vector3.new(-16303, 188, -268) },
+    { Sea = 3, MinLv = 2475, MaxLv = 2524, NpcPos = Vector3.new(-16303, 188, -268), QuestName = "TikiQuest1", QuestLine = 2, MobName = "Island Boy", MobKeywords = { "island boy" }, MobPos = Vector3.new(-16303, 188, -268) },
+    { Sea = 3, MinLv = 2525, MaxLv = 2549, NpcPos = Vector3.new(-16748, 94, 1129), QuestName = "TikiQuest2", QuestLine = 2, MobName = "Isle Champion", MobKeywords = { "isle champion" }, MobPos = Vector3.new(-16748, 94, 1129) },
+    { Sea = 3, MinLv = 2550, MaxLv = 2599, NpcPos = Vector3.new(-16959, 110, 1669), QuestName = "TikiQuest3", QuestLine = 1, MobName = "Serpent Hunter", MobKeywords = { "serpent hunter" }, MobPos = Vector3.new(-16959, 110, 1669) },
+    { Sea = 3, MinLv = 2600, MaxLv = 2624, NpcPos = Vector3.new(11106, -2058, 9154), QuestName = "SubmergedQuest1", QuestLine = 1, MobName = "Reef Bandit", MobKeywords = { "reef bandit" }, MobPos = Vector3.new(11106, -2058, 9154) },
+    { Sea = 3, MinLv = 2625, MaxLv = 2649, NpcPos = Vector3.new(11106, -2058, 9154), QuestName = "SubmergedQuest1", QuestLine = 2, MobName = "Coral Pirate", MobKeywords = { "coral pirate" }, MobPos = Vector3.new(10655, -2018, 9254) },
+    { Sea = 3, MinLv = 2650, MaxLv = 2674, NpcPos = Vector3.new(10699, -1988, 9995), QuestName = "SubmergedQuest2", QuestLine = 1, MobName = "Sea Chanter", MobKeywords = { "sea chanter" }, MobPos = Vector3.new(10699, -1988, 9995) },
+    { Sea = 3, MinLv = 2675, MaxLv = 2699, NpcPos = Vector3.new(10699, -1988, 9995), QuestName = "SubmergedQuest2", QuestLine = 2, MobName = "Ocean Prophet", MobKeywords = { "ocean prophet" }, MobPos = Vector3.new(11110, -1950, 10128) },
+    { Sea = 3, MinLv = 2700, MaxLv = 9999, NpcPos = Vector3.new(9577, -1928, 9936), QuestName = "SubmergedQuest3", QuestLine = 2, MobName = "Grand Devotee", MobKeywords = { "grand devotee" }, MobPos = Vector3.new(9577, -1928, 9936) }
 }
 
 local STYLES = {
@@ -231,80 +310,79 @@ local function findQuestDialogLabel() local pg = LocalPlayer:FindFirstChild("Pla
 local function pressButton(btn) pcall(function() if hasFn(firesignal) then firesignal(btn.MouseButton1Click); firesignal(btn.Activated) elseif hasFn(getconnections) then for _, c in ipairs(getconnections(btn.MouseButton1Click)) do pcall(function() c:Fire() end) end; for _, c in ipairs(getconnections(btn.Activated)) do pcall(function() c:Fire() end) end end end) end
 local function closeQuestDialog() local label = findQuestDialogLabel(); if not label then return false end; local anc = label.Parent; local pressed = false; for _ = 1, 6 do if pressed or not anc or anc:IsA("PlayerGui") then break end; for _, b in ipairs(anc:GetDescendants()) do if b:IsA("TextButton") and b.Visible then local t = string.lower(b.Text); for _, sk in ipairs(SKIP_TEXTS) do if string.find(t, sk, 1, true) then pressButton(b); pressed = true; break end end end; if pressed then break end end; anc = anc.Parent end; task.wait(0.3); return true end
 
+-- ================== TÍCH HỢP TRẠM KIỂM SOÁT NHIỆM VỤ ==================
+local QuestState = "FARMING" 
+local function CheckWeapons(state)
+    if not CFG.AutoGetWeapons then return false end
+    local char = state.Character; local bp = LocalPlayer:FindFirstChild("Backpack")
+    local hasSaber = (bp and bp:FindFirstChild("Saber")) or (char and char:FindFirstChild("Saber"))
+    local hasCDK = (bp and bp:FindFirstChild("Cursed Dual Katana")) or (char and char:FindFirstChild("Cursed Dual Katana"))
+
+    if QuestState == "WAITING_SCRIPT" then
+        if (QuestState == "GETTING_SABER" and hasSaber) or (QuestState == "GETTING_CDK" and hasCDK) then
+            QuestState = "FARMING"; Mode = "hold"; setHud("Hoàn tất", "Đã có vũ khí, tiếp tục Farm!", 0)
+            pcall(function() getgenv().Configs = nil end)
+        else
+            setHud("Đang làm nhiệm vụ", "Vui lòng đợi script phụ hoàn thành...", 0); return true 
+        end
+    end
+
+    if QuestState == "FARMING" then
+        if state.Level >= CFG.LevelForCDK and not hasCDK then
+            QuestState = "GETTING_CDK"; setHud("Chuyển giao", "Đang khởi động lấy Song Kiếm (CDK)...", 0)
+            Mode = "idle"; EngageState.Matcher = nil
+            getgenv().Configs = { CursedDualKatana = true }
+            loadstring(game:HttpGet("https://raw.githubusercontent.com/Dominkroptru123/Kaitun-Script-Blox-Fruits/refs/heads/main/main.luau"))()
+            QuestState = "WAITING_SCRIPT"; return true
+        elseif state.Level >= CFG.LevelForSaber and not hasSaber then
+            QuestState = "GETTING_SABER"; setHud("Chuyển giao", "Đang khởi động lấy Saber...", 0)
+            Mode = "idle"; EngageState.Matcher = nil
+            getgenv().Configs = { Saber = true }
+            loadstring(game:HttpGet("https://raw.githubusercontent.com/Dominkroptru123/Kaitun-Script-Blox-Fruits/refs/heads/main/main.luau"))()
+            QuestState = "WAITING_SCRIPT"; return true
+        end
+    end
+    return false
+end
+
 -- ================== AUTO HAKI ==================
 local function autoHaki()
-    local char = LocalPlayer.Character
-    if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if not hum or not char:FindFirstChildWhichIsA("Tool") then return end
-    
+    local char = LocalPlayer.Character; if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid"); if not hum or not char:FindFirstChildWhichIsA("Tool") then return end
     local commF = getCommF()
     if commF then
         local hakiActive = char:FindFirstChild("HakiEffect") or (char:FindFirstChild("Right Arm") and char["Right Arm"]:FindFirstChild("Haki")) 
-        if not hakiActive then
-            pcall(function() commF:InvokeServer("Buso") end)
-            HudState.HakiNote = "Haki: ON"
-        end
+        if not hakiActive then pcall(function() commF:InvokeServer("Buso") end); HudState.HakiNote = "Haki: ON" end
     end
 end
 
 -- ================== TAN CONG (HITBOX EXTENDER) ==================
 local EngageState = { Matcher = nil, At = 0 }
-local NetRes = nil
-local NetFires = 0
-
+local NetRes = nil; local NetFires = 0
 local function netAttack(char, matcher)
     if NetRes == nil then 
-        NetRes = false
-        local m = ReplicatedStorage:FindFirstChild("Modules")
-        local n = m and m:FindFirstChild("Net")
-        if n then 
-            local a, h = n:FindFirstChild("RE/RegisterAttack") or n:FindFirstChild("RegisterAttack"), n:FindFirstChild("RE/RegisterHit") or n:FindFirstChild("RegisterHit")
-            if a and h then NetRes = { Attack = a, Hit = h } end
-        end
+        NetRes = false; local m = ReplicatedStorage:FindFirstChild("Modules"); local n = m and m:FindFirstChild("Net")
+        if n then local a, h = n:FindFirstChild("RE/RegisterAttack") or n:FindFirstChild("RegisterAttack"), n:FindFirstChild("RE/RegisterHit") or n:FindFirstChild("RegisterHit"); if a and h then NetRes = { Attack = a, Hit = h } end end
         HudState.NetNote = NetRes and "Net: AXONIC HITBOX" or "Net: Khong thay remote"
     end
     if not NetRes then return end
-    
-    local root = char:FindFirstChild("HumanoidRootPart")
-    local enemies = workspace:FindFirstChild("Enemies")
-    if not root or not enemies then return end
-    
+    local root = char:FindFirstChild("HumanoidRootPart"); local enemies = workspace:FindFirstChild("Enemies"); if not root or not enemies then return end
     local hits, primary, closest = {}, nil, math.huge
-    
-    -- Quét quái trong tầm AttackRange
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
-            local humanoid = mob:FindFirstChildOfClass("Humanoid")
-            local targetRoot = mob:FindFirstChild("HumanoidRootPart")
-            
+            local humanoid = mob:FindFirstChildOfClass("Humanoid"); local targetRoot = mob:FindFirstChild("HumanoidRootPart")
             if humanoid and humanoid.Health > 0 and targetRoot then
                 local distance = (targetRoot.Position - root.Position).Magnitude
                 if distance <= CFG.AttackRange then
-                    -- Chọn con gần nhất làm mục tiêu chính
-                    if distance < closest then
-                        closest = distance
-                        primary = mob:FindFirstChild("Head") or targetRoot
-                    end
-                    -- Lấy toàn bộ các part (bộ phận) của quái nhét vào bảng hits
-                    for _, part in ipairs(mob:GetChildren()) do
-                        if part:IsA("BasePart") then
-                            hits[#hits + 1] = {mob, part}
-                        end
-                    end
+                    if distance < closest then closest = distance; primary = mob:FindFirstChild("Head") or targetRoot end
+                    for _, part in ipairs(mob:GetChildren()) do if part:IsA("BasePart") then hits[#hits + 1] = {mob, part} end end
                 end
             end
         end
     end
-    
-    -- Gửi lệnh đánh gộp
     if primary and #hits > 0 then
-        pcall(function()
-            NetRes.Attack:FireServer(0.0001)
-            NetRes.Hit:FireServer(primary, hits)
-        end)
-        NetFires = NetFires + 1
-        HudState.NetNote = string.format("Hitbox: %d parts/lần", #hits)
+        pcall(function() NetRes.Attack:FireServer(0.0001); NetRes.Hit:FireServer(primary, hits) end)
+        NetFires = NetFires + 1; HudState.NetNote = string.format("Hitbox: %d parts/lần", #hits)
     end
 end
 
@@ -312,8 +390,6 @@ local lastAtk = 0
 local function fastAttack(char)
     if not char or dialogOpen or os.clock() - lastAtk < CFG.AttackInterval then return end
     lastAtk = os.clock()
-
-    -- Silent Aim: Xoay mặt về phía quái để M1 trúng đích (nếu quái ở gần)
     if EngageState.Matcher then
         local root = char:FindFirstChild("HumanoidRootPart"); local enemies = workspace:FindFirstChild("Enemies")
         if root and enemies then
@@ -327,22 +403,11 @@ local function fastAttack(char)
                     end
                 end
             end
-            if closestMob then
-                local lookDir = Vector3.new(closestMob.Position.X, root.Position.Y, closestMob.Position.Z)
-                root.CFrame = CFrame.lookAt(root.Position, lookDir)
-            end
+            if closestMob then local lookDir = Vector3.new(closestMob.Position.X, root.Position.Y, closestMob.Position.Z); root.CFrame = CFrame.lookAt(root.Position, lookDir) end
         end
     end
-
-    -- Gửi Hitbox Extender
-    if CFG.UseNetAttack and EngageState and EngageState.Matcher then 
-        pcall(netAttack, char, EngageState.Matcher) 
-    end
-    
-    -- Kích hoạt M1 (nếu có quái ở gần)
-    for _, child in ipairs(char:GetChildren()) do 
-        if child:IsA("Tool") then pcall(function() child:Activate() end) end 
-    end
+    if CFG.UseNetAttack and EngageState and EngageState.Matcher then pcall(netAttack, char, EngageState.Matcher) end
+    for _, child in ipairs(char:GetChildren()) do if child:IsA("Tool") then pcall(function() child:Activate() end) end end
 end
 
 local function findNearestMob(rootPos, matcher) local enemies = workspace:FindFirstChild("Enemies"); if not enemies then return nil, nil end; local bestMob, bestRoot, bestDist = nil, nil, math.huge; for _, mob in ipairs(enemies:GetChildren()) do if matcher(mob.Name) then local mRoot = mob:FindFirstChild("HumanoidRootPart"); local mHum = mob:FindFirstChildOfClass("Humanoid"); if mRoot and mHum and mHum.Health > 0 then local d = (mRoot.Position - rootPos).Magnitude; if d < bestDist then bestDist = d; bestMob = mob; bestRoot = mRoot end end end end; return bestMob, bestRoot end
@@ -351,24 +416,16 @@ local function mobMatchesQuest(mobName, quest) if not mobName or not quest then 
 local function findFallbackSpotInMap(quest) local mapFolder = workspace:FindFirstChild("Map"); if mapFolder and quest and quest.MobKeywords then for _, child in ipairs(mapFolder:GetDescendants()) do if child:IsA("BasePart") then local n = string.lower(child.Name); for _, kw in ipairs(quest.MobKeywords) do if string.find(n, kw, 1, true) then return child.Position + Vector3.new(0, 14, 0) end end end end end; return quest and (quest.MobPos + Vector3.new(0, CFG.FarmOffsetY + 6, 0)) or nil end
 local function findSpawnPos(mobNames) local wo = workspace:FindFirstChild("_WorldOrigin"); local sp = wo and wo:FindFirstChild("EnemySpawns"); if not sp then return nil end; for _, part in ipairs(sp:GetChildren()) do if part:IsA("BasePart") and mobNameMatches(part.Name, mobNames) then return part.Position + Vector3.new(0, CFG.FarmOffsetY + 6, 0) end end; return nil end
 
--- [NÂNG CẤP] KÉO QUÁI BẰNG BODY POSITION + CHECK ISNETWORKOWNER
 local function bringMobs(state, matcher)
     local enemies = workspace:FindFirstChild("Enemies"); if not enemies then return end
     local root = state.RootPart; local drop = CFG.BringDrop
     if CFG.LowLevelGodsGuard and (getPlayerLevel() or 9999) < CFG.LowLevelMax then drop = CFG.BringDropLowLevel end
     local targetPos = (root.CFrame * CFrame.new(0, -drop, 0)).Position
-    
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart"); local mHum = mob:FindFirstChildOfClass("Humanoid")
             if mRoot and mHum and mHum.Health > 0 and (mRoot.Position - root.Position).Magnitude <= CFG.BringRadius then
-                
-                -- [TÍNH NĂNG MỚI TỪ main.luau] Chỉ kéo nếu máy mình là network owner
-                local isOwner = true
-                pcall(function()
-                    isOwner = (mRoot:GetNetworkOwner() == LocalPlayer)
-                end)
-                
+                local isOwner = true; pcall(function() isOwner = (mRoot:GetNetworkOwner() == LocalPlayer) end)
                 if isOwner then
                     pcall(function()
                         mRoot.CanCollide = false; mHum.WalkSpeed = 0
@@ -398,18 +455,14 @@ task.spawn(function()
     while Kaitun.Running do
         RunService.Heartbeat:Wait()
         if os.clock() - lastTick >= 0.05 and EngageState.Matcher then
-            lastTick = os.clock()
-            local char = LocalPlayer.Character; local root = char and char:FindFirstChild("HumanoidRootPart")
-            if root then 
-                pcall(bringMobs, { RootPart = root }, EngageState.Matcher)
-                pcall(fastAttack, char) 
-            end
+            lastTick = os.clock(); local char = LocalPlayer.Character; local root = char and char:FindFirstChild("HumanoidRootPart")
+            if root then pcall(bringMobs, { RootPart = root }, EngageState.Matcher); pcall(fastAttack, char) end
         end
     end
 end)
 
 local function getQuestForLevel(level, sea) 
-    if level < 700 then sea = 1 end
+    if level < 700 then sea = 1 elseif level < 1500 then sea = 2 else sea = 3 end
     local list = {}; for _, q in ipairs(QuestData) do if q.Sea == sea then table.insert(list, q) end end; if #list == 0 then return nil end; local chosen = list[1]; for _, q in ipairs(list) do if level >= q.MinLv then chosen = q; if level <= q.MaxLv then return q end end end; return chosen end
 local function hasQuestActive() local pg = LocalPlayer:FindFirstChild("PlayerGui"); local main = pg and pg:FindFirstChild("Main"); local quest = main and main:FindFirstChild("Quest"); return quest ~= nil and quest.Visible == true end
 local lastQuestTry, questMissCount = 0, 0
@@ -531,6 +584,9 @@ local function cycle()
     ensurePiratesTeam(); local state = getPlayerState()
     if not state.Alive then Mode = "idle"; setHud("Cho hoi sinh", "Nhan vat chua san sang", 0); return end
     if not state.Level then setHud("Cho du lieu", "Data.Level chua tai", 0); return end
+    
+    if CheckWeapons(state) then return end
+
     if Mode == "idle" then Mode = "hold" end
     local lowMode = CFG.LowLevelGodsGuard and state.Level < CFG.LowLevelMax
     if CFG.AutoRedeemCodes and not codesStarted then codesStarted = true; startRedeemCodes() end
