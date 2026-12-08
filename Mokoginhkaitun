@@ -38,11 +38,12 @@ end
 -- ================== CAU HINH ==================
 local CFG = {
     FlySpeed = 300,
-    FarmOffsetY = 20.0,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
+    FarmOffsetY = 14.5,      -- bay cao hon bai quai bao nhieu stud (cao de roi xa NPC, quai van bi keo ve duoi chan)
     AttackDistance = 3.0,    -- (chi dung cho che do follow, hien khong dung)
     BringRadius = 250,       -- keo quai trong ban kinh nay ve ngay duoi chan nhan vat
-    BringDrop = 14.0,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
-    BringDropLowLevel = 20.0,-- nhu tren nhung khi level thap (de chet 1-2 don)
+    BringForward = 2.5,      -- lech quai ra phia truoc nhan vat (stud), cung mot diem cho ca dam
+    BringDrop = 13.5,        -- quai bi keo nam duoi nhan vat bao nhieu stud (xa de quai khong danh trung; don van trung qua remote)
+    BringDropLowLevel = 13.5,-- nhu tren nhung khi level thap (de chet 1-2 don)
     AttackRange = 28,
     LoopDelay = 0.25,
     -- Level thap: cay God's Guard (Sky Island, Sea 1) khong can quest, den khi du LowLevelMax roi moi cay quest thuong
@@ -1059,14 +1060,73 @@ local function findSpawnPos(mobNames)
     return nil
 end
 
+-- Chon bai quai that: uu tien cac diem spawn dung TEN quai (workspace._WorldOrigin.EnemySpawns), gan nhat truoc;
+-- diem nao toi roi ma khong co quai thi bo qua 20 giay roi sang diem khac. Khong co thi dung cho tung thay quai, cuoi cung moi dung toa do trong bang.
+local EmptySpots = {}
+local LastMobPos = {}
+local function pickSpawnSpot(quest, rootPos)
+    local wo = workspace:FindFirstChild("_WorldOrigin")
+    local sp = wo and wo:FindFirstChild("EnemySpawns")
+    if sp and quest.MobName then
+        local want = string.lower(quest.MobName)
+        for pass = 1, 2 do
+            local best, bestD
+            for _, part in ipairs(sp:GetChildren()) do
+                if part:IsA("BasePart") then
+                    local nm = string.lower(part.Name)
+                    local ok = (pass == 1 and nm == want) or (pass == 2 and string.find(nm, want, 1, true) ~= nil)
+                    if ok then
+                        local pos = part.Position + Vector3.new(0, CFG.FarmOffsetY + 6, 0)
+                        local skip = false
+                        for _, e in ipairs(EmptySpots) do
+                            if os.clock() - e.t < 20 and (e.pos - pos).Magnitude < 25 then skip = true break end
+                        end
+                        if not skip then
+                            local d = (pos - rootPos).Magnitude
+                            if not bestD or d < bestD then best, bestD = pos, d end
+                        end
+                    end
+                end
+            end
+            if best then return best, "spawn" end
+        end
+    end
+    local last = quest.MobName and LastMobPos[quest.MobName]
+    if last then return last, "nho" end
+    return findFallbackSpotInMap(quest), "bang"
+end
+
 -- Keo moi quai khop `matcher` trong ban kinh ve ngay duoi chan nhan vat (de don danh trung ca dam)
+-- Giu quyen vat ly cua quai gan nhan vat (neu executor ho tro), de luc keo quai khong bi server day nguoc
+local lockedMobs = setmetatable({}, { __mode = "k" })
+local lastSimSet = -100
+local function boostSimulation()
+    if os.clock() - lastSimSet < 5 then return end
+    lastSimSet = os.clock()
+    pcall(function()
+        if typeof(sethiddenproperty) == "function" then
+            sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
+            sethiddenproperty(LocalPlayer, "MaximumSimulationRadius", math.huge)
+        else
+            LocalPlayer.MaximumSimulationRadius = math.huge
+        end
+    end)
+end
+
+-- Gom TAT CA quai ve CUNG MOT DIEM (duoi chan, hoi lech ra phia truoc) de don danh/ky nang vung quet trung ca dam.
+-- Chi dat vi tri (khong xoay theo nhan vat) nen quai khong bi xoay/giat theo huong nhin.
 local function bringMobs(state, matcher)
     local enemies = workspace:FindFirstChild("Enemies")
     if not enemies then return end
     local root = state.RootPart
+    boostSimulation()
     local drop = CFG.BringDrop
     if CFG.LowLevelGodsGuard and (getPlayerLevel() or 9999) < CFG.LowLevelMax then drop = CFG.BringDropLowLevel end
-    local target = root.CFrame * CFrame.new(0, -drop, 0)
+    local look = root.CFrame.LookVector
+    local flat = Vector3.new(look.X, 0, look.Z)
+    if flat.Magnitude > 0.01 then flat = flat.Unit * (CFG.BringForward or 0) else flat = Vector3.zero end
+    local clusterCenter = root.Position + Vector3.new(0, -drop, 0) + flat
+    local target = CFrame.new(clusterCenter)
     for _, mob in ipairs(enemies:GetChildren()) do
         if matcher(mob.Name) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
@@ -1074,8 +1134,20 @@ local function bringMobs(state, matcher)
             if mRoot and mHum and mHum.Health > 0
                 and (mRoot.Position - root.Position).Magnitude <= CFG.BringRadius then
                 pcall(function()
-                    mRoot.CanCollide = false
+                    if not lockedMobs[mob] then
+                        lockedMobs[mob] = true
+                        -- tat va cham toan bo than quai + go luc cu, khoa di chuyen
+                        for _, part in ipairs(mob:GetDescendants()) do
+                            if part:IsA("BasePart") then part.CanCollide = false end
+                        end
+                        for _, c in ipairs(mRoot:GetChildren()) do
+                            if c:IsA("BodyVelocity") or c:IsA("BodyPosition") or c:IsA("BodyGyro") then c:Destroy() end
+                        end
+                        mHum.PlatformStand = true
+                        mHum.JumpPower = 0
+                    end
                     mRoot.AssemblyLinearVelocity = Vector3.zero
+                    mRoot.AssemblyAngularVelocity = Vector3.zero
                     mHum.WalkSpeed = 0
                     mRoot.CFrame = target
                 end)
@@ -2007,15 +2079,25 @@ local function cycle()
     local mob, mRoot = findNearestMob(rootPos, questMatcher)
 
     if mob and mRoot then
+        LastMobPos[quest.MobName] = mRoot.Position + Vector3.new(0, CFG.FarmOffsetY + 6, 0)
         engage(state, mob, mRoot, questMatcher)
     else
-        local fallbackPos = findFallbackSpotInMap(quest)
+        local fallbackPos, fbSrc = pickSpawnSpot(quest, rootPos)
         if fallbackPos then
             local d = (rootPos - fallbackPos).Magnitude
-            setHud("Tim bai: " .. quest.MobName, "-", d)
+            local nSp = 0
+            pcall(function()
+                local wo = workspace:FindFirstChild("_WorldOrigin")
+                local sp = wo and wo:FindFirstChild("EnemySpawns")
+                nSp = sp and #sp:GetChildren() or -1
+            end)
+            setHud("Tim bai: " .. quest.MobName, "nguon=" .. tostring(fbSrc) .. " spawn=" .. tostring(nSp) .. " trong=" .. #EmptySpots, d)
             if d > 6 then
                 if Mode == "fly" then flyTarget = fallbackPos else flyTo(fallbackPos) end
             else
+                -- toi noi ma khong thay quai: danh dau diem nay trong, lan sau sang diem spawn khac
+                table.insert(EmptySpots, { pos = fallbackPos, t = os.clock() })
+                LastMobPos[quest.MobName] = nil
                 holdHere()
             end
         end
