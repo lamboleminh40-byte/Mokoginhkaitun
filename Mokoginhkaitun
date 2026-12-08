@@ -24,7 +24,7 @@ task.spawn(function()
         l.TextColor3 = Color3.fromRGB(255, 255, 255)
         l.Font = Enum.Font.GothamBold
         l.TextSize = 12
-        l.Text = "Mokoginh [ban 08-12-h]: da tai script..."
+        l.Text = "Mokoginh [ban 08-12-k]: da tai script..."
         l.Parent = sg
         task.wait(6)
         sg:Destroy()
@@ -87,8 +87,7 @@ local CFG = {
     SingleTarget = false,     -- true = chi keo/danh con gan nhat, ha xong moi sang con khac
     SweepMode = true,         -- gom ca dam, moi nhip danh MOT con theo vong (con 1, 2, 3...), keo lai lien tuc, het vong lai bat dau
     ExtendHits = true,        -- chan RegisterHit that cua game va them ca dam quai (can hookmetamethod)
-    BringMethod = "CFrame",   -- "CFrame" (mac dinh, da thay quai ve sat) hoac "BodyPosition" (thu nghiem: tren may ban quai khong chiu bi keo)
-    HitboxSize = 30,          -- phong to hitbox quai (stud), 0 = tat
+    HitboxSize = 60,          -- phong to hitbox quai (stud), 0 = tat (bring chi dung BodyPosition)
     UseNetAttack = true,      -- danh qua remote RegisterAttack/RegisterHit cua game (neu co) thay vi chi Tool:Activate
     AttackInterval = 0.05,   -- giay giua 2 lan danh (luong danh rieng, khong phu thuoc vong lap chinh)
     BossWaitSeconds = 25,     -- boss khong co trong server: cho bao lau roi doi server
@@ -1158,11 +1157,24 @@ do
     end
 end
 
+local lastLearnClick = 0
 local lastAtk = 0
 local function fastAttack(char)
     if not char or dialogOpen or os.clock() - lastAtk < CFG.AttackInterval then return end
     lastAtk = os.clock()
 
+    -- Chua hoc duoc mau lenh danh that: tu bam man hinh vai lan (1 lan/giay) de game gui RegisterHit, hook se hoc mau. Hoc xong thi thoi.
+    if HitState.On and not HitState.HitTpl and VirtualInputManager and not dialogOpen
+        and os.clock() - lastLearnClick > 1.0 and EngageState.Matcher then
+        lastLearnClick = os.clock()
+        pcall(function()
+            local cam = workspace.CurrentCamera
+            local c = cam and Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y * 0.62) or Vector2.new(300, 400)
+            VirtualInputManager:SendMouseButtonEvent(c.X, c.Y, 0, true, game, 1)
+            VirtualInputManager:SendMouseButtonEvent(c.X, c.Y, 0, false, game, 1)
+        end)
+        HudState.HitNote = "Hit: dang tu bam de hoc mau lenh danh..."
+    end
     local gameAttacking = HitState.On and os.clock() - HitState.Last < 0.6
     if not gameAttacking and EngageState and EngageState.Matcher then
         -- Da hoc duoc mau lenh that thi gui theo mau; chua hoc thi dung cach du phong tu doan
@@ -1297,25 +1309,20 @@ local function bringMobs(state, matcher)
                             mRoot.Size = Vector3.new(CFG.HitboxSize, CFG.HitboxSize, CFG.HitboxSize)
                             mRoot.Transparency = 0.9
                         end
-                        if (mRoot.Position - target.Position).Magnitude > 60 then mRoot.CFrame = target end
                     end
                     mRoot.AssemblyAngularVelocity = Vector3.zero
                     mHum.WalkSpeed = 0
-                    if CFG.BringMethod == "BodyPosition" then
-                        local bp = mRoot:FindFirstChild("MokoginhBP")
-                        if not bp then
-                            bp = Instance.new("BodyPosition")
-                            bp.Name = "MokoginhBP"
-                            bp.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-                            bp.P = 40000
-                            bp.D = 2500
-                            bp.Parent = mRoot
-                        end
-                        bp.Position = target.Position
-                    else
-                        mRoot.AssemblyLinearVelocity = Vector3.zero
-                        mRoot.CFrame = target
+                    -- Keo bang BodyPosition (luc hut lien tuc), khong dat toa do truc tiep
+                    local bp = mRoot:FindFirstChild("MokoginhBP")
+                    if not bp then
+                        bp = Instance.new("BodyPosition")
+                        bp.Name = "MokoginhBP"
+                        bp.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+                        bp.P = 40000
+                        bp.D = 2500
+                        bp.Parent = mRoot
                     end
+                    bp.Position = target.Position
                 end)
             end
         end
