@@ -24,7 +24,7 @@ task.spawn(function()
         l.TextColor3 = Color3.fromRGB(255, 255, 255)
         l.Font = Enum.Font.GothamBold
         l.TextSize = 12
-        l.Text = "Mokoginh [ban 08-12-k]: da tai script..."
+        l.Text = "Mokoginh [ban 08-12-l]: da tai script..."
         l.Parent = sg
         task.wait(6)
         sg:Destroy()
@@ -1158,6 +1158,7 @@ do
 end
 
 local lastLearnClick = 0
+local learnClicks = 0 -- toi da 3 lan bam hoc mau, sau do thoi (khong click lien tuc)
 local lastAtk = 0
 local function fastAttack(char)
     if not char or dialogOpen or os.clock() - lastAtk < CFG.AttackInterval then return end
@@ -1165,8 +1166,9 @@ local function fastAttack(char)
 
     -- Chua hoc duoc mau lenh danh that: tu bam man hinh vai lan (1 lan/giay) de game gui RegisterHit, hook se hoc mau. Hoc xong thi thoi.
     if HitState.On and not HitState.HitTpl and VirtualInputManager and not dialogOpen
-        and os.clock() - lastLearnClick > 1.0 and EngageState.Matcher then
+        and os.clock() - lastLearnClick > 1.0 and learnClicks < 3 and EngageState.Matcher then
         lastLearnClick = os.clock()
+        learnClicks = learnClicks + 1
         pcall(function()
             local cam = workspace.CurrentCamera
             local c = cam and Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y * 0.62) or Vector2.new(300, 400)
@@ -1323,6 +1325,11 @@ local function bringMobs(state, matcher)
                         bp.Parent = mRoot
                     end
                     bp.Position = target.Position
+                    -- Neu quai khong chiu bi keo (server giu quyen vat ly) thi dat vi tri truc tiep khi con xa
+                    if (mRoot.Position - target.Position).Magnitude > 5 then
+                        mRoot.AssemblyLinearVelocity = Vector3.zero
+                        mRoot.CFrame = target
+                    end
                 end)
             end
         end
