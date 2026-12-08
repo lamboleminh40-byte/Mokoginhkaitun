@@ -24,7 +24,7 @@ task.spawn(function()
         l.TextColor3 = Color3.fromRGB(255, 255, 255)
         l.Font = Enum.Font.GothamBold
         l.TextSize = 12
-        l.Text = "Mokoginh [ban 08-12-g]: da tai script..."
+        l.Text = "Mokoginh [ban 08-12-h]: da tai script..."
         l.Parent = sg
         task.wait(6)
         sg:Destroy()
@@ -998,8 +998,9 @@ do
         return x:FindFirstAncestorOfClass("Model")
     end
 
-    -- Tao 1 muc muc tieu theo dung hinh dang muc mau cua game
+    -- Tao 1 muc "con khac" theo hinh dang muc mau cua game; chua co mau thi dung {model, part}
     local function mkEntry(sample, mob, part)
+        if sample == nil then return { mob, part } end
         if type(sample) == "table" then
             local entry = {}
             for k, v in pairs(sample) do
@@ -1034,7 +1035,8 @@ do
         end
     end
 
-    -- (1) Mo rong lenh danh game tu gui
+    -- Dinh dang that (bat duoc tu may ban): RegisterHit(PhanDauQuaiChinh, {{quai, phan}, ...CAC CON KHAC}, nil, "ma8kyTu")
+    -- (1) Mo rong lenh game tu gui: them cac con khac vao danh sach "cac con khac"
     local function extend(args)
         local matcher = EngageState.Matcher
         if not matcher or os.clock() - EngageState.At > 1.2 then return end
@@ -1043,11 +1045,11 @@ do
         if not root then return end
         local ti = findTargetsIndex(args)
         if not ti then return end
-        local targets = args[ti]
-        local sample = targets[1]
-        if sample == nil then return end
+        local others = args[ti]
+        local sample = others[1]
         local have = {}
-        for _, e in ipairs(targets) do
+        local mainM = modelOf(args[1]); if mainM then have[mainM] = true end
+        for _, e in ipairs(others) do
             if type(e) == "table" then
                 for _, v in pairs(e) do local m = modelOf(v); if m then have[m] = true end end
             else
@@ -1055,7 +1057,7 @@ do
             end
         end
         local newList = {}
-        for _, e in ipairs(targets) do table.insert(newList, e) end
+        for _, e in ipairs(others) do table.insert(newList, e) end
         local added = 0
         for _, m in ipairs(liveMobs(matcher, root, 12)) do
             if added >= 8 then break end
@@ -1067,7 +1069,7 @@ do
         if added > 0 then args[ti] = newList; Extra = Extra + added end
     end
 
-    -- (2) Bot tu danh bang mau da hoc
+    -- (2) Bot tu danh bang mau da hoc: con chinh xoay vong, cac con con lai nam trong danh sach "cac con khac"
     HitState.Replay = function(char, matcher)
         local tpl, atk = HitState.HitTpl, HitState.AtkTpl
         local hitR, atkR = HitState.HitRemote, HitState.AtkRemote
@@ -1077,31 +1079,22 @@ do
         local ti = findTargetsIndex(tpl)
         if not ti then return false end
         local sample = tpl[ti][1]
-        if sample == nil then return false end
-        local mobs = liveMobs(matcher, root, 8)
+        local mobs = liveMobs(matcher, root, 9)
         if #mobs == 0 then return true end
-        local entries = {}
-        if CFG.SweepMode then
-            sweepIdx = (sweepIdx % #mobs) + 1
-            local m = mobs[sweepIdx]
-            entries = { mkEntry(sample, m.mob, m.part) }
-            mobs = { m }
-        else
-            for _, m in ipairs(mobs) do table.insert(entries, mkEntry(sample, m.mob, m.part)) end
+        sweepIdx = (sweepIdx % #mobs) + 1
+        local main = mobs[sweepIdx]
+        local others = {}
+        for i, m in ipairs(mobs) do
+            if i ~= sweepIdx then table.insert(others, mkEntry(sample, m.mob, m.part)) end
         end
         local newArgs = { n = tpl.n }
         for i = 1, tpl.n do newArgs[i] = tpl[i] end
-        newArgs[ti] = entries
-        for i = 1, tpl.n do
-            if i ~= ti and typeof(newArgs[i]) == "Instance" and newArgs[i]:IsA("BasePart") then
-                newArgs[i] = mobs[1].part
-                break
-            end
-        end
+        newArgs[ti] = others
+        if typeof(newArgs[1]) == "Instance" then newArgs[1] = main.part end
         if atk and atkR then pcall(function() atkR:FireServer(table.unpack(atk, 1, atk.n)) end) end
         hitR:FireServer(table.unpack(newArgs, 1, newArgs.n))
         Replayed = Replayed + 1
-        HudState.HitNote = string.format("Hit: bot gui lai mau %d lan, %d quai/nhip | mau: %s", Replayed, #mobs, sampleText)
+        HudState.HitNote = string.format("Hit: gui theo mau %d lan (1 chinh + %d con khac/nhip) | mau: %s", Replayed, #others, sampleText)
         return true
     end
 
@@ -1114,24 +1107,23 @@ do
         end
         RealHits = RealHits + 1
         local ti = findTargetsIndex(args)
-        local hasTargets = ti ~= nil and type(args[ti]) == "table" and args[ti][1] ~= nil
+        -- Mau hop le: co phan quai (Instance) + danh sach "cac con khac" (ke ca rong) + (thuong) ma kiem tra dang chuoi
+        if ti and typeof(args[1]) == "Instance" then
+            local copy = { n = args.n }
+            for i = 1, args.n do copy[i] = args[i] end
+            HitState.HitTpl, HitState.HitRemote = copy, remote
+        end
         local text = ""
         pcall(function()
             local parts = {}
             for i = 1, args.n do table.insert(parts, "[" .. i .. "]" .. describe(args[i])) end
             text = string.sub(table.concat(parts, " "), 1, 150)
         end)
-        -- Chi giu lam mau khi lenh co danh sach muc tieu (danh trung quai that); lenh danh vao dat/may bo qua
-        if hasTargets then
-            HitState.HitTpl, HitState.HitRemote = args, remote
-            sampleText = "(trung quai) " .. text
-        elseif sampleText == "" then
-            sampleText = "(khong co quai) " .. text
-        end
+        sampleText = text
         pcall(extend, args)
         if sampleText ~= lastShown then
             lastShown = sampleText
-            HudState.HitNote = string.format("Hit: game tu danh %d lan, them %d quai | mau: %s", RealHits, Extra, sampleText)
+            HudState.HitNote = string.format("Hit: da hoc mau (game danh %d lan, them %d con) | mau: %s", RealHits, Extra, sampleText)
         end
     end
 
