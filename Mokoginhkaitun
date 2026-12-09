@@ -43,9 +43,9 @@ LowLevelGodsGuard = true,
 LowLevelMax = 80,
 GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),
 UseNetAttack = true,
-BringMax = 3,
+BringMax = 5,
 HitRange = 35,
-UseActivate = false,
+UseActivate = true,
 HookExtend = false,
 PauseFlags = { "MokoginhPause", "IsSaber", "IsCDK", "SaberRunning", "CDKRunning", "DoingSaber", "DoingCDK" },
 AutoHaki = true,
@@ -782,6 +782,7 @@ if f then scan(f) end
 end)
 end
 end
+local AtkAdapt = { mode = 1, fail = 0, lastEval = 0, hurtN = 0, hp = setmetatable({}, { __mode = "k" }), hurt = setmetatable({}, { __mode = "k" }) }
 local function netAttack(char, matcher)
 if NetRes == nil then
 NetRes = false
@@ -799,23 +800,72 @@ if not enemies then return end
 local tool = char:FindFirstChildOfClass("Tool")
 if not (tool and (tool.ToolTip == "Melee" or tool.ToolTip == "Sword")) then return end
 local range = CFG.HitRange or 35
-local parts, nMob = {}, 0
+local now = os.clock()
+local ms, parts, heads = {}, {}, {}
 for _, v in ipairs(enemies:GetChildren()) do
 local hrp = v:FindFirstChild("HumanoidRootPart")
 local hum = v:FindFirstChildOfClass("Humanoid")
 if v ~= char and hrp and hum and hum.Health > 0 and LocalPlayer:DistanceFromCharacter(hrp.Position) <= range then
-nMob = nMob + 1
+local hp = hum.Health
+local prev = AtkAdapt.hp[v]
+if prev and hp < prev then AtkAdapt.hurt[v] = now end
+AtkAdapt.hp[v] = hp
+local pl = {}
 for _, bp in ipairs(v:GetChildren()) do
-if bp:IsA("BasePart") then parts[#parts + 1] = { v, bp } end
+if bp:IsA("BasePart") then
+pl[#pl + 1] = { v, bp }
+parts[#parts + 1] = { v, bp }
 end
 end
+local hd = v:FindFirstChild("Head") or hrp
+heads[#heads + 1] = { v, hd }
+ms[#ms + 1] = { mob = v, hrp = hrp, head = hd, pl = pl }
 end
+end
+local nMob = #ms
 BringStat.atk = nMob
-if #parts == 0 then return end
-local head = parts[1][1]:FindFirstChild("Head") or parts[1][2]
+if nMob == 0 then return end
+if now - AtkAdapt.lastEval >= 3 then
+AtkAdapt.lastEval = now
+local hurtN = 0
+for _, e in ipairs(ms) do
+local t = AtkAdapt.hurt[e.mob]
+if t and now - t < 3 then hurtN = hurtN + 1 end
+end
+AtkAdapt.hurtN = hurtN
+if nMob >= 2 then
+if hurtN >= 2 then
+AtkAdapt.fail = 0
+else
+AtkAdapt.fail = AtkAdapt.fail + 1
+if AtkAdapt.fail >= 2 then
+AtkAdapt.mode = AtkAdapt.mode % 4 + 1
+AtkAdapt.fail = 0
+end
+end
+end
+end
+BringStat.mode, BringStat.hurt = AtkAdapt.mode, AtkAdapt.hurtN
+local hash = tostring(LocalPlayer.UserId):sub(2, 4) .. tostring(coroutine.running()):sub(11, 15)
 NetRes.Attack:FireServer()
-NetRes.Hit:FireServer(head, parts, {}, tostring(LocalPlayer.UserId):sub(2, 4) .. tostring(coroutine.running()):sub(11, 15))
+local mode = AtkAdapt.mode
+if mode == 2 then
+for i, e in ipairs(ms) do
+if i > 6 then break end
+NetRes.Hit:FireServer(e.head, e.pl, {}, hash)
+end
+elseif mode == 3 then
+for i, e in ipairs(ms) do
+if i > 6 then break end
+NetRes.Hit:FireServer(e.head, { { e.mob, e.hrp } }, {}, hash)
+end
+elseif mode == 4 then
+NetRes.Hit:FireServer(heads[1][2], heads, {}, hash)
+else
+NetRes.Hit:FireServer(ms[1].head, parts, {}, hash)
+end
 if IdRemote and IdValue and NetRes.Seed then
+local h1 = ms[1].head
 task.spawn(function()
 pcall(function()
 local nm = string.gsub("RE/RegisterHit", ".", function(c)
@@ -823,13 +873,13 @@ return string.char(bit32.bxor(string.byte(c), math.floor(workspace:GetServerTime
 end)
 local seed = NetRes.Seed:InvokeServer()
 local rr = (typeof(cloneref) == "function") and cloneref(IdRemote) or IdRemote
-rr:FireServer(nm, bit32.bxor(IdValue + 909090, seed * 2), head, parts)
+rr:FireServer(nm, bit32.bxor(IdValue + 909090, seed * 2), h1, parts)
 end)
 end)
 end
 NetFires = NetFires + 1
-HudState.NetNote = string.format("Net: %d lan, %d quai, %d phan | Hook %s: %d lenh game",
-NetFires, nMob, #parts, HookStat.On and "ON" or "OFF", HookStat.Seen)
+HudState.NetNote = string.format("Net: %d lan, %d quai, %d phan, kieu %d, trung %d | Hook %s: %d lenh game",
+NetFires, nMob, #parts, mode, AtkAdapt.hurtN, HookStat.On and "ON" or "OFF", HookStat.Seen)
 end
 do
 local function describe(v, depth)
@@ -1076,6 +1126,14 @@ LocalPlayer.MaximumSimulationRadius = math.huge
 end
 end)
 end
+local ghosted = setmetatable({}, { __mode = "k" })
+local function ghostMob(mob)
+if not mob or ghosted[mob] then return end
+ghosted[mob] = true
+for _, p in ipairs(mob:GetDescendants()) do
+if p:IsA("BasePart") then p.CanCollide = false end
+end
+end
 local function bringMobs(state, matcher)
 local enemies = workspace:FindFirstChild("Enemies")
 if not enemies then return end
@@ -1101,14 +1159,19 @@ end
 end
 end
 if not first then BringStat.found, BringStat.moved, BringStat.owned = 0, 0, 0 return end
+pcall(ghostMob, first.Parent)
 local cf = first.CFrame
 local n, moved, owned = 1, 0, 1
 for _, mRoot in ipairs(others) do
-if n >= (CFG.BringMax or 3) then break end
+if n >= (CFG.BringMax or 5) then break end
 n = n + 1
 pcall(function()
 if typeof(isnetworkowner) == "function" and isnetworkowner(mRoot) then owned = owned + 1 end
+ghostMob(mRoot.Parent)
+local hum = mRoot.Parent:FindFirstChildOfClass("Humanoid")
+if hum then hum.WalkSpeed = 0 end
 mRoot.AssemblyLinearVelocity = Vector3.zero
+mRoot.AssemblyAngularVelocity = Vector3.zero
 mRoot.CFrame = cf
 moved = moved + 1
 end)
@@ -1135,7 +1198,7 @@ end
 holdHere()
 if matcher then bringMobs(state, matcher) end
 local dist = (state.RootPart.Position - mRoot.Position).Magnitude
-setHud("Dang danh", mob.Name .. string.format(" [thay %d quai, keo %d, so huu %d, danh trung %d]", BringStat.found, BringStat.moved, BringStat.owned, BringStat.atk), dist)
+setHud("Dang danh", mob.Name .. string.format(" [thay %d, keo %d, huu %d, tam %d, mat mau %d, kieu %d]", BringStat.found, BringStat.moved, BringStat.owned, BringStat.atk, BringStat.hurt or 0, BringStat.mode or 1), dist)
 EngageState.Matcher = matcher
 EngageState.At = os.clock()
 if dist <= CFG.AttackRange then
