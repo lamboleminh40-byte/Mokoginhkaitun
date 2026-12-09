@@ -865,6 +865,11 @@ NetRes.Hit:FireServer(heads[1][2], heads, {}, hash)
 else
 NetRes.Hit:FireServer(ms[1].head, parts, {}, hash)
 end
+if (mode == 1 or mode == 4) and nMob >= 2 then
+AtkAdapt.rot = ((AtkAdapt.rot or 0) % nMob) + 1
+local e = ms[AtkAdapt.rot]
+NetRes.Hit:FireServer(e.head, e.pl, {}, hash)
+end
 if IdRemote and IdValue and NetRes.Seed then
 local h1 = ms[1].head
 task.spawn(function()
@@ -1247,6 +1252,7 @@ return quest ~= nil and quest.Visible == true
 end
 local lastQuestTry = 0
 local questMissCount = 0
+local questMissSince = nil
 local function tryTakeQuest(quest)
 if os.clock() - lastQuestTry < CFG.QuestRetryCooldown then return end
 lastQuestTry = os.clock()
@@ -1961,14 +1967,17 @@ local skipTake = quest.IsBoss and (BossTries[quest.MobName] or 0) >= 2
 if CFG.AutoQuest and not skipTake and not hasQuestActive() then
 if quest.IsBoss and questMissCount >= 3 then BossTries[quest.MobName] = (BossTries[quest.MobName] or 0) + 1 end
 questMissCount = questMissCount + 1
-if questMissCount >= 4 then
+questMissSince = questMissSince or os.clock()
+if questMissCount >= 4 and os.clock() - questMissSince >= 4 then
 questMissCount = 0
+questMissSince = nil
 tryTakeQuest(quest)
 state = getPlayerState()
 if not state.Alive then return end
 end
 else
 questMissCount = 0
+questMissSince = nil
 end
 local rootPos = state.RootPart.Position
 local questMatcher = function(n) return mobMatchesQuest(n, quest) end
