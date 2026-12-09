@@ -43,6 +43,7 @@ LowLevelGodsGuard = true,
 LowLevelMax = 80,
 GodsGuardPos = Vector3.new(-4607.8, 872.5, -1667.6),
 UseNetAttack = true,
+BringSpread = 2.5,
 BringMax = 5,
 HitRange = 35,
 UseActivate = true,
@@ -1172,7 +1173,9 @@ local hum = mRoot.Parent:FindFirstChildOfClass("Humanoid")
 if hum then hum.WalkSpeed = 0 end
 mRoot.AssemblyLinearVelocity = Vector3.zero
 mRoot.AssemblyAngularVelocity = Vector3.zero
-mRoot.CFrame = cf
+local ang = (n - 1) * (2 * math.pi / math.max(1, math.min(#others, (CFG.BringMax or 5) - 1)))
+local sp = CFG.BringSpread or 2.5
+mRoot.CFrame = cf + Vector3.new(math.cos(ang) * sp, 0, math.sin(ang) * sp)
 moved = moved + 1
 end)
 end
