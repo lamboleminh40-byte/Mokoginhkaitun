@@ -1,6 +1,6 @@
-Getgenv().Configs = {
+getgenv().Configs = {
 	Team = "Pirates",
-	FixLag = false,
+	FixLag = true,
 	FPS = 60,
 	WhiteScreen = false,
 	Godhuman = true,
@@ -3466,4 +3466,3 @@ task.spawn(function()
 		end
 	end
 end)
-Bản này cày làm những gì
