@@ -604,139 +604,172 @@ end
             local startTime = arg.StartTime or os.time()
             local oldSessionTime = arg.OldSessionTime or 0
             local localPlayer3 = game:GetService("Players").LocalPlayer
-            local playerGui = (type(gethui) == "function" and gethui()) or (pcall(function() return game:GetService("CoreGui") end) and game:GetService("CoreGui")) or localPlayer3:WaitForChild("PlayerGui")
+            local playerGui = (type(gethui) == "function" and gethui())
+              or (pcall(function() return game:GetService("CoreGui") end) and game:GetService("CoreGui"))
+              or localPlayer3:WaitForChild("PlayerGui")
             local TweenService = game:GetService("TweenService")
             local UserInputService = game:GetService("UserInputService")
+            local RunService = game:GetService("RunService")
             local Lighting_ = game:GetService("Lighting")
             local Workspace = game:GetService("Workspace")
             local currentCamera = Workspace.CurrentCamera or Workspace:FindFirstChildOfClass("Camera")
-            local flag5 = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-            local tbl = {Target = "rbxassetid://10734977012", Shield = "rbxassetid://10734951847", Cpu = "rbxassetid://10709813383", Crown = "rbxassetid://10709818626", Coins = "rbxassetid://10709811110", Gem = "rbxassetid://10723396000", Swords = "rbxassetid://10734975692", ChevronDown = "rbxassetid://10709790948", Minus = "rbxassetid://10734896206"}
-            local tbl7 = {
-              IslandBg = Color3.fromRGB(16, 23, 36),
-              DashboardBg = Color3.fromRGB(16, 23, 36),
-              DeckBg = Color3.fromRGB(255, 255, 255),
-              CardGlow = Color3.fromRGB(220, 238, 255),
-              BorderGlass = Color3.fromRGB(165, 195, 235),
-              GlassSpecular = Color3.fromRGB(255, 255, 255),
-              ChampagneGold = Color3.fromRGB(255, 219, 102),
-              GoldDark = Color3.fromRGB(218, 165, 45),
+            local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+            local Icons = {
+              Target = "rbxassetid://10734977012",
+              Shield = "rbxassetid://10734951847",
+              Cpu = "rbxassetid://10709813383",
+              Crown = "rbxassetid://10709818626",
+              Coins = "rbxassetid://10709811110",
+              Gem = "rbxassetid://10723396000",
+              Swords = "rbxassetid://10734975692",
+              ChevronDown = "rbxassetid://10709790948",
+              Minus = "rbxassetid://10734896206"
+            }
+
+            local Theme = {
+              IslandBg = Color3.fromRGB(12, 14, 24),
+              DashboardBg = Color3.fromRGB(11, 13, 22),
+              CardBg = Color3.fromRGB(22, 26, 44),
+              TextPure = Color3.fromRGB(250, 252, 255),
+              TextSub = Color3.fromRGB(214, 222, 242),
+              TextDim = Color3.fromRGB(152, 164, 194),
               EmeraldMint = Color3.fromRGB(72, 235, 168),
-              AmberGold = Color3.fromRGB(255, 204, 77),
-              VividPurple = Color3.fromRGB(192, 148, 255),
-              CrystalCyan = Color3.fromRGB(102, 214, 255),
-              TextPure = Color3.fromRGB(248, 251, 255),
-              TextSub = Color3.fromRGB(220, 230, 244),
-              TextDim = Color3.fromRGB(156, 174, 198),
-              ErrorRed = Color3.fromRGB(255, 102, 128),
+              AmberGold = Color3.fromRGB(255, 208, 86),
+              VividPurple = Color3.fromRGB(196, 142, 255),
+              CrystalCyan = Color3.fromRGB(96, 224, 255),
+              ChampagneGold = Color3.fromRGB(255, 222, 122),
+              ErrorRed = Color3.fromRGB(255, 92, 122),
               FontTitle = Enum.Font.GothamBold,
               FontBody = Enum.Font.GothamMedium,
               FontNumbers = Enum.Font.GothamBold,
-              SpringExpand = TweenInfo.new(0.46, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-              SpringCollapse = TweenInfo.new(0.36, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
+              SpringExpand = TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+              SpringCollapse = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
               SpringBouncy = TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-              Quick = TweenInfo.new(0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+              Quick = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
             }
-            local state = {IsOpen = false, ActiveTweens = setmetatable({}, {__mode = "k"}), Labels = {}, CurrentIslandTask = "", IslandTransitionId = 0, LastIslandTransitionAt = 0}
-            local tbl8 = {Instances = {}}
 
-            local function fn21(arg2, arg3, arg4)
-              if state.ActiveTweens[arg2] then
-                state.ActiveTweens[arg2]:Cancel()
+            local RainbowSequence = ColorSequence.new({
+              ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 72, 118)),
+              ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 159, 67)),
+              ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 230, 92)),
+              ColorSequenceKeypoint.new(0.50, Color3.fromRGB(72, 245, 178)),
+              ColorSequenceKeypoint.new(0.67, Color3.fromRGB(82, 196, 255)),
+              ColorSequenceKeypoint.new(0.83, Color3.fromRGB(168, 116, 255)),
+              ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 72, 118))
+            })
+
+            local state = {
+              IsOpen = false,
+              ActiveTweens = setmetatable({}, {__mode = "k"}),
+              Labels = {},
+              CurrentIslandTask = "",
+              IslandTransitionId = 0,
+              LastIslandTransitionAt = 0
+            }
+            local api = {Instances = {}}
+
+            local function playTween(obj, props, info)
+              if state.ActiveTweens[obj] then
+                state.ActiveTweens[obj]:Cancel()
               end
-
-              local tween = TweenService:Create(arg2, arg4 or tbl7.Quick, arg3)
-              state.ActiveTweens[arg2] = tween
-              tween:Play()
-              return tween
+              local tw = TweenService:Create(obj, info or Theme.Quick, props)
+              state.ActiveTweens[obj] = tw
+              tw:Play()
+              return tw
             end
 
-            local function fn22(arg2)
-              local v14 = state.ActiveTweens[arg2]
-
-              if v14 then
-                state.ActiveTweens[arg2] = nil
-                v14:Cancel()
-                return
+            local function cancelTween(obj)
+              local tw = state.ActiveTweens[obj]
+              if tw then
+                state.ActiveTweens[obj] = nil
+                tw:Cancel()
               end
             end
 
-            local function fn23(arg2, arg3, arg4)
+            local function afterTween(tw, transitionId, cb)
               task.spawn(function()
-                local playbackState = arg2.Completed:Wait()
-
+                local playbackState = tw.Completed:Wait()
                 if type(setthreadidentity) == "function" then
                   pcall(setthreadidentity, 8)
                 end
-
                 if playbackState == Enum.PlaybackState.Completed then
-                  if not arg3 then
-                    arg4()
-                    return
-                  end
-
-                  if arg3 == state.IslandTransitionId then
-                    arg4()
-                    return
+                  if (not transitionId) or (transitionId == state.IslandTransitionId) then
+                    cb()
                   end
                 end
               end)
             end
 
-            local function fn24(arg2, arg3)
-              local instance = Instance.new(arg2)
-
-              for k, v14 in pairs(arg3) do
+            local function create(className, props)
+              local inst = Instance.new(className)
+              for k, v in pairs(props) do
                 if type(k) ~= "number" then
-                  instance[k] = v14
+                  inst[k] = v
                 else
-                  v14.Parent = instance
+                  v.Parent = inst
                 end
               end
-
-              return instance
+              return inst
             end
 
-            pcall(function()
-              game:GetService("CoreGui"):FindFirstChild("KsHub_HUD"):Destroy()
-            end)
-
-            pcall(function()
-              playerGui:FindFirstChild("KsHub_HUD"):Destroy()
-            end)
-
-            if Lighting_:FindFirstChild("KsHubBlur") then
-              Lighting_.KsHubBlur:Destroy()
+            for _, name in ipairs({"MoloHub_HUD", "KsHub_HUD", "SkidHub_HUD"}) do
+              pcall(function()
+                local g1 = game:GetService("CoreGui"):FindFirstChild(name)
+                if g1 then g1:Destroy() end
+              end)
+              pcall(function()
+                local g2 = playerGui:FindFirstChild(name)
+                if g2 then g2:Destroy() end
+              end)
             end
 
-            local ScreenGui = fn24("ScreenGui", {Name = "KsHub_HUD", Parent = playerGui, DisplayOrder = 999999, IgnoreGuiInset = true, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling})
-            if genv2 and type(genv2) == "table" and genv2.KsHub then genv2.KsHub.HUD = ScreenGui end
+            for _, blurName in ipairs({"MoloHubBlur", "KsHubBlur", "SkidHubBlur"}) do
+              local b = Lighting_:FindFirstChild(blurName)
+              if b then b:Destroy() end
+            end
 
-            local BlurEffect = fn24("BlurEffect", {Name = "KsHubBlur", Parent = Lighting_, Size = 0})
-            local function applyGlassStroke(target, thickness, accentColor, topAlpha, midAlpha, botAlpha, rotation)
-              local stroke = fn24("UIStroke", {Name = "Stroke", Parent = target, Color = Color3.new(1, 1, 1), Thickness = thickness or 1.2, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
-              local tint = accentColor or tbl7.BorderGlass
-              fn24("UIGradient", {
-                Parent = stroke,
-                Rotation = rotation or 45,
-                Color = ColorSequence.new({
-                  ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-                  ColorSequenceKeypoint.new(0.28, tint),
-                  ColorSequenceKeypoint.new(0.65, Color3.fromRGB(115, 140, 180)),
-                  ColorSequenceKeypoint.new(1, Color3.fromRGB(228, 240, 255))
-                }),
-                Transparency = NumberSequence.new({
-                  NumberSequenceKeypoint.new(0, topAlpha or 0.16),
-                  NumberSequenceKeypoint.new(0.35, midAlpha or 0.58),
-                  NumberSequenceKeypoint.new(0.7, (midAlpha or 0.58) + 0.12),
-                  NumberSequenceKeypoint.new(1, botAlpha or 0.34)
-                })
+            local ScreenGui = create("ScreenGui", {
+              Name = "MoloHub_HUD",
+              Parent = playerGui,
+              DisplayOrder = 999999,
+              IgnoreGuiInset = true,
+              ResetOnSpawn = false,
+              ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+            })
+            if genv2 and type(genv2) == "table" then
+              genv2.MoloHub = {executed = true, at = os.time(), HUD = ScreenGui}
+              if genv2.KsHub then
+                genv2.KsHub.HUD = ScreenGui
+              end
+            end
+
+            local BlurEffect = create("BlurEffect", {
+              Name = "MoloHubBlur",
+              Parent = Lighting_,
+              Size = 0
+            })
+
+            local function applyRainbowStroke(target, thickness, transparency, mode)
+              local stroke = create("UIStroke", {
+                Name = "RainbowStroke",
+                Parent = target,
+                Color = Color3.new(1, 1, 1),
+                Thickness = thickness or 1.6,
+                Transparency = transparency or 0,
+                ApplyStrokeMode = mode or Enum.ApplyStrokeMode.Border
               })
-              return stroke
+              local grad = create("UIGradient", {
+                Name = "RainbowGrad",
+                Parent = stroke,
+                Color = RainbowSequence,
+                Rotation = 0
+              })
+              return stroke, grad
             end
 
             local function addSpecularRim(parent, zIdx, peakAlpha, padX, yOffset)
-              local rim = fn24("Frame", {
+              local rim = create("Frame", {
                 Parent = parent,
                 AnchorPoint = Vector2.new(0.5, 0),
                 Position = UDim2.new(0.5, 0, 0, yOffset or 0),
@@ -746,80 +779,82 @@ end
                 BorderSizePixel = 0,
                 ZIndex = zIdx
               })
-              fn24("UIGradient", {
+              create("UIGradient", {
                 Parent = rim,
                 Transparency = NumberSequence.new({
                   NumberSequenceKeypoint.new(0, 1),
-                  NumberSequenceKeypoint.new(0.25, peakAlpha or 0.45),
-                  NumberSequenceKeypoint.new(0.5, (peakAlpha or 0.45) * 0.72),
-                  NumberSequenceKeypoint.new(0.75, peakAlpha or 0.45),
+                  NumberSequenceKeypoint.new(0.25, peakAlpha or 0.42),
+                  NumberSequenceKeypoint.new(0.5, (peakAlpha or 0.42) * 0.7),
+                  NumberSequenceKeypoint.new(0.75, peakAlpha or 0.42),
                   NumberSequenceKeypoint.new(1, 1)
                 })
               })
               return rim
             end
 
-            local n4, n5
+            -- DYNAMIC ISLAND (MOLO HUB)
+            local islandW = isMobile and 312 or 360
+            local islandH = isMobile and 34 or 36
+            local islandSize = UDim2.fromOffset(islandW, islandH)
+            local islandPosY = isMobile and 8 or 10
 
-            if flag5 then
-              n4 = 306
-              n5 = 33
-            else
-              n4 = 350
-              n5 = 35
-            end
+            local IslandBtn = create("TextButton", {
+              Name = "DynamicIsland",
+              Parent = ScreenGui,
+              AnchorPoint = Vector2.new(0.5, 0),
+              Position = UDim2.new(0.5, 0, 0, islandPosY),
+              Size = islandSize,
+              BackgroundColor3 = Theme.IslandBg,
+              BackgroundTransparency = 0.16,
+              Text = "",
+              AutoButtonColor = false,
+              ClipsDescendants = false,
+              ZIndex = 80,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)})
+            })
 
-            local udim2 = UDim2.fromOffset(n4, n5)
-            local tbl9 = {Name = "DynamicIsland", Parent = ScreenGui, AnchorPoint = Vector2.new(0.5, 0)}
-            local n6 = (flag5 and 8) or 10
-            tbl9.Position = UDim2.new(0.5, 0, 0, n6)
-            tbl9.Size = udim2
-            tbl9.BackgroundColor3 = tbl7.IslandBg
-            tbl9.BackgroundTransparency = 0.28
-            tbl9.Text = ""
-            tbl9.AutoButtonColor = false
-            tbl9.ClipsDescendants = false
-            tbl9.ZIndex = 80
-            tbl9[1] = fn24("UICorner", {CornerRadius = UDim.new(1, 0)})
-            local TextButton = fn24("TextButton", tbl9)
-            fn24("UIGradient", {
-              Parent = TextButton,
+            create("UIGradient", {
+              Parent = IslandBtn,
               Rotation = 90,
               Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 62, 92)),
-                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(20, 29, 46)),
-                ColorSequenceKeypoint.new(1, Color3.fromRGB(13, 19, 32))
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 28, 56)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 20, 36)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 12, 22))
               })
             })
-            fn24("Frame", {
-              Parent = TextButton,
+
+            local islandAura = create("Frame", {
+              Parent = IslandBtn,
               AnchorPoint = Vector2.new(0.5, 0.5),
-              Position = UDim2.new(0.5, 0, 0.5, 2),
+              Position = UDim2.new(0.5, 0, 0.5, 1),
               Size = UDim2.new(1, 10, 1, 10),
-              BackgroundColor3 = Color3.fromRGB(2, 5, 12),
-              BackgroundTransparency = 0.72,
+              BackgroundColor3 = Color3.new(1, 1, 1),
+              BackgroundTransparency = 0.78,
               BorderSizePixel = 0,
               ZIndex = 78,
-              (fn24("UICorner", {CornerRadius = UDim.new(1, 0)}))
+              create("UICorner", {CornerRadius = UDim.new(1, 0)})
             })
-            local islandGlassClip = fn24("Frame", {
-              Parent = TextButton,
+            local _, islandAuraGrad = applyRainbowStroke(islandAura, 2.2, 0.45)
+
+            local islandGlassClip = create("Frame", {
+              Parent = IslandBtn,
               Size = UDim2.new(1, 0, 1, 0),
               BackgroundTransparency = 1,
               ClipsDescendants = true,
               ZIndex = 80,
-              (fn24("UICorner", {CornerRadius = UDim.new(1, 0)}))
+              create("UICorner", {CornerRadius = UDim.new(1, 0)})
             })
-            local islandSheen = fn24("Frame", {
+
+            local islandSheen = create("Frame", {
               Parent = islandGlassClip,
               Size = UDim2.new(1, 0, 0.52, 0),
               BackgroundColor3 = Color3.new(1, 1, 1),
               BackgroundTransparency = 0,
               BorderSizePixel = 0,
               ZIndex = 80,
-              (fn24("UICorner", {CornerRadius = UDim.new(1, 0)}))
+              create("UICorner", {CornerRadius = UDim.new(1, 0)})
             })
-            fn24("UIGradient", {
+            create("UIGradient", {
               Parent = islandSheen,
               Rotation = 90,
               Transparency = NumberSequence.new({
@@ -828,624 +863,937 @@ end
               })
             })
             addSpecularRim(islandGlassClip, 81, 0.35, 36, 0)
-            local islandStroke = applyGlassStroke(TextButton, 1.35, tbl7.CrystalCyan, 0.14, 0.52, 0.30, 45)
-            local UIGradient = islandStroke:FindFirstChildOfClass("UIGradient")
-            local Frame = fn24("Frame", {Parent = TextButton, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 16, 0.5, 0), Size = UDim2.new(0, 9, 0, 9), BackgroundColor3 = tbl7.EmeraldMint, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 79, (fn24("UICorner", {CornerRadius = UDim.new(1, 0)}))})
-            local Frame2 = fn24("Frame", {Parent = TextButton, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 16, 0.5, 0), Size = UDim2.new(0, 8, 0, 8), BackgroundColor3 = tbl7.EmeraldMint, BorderSizePixel = 0, ZIndex = 81, (fn24("UICorner", {CornerRadius = UDim.new(1, 0)}))})
-            local tbl12 = {Parent = TextButton, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 27, 0.5, 0), Size = UDim2.new(0, 80, 0, 22), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = "DUCK HUB", TextColor3 = tbl7.ChampagneGold}
-            local textSize = (flag5 and 11) or 12
-            tbl12.TextSize = textSize
-            tbl12.TextXAlignment = Enum.TextXAlignment.Left
-            tbl12.ZIndex = 81
-            fn24("TextLabel", tbl12)
-            fn24("Frame", {Parent = TextButton, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 110, 0.5, 0), Size = UDim2.new(0, 1, 0, 14), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.78, BorderSizePixel = 0, ZIndex = 81})
-            local tbl13 = {Name = "CompactTaskLabel", Parent = fn24("Frame", {Parent = TextButton, Position = UDim2.new(0, 118, 0, 0), Size = UDim2.new(1, -144, 1, 0), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 81}), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Font = tbl7.FontBody, Text = "LevelFarm • Active", TextColor3 = tbl7.TextPure}
-            local textSize2 = (flag5 and 11) or 12
-            tbl13.TextSize = textSize2
-            tbl13.TextTruncate = Enum.TextTruncate.AtEnd
-            tbl13.TextXAlignment = Enum.TextXAlignment.Left
-            tbl13.ZIndex = 82
-            local TextLabel = fn24("TextLabel", tbl13)
-            local ImageLabel = fn24("ImageLabel", {Parent = TextButton, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -11, 0.5, 0), Size = UDim2.new(0, 13, 0, 13), BackgroundTransparency = 1, Image = tbl.ChevronDown, ImageColor3 = tbl7.TextSub, Rotation = 0, ZIndex = 82})
 
-            local function fn25(backgroundColor3)
-              Frame.BackgroundColor3 = backgroundColor3 or Frame2.BackgroundColor3
-              Frame.Size = UDim2.new(0, 9, 0, 9)
-              Frame.BackgroundTransparency = 0.35
-              fn21(Frame, {Size = UDim2.new(0, 26, 0, 26), BackgroundTransparency = 1}, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+            local _, islandStrokeGrad = applyRainbowStroke(IslandBtn, 1.8, 0.05)
+
+            local pulseRing = create("Frame", {
+              Parent = IslandBtn,
+              AnchorPoint = Vector2.new(0.5, 0.5),
+              Position = UDim2.new(0, 16, 0.5, 0),
+              Size = UDim2.new(0, 9, 0, 9),
+              BackgroundColor3 = Theme.EmeraldMint,
+              BackgroundTransparency = 1,
+              BorderSizePixel = 0,
+              ZIndex = 79,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)})
+            })
+
+            local statusDot = create("Frame", {
+              Parent = IslandBtn,
+              AnchorPoint = Vector2.new(0.5, 0.5),
+              Position = UDim2.new(0, 16, 0.5, 0),
+              Size = UDim2.new(0, 8, 0, 8),
+              BackgroundColor3 = Theme.EmeraldMint,
+              BorderSizePixel = 0,
+              ZIndex = 81,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)})
+            })
+
+            local islandBrandLabel = create("TextLabel", {
+              Parent = IslandBtn,
+              AnchorPoint = Vector2.new(0, 0.5),
+              Position = UDim2.new(0, 27, 0.5, 0),
+              Size = UDim2.new(0, 86, 0, 22),
+              BackgroundTransparency = 1,
+              Font = Theme.FontTitle,
+              Text = "MOLO HUB",
+              TextColor3 = Color3.new(1, 1, 1),
+              TextSize = isMobile and 11 or 12,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              ZIndex = 81
+            })
+            applyRainbowStroke(islandBrandLabel, 0.7, 0.35, Enum.ApplyStrokeMode.Contextual)
+            create("UIGradient", {
+              Parent = islandBrandLabel,
+              Color = RainbowSequence,
+              Rotation = 0
+            })
+
+            create("Frame", {
+              Parent = IslandBtn,
+              AnchorPoint = Vector2.new(0, 0.5),
+              Position = UDim2.new(0, 114, 0.5, 0),
+              Size = UDim2.new(0, 1, 0, 14),
+              BackgroundColor3 = Color3.new(1, 1, 1),
+              BackgroundTransparency = 0.74,
+              BorderSizePixel = 0,
+              ZIndex = 81
+            })
+
+            local taskClip = create("Frame", {
+              Parent = IslandBtn,
+              Position = UDim2.new(0, 122, 0, 0),
+              Size = UDim2.new(1, -148, 1, 0),
+              BackgroundTransparency = 1,
+              ClipsDescendants = true,
+              ZIndex = 81
+            })
+
+            local CompactTaskLabel = create("TextLabel", {
+              Name = "CompactTaskLabel",
+              Parent = taskClip,
+              AnchorPoint = Vector2.new(0, 0.5),
+              Position = UDim2.new(0, 0, 0.5, 0),
+              Size = UDim2.new(1, 0, 1, 0),
+              BackgroundTransparency = 1,
+              Font = Theme.FontBody,
+              Text = "LevelFarm • Active",
+              TextColor3 = Theme.TextPure,
+              TextSize = isMobile and 11 or 12,
+              TextTruncate = Enum.TextTruncate.AtEnd,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              ZIndex = 82
+            })
+
+            local ChevronIcon = create("ImageLabel", {
+              Parent = IslandBtn,
+              AnchorPoint = Vector2.new(1, 0.5),
+              Position = UDim2.new(1, -11, 0.5, 0),
+              Size = UDim2.new(0, 13, 0, 13),
+              BackgroundTransparency = 1,
+              Image = Icons.ChevronDown,
+              ImageColor3 = Theme.TextSub,
+              Rotation = 0,
+              ZIndex = 82
+            })
+
+            local function triggerPulse(color3)
+              pulseRing.BackgroundColor3 = color3 or statusDot.BackgroundColor3
+              pulseRing.Size = UDim2.new(0, 9, 0, 9)
+              pulseRing.BackgroundTransparency = 0.3
+              playTween(pulseRing, {Size = UDim2.new(0, 26, 0, 26), BackgroundTransparency = 1}, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
             end
 
-            local function fn26()
-              UIGradient.Rotation = 45
-              fn21(UIGradient, {Rotation = 225}, TweenInfo.new(0.6, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
+            local function spinIslandStroke()
+              islandStrokeGrad.Rotation = 0
+              playTween(islandStrokeGrad, {Rotation = 180}, TweenInfo.new(0.55, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
             end
 
-            local function fn27(arg2, backgroundColor3)
-              local currentIslandTask = tostring(arg2 or "Active")
+            local function setIslandTask(taskText, dotColor)
+              local cleanTask = tostring(taskText or "Active")
+              if state.CurrentIslandTask ~= cleanTask then
+                state.CurrentIslandTask = cleanTask
+                state.IslandTransitionId += 1
+                local tid = state.IslandTransitionId
+                local nowClock = os.clock()
+                local rapid = (state.LastIslandTransitionAt > 0) and ((nowClock - state.LastIslandTransitionAt) < 0.65)
+                state.LastIslandTransitionAt = nowClock
 
-              if state.CurrentIslandTask ~= currentIslandTask then
-                state.CurrentIslandTask = currentIslandTask
-                state.IslandTransitionId = state.IslandTransitionId + 1
-                local islandTransitionId = state.IslandTransitionId
-                local now4 = os.clock()
-                local flag6 = (state.LastIslandTransitionAt > 0) and ((now4 - state.LastIslandTransitionAt) < 0.65)
-                state.LastIslandTransitionAt = now4
-
-                if flag6 then
-                  fn22(TextLabel)
-                  fn22(TextButton)
-                  fn22(Frame2)
-                  fn22(Frame)
-                  fn22(UIGradient)
-                  TextLabel.Text = currentIslandTask
-                  TextLabel.Position = UDim2.new(0, 0, 0.5, 0)
-                  TextLabel.TextTransparency = 0
-                  TextButton.Size = udim2
-                  Frame2.Size = UDim2.new(0, 9, 0, 9)
-                  backgroundColor3 = backgroundColor3 or tbl7.EmeraldMint
-                  Frame2.BackgroundColor3 = backgroundColor3
-                  Frame.Size = UDim2.new(0, 9, 0, 9)
-                  Frame.BackgroundTransparency = 1
+                if rapid then
+                  cancelTween(CompactTaskLabel)
+                  cancelTween(IslandBtn)
+                  cancelTween(statusDot)
+                  cancelTween(pulseRing)
+                  CompactTaskLabel.Text = cleanTask
+                  CompactTaskLabel.Position = UDim2.new(0, 0, 0.5, 0)
+                  CompactTaskLabel.TextTransparency = 0
+                  IslandBtn.Size = islandSize
+                  statusDot.Size = UDim2.new(0, 8, 0, 8)
+                  statusDot.BackgroundColor3 = dotColor or Theme.EmeraldMint
+                  pulseRing.Size = UDim2.new(0, 9, 0, 9)
+                  pulseRing.BackgroundTransparency = 1
                   return
                 end
 
-                local function fn28()
-                  TextLabel.Text = currentIslandTask
-                  TextLabel.Position = UDim2.new(0, 0, 0.5, 18)
-                  fn21(TextLabel, {Position = UDim2.new(0, 0, 0.5, 0), TextTransparency = 0}, tbl7.SpringBouncy)
-                end
+                local outTw = playTween(CompactTaskLabel, {Position = UDim2.new(0, 0, 0.5, -18), TextTransparency = 1}, Theme.Quick)
+                afterTween(outTw, tid, function()
+                  CompactTaskLabel.Text = cleanTask
+                  CompactTaskLabel.Position = UDim2.new(0, 0, 0.5, 18)
+                  playTween(CompactTaskLabel, {Position = UDim2.new(0, 0, 0.5, 0), TextTransparency = 0}, Theme.SpringBouncy)
+                end)
 
-                fn23(fn21(TextLabel, {Position = UDim2.new(0, 0, 0.5, -18), TextTransparency = 1}, tbl7.Quick), islandTransitionId, fn28)
+                local expTw = playTween(IslandBtn, {Size = UDim2.fromOffset(islandW + 24, islandH - 4)}, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+                afterTween(expTw, tid, function()
+                  local sqTw = playTween(IslandBtn, {Size = UDim2.fromOffset(islandW - 6, islandH + 3)}, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
+                  afterTween(sqTw, tid, function()
+                    playTween(IslandBtn, {Size = islandSize}, Theme.SpringBouncy)
+                  end)
+                end)
 
-                local function fn29()
-                  fn23(fn21(TextButton, {Size = UDim2.fromOffset(n4 - 6, n5 + 3)}, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)), islandTransitionId, function()
-                    fn21(TextButton, {Size = udim2}, tbl7.SpringBouncy)
+                triggerPulse(dotColor)
+                spinIslandStroke()
+
+                if dotColor then
+                  local dotTw = playTween(statusDot, {BackgroundColor3 = dotColor, Size = UDim2.new(0, 12, 0, 12)}, Theme.Quick)
+                  afterTween(dotTw, tid, function()
+                    playTween(statusDot, {Size = UDim2.new(0, 8, 0, 8)}, Theme.SpringBouncy)
                   end)
                 end
-
-                fn23(fn21(TextButton, {Size = UDim2.fromOffset(n4 + 24, n5 - 4)}, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)), islandTransitionId, fn29)
-                fn25(backgroundColor3)
-                fn26()
-
-                if backgroundColor3 then
-                  local function fn30()
-                    fn21(Frame2, {Size = UDim2.new(0, 9, 0, 9)}, tbl7.SpringBouncy)
-                  end
-
-                  fn23(fn21(Frame2, {BackgroundColor3 = backgroundColor3, Size = UDim2.new(0, 12, 0, 12)}, tbl7.Quick), islandTransitionId, fn30)
-                  return
-                end
-
-                return
               end
             end
 
-            local n7 = (flag5 and 24) or 27
-            local udim22 = UDim2.new(0.5, 0, 0, n7)
-            local udim23 = UDim2.new(0.5, 0, 0.5, 0)
-            local Frame3 = fn24("Frame", {Name = "Dashboard", Parent = ScreenGui, AnchorPoint = Vector2.new(0.5, 0.5), Position = udim23, Size = UDim2.new(0, 620, 0, 448), BackgroundTransparency = 1, ClipsDescendants = false, Visible = true, ZIndex = 48})
-            local UIScale = fn24("UIScale", {Parent = Frame3, Scale = 1})
+            -- DASHBOARD CHÍNH (MOLO HUB)
+            local anchorOffsetY = isMobile and 24 or 28
+            local collapsedPos = UDim2.new(0.5, 0, 0, anchorOffsetY)
+            local openPos = UDim2.new(0.5, 0, 0.5, 0)
+            local dashSize = UDim2.new(0, 624, 0, 452)
 
-            local function fn28()
-              if not ScreenGui.Parent then
-                return
+            local Dashboard = create("Frame", {
+              Name = "Dashboard",
+              Parent = ScreenGui,
+              AnchorPoint = Vector2.new(0.5, 0.5),
+              Position = openPos,
+              Size = dashSize,
+              BackgroundTransparency = 1,
+              ClipsDescendants = false,
+              Visible = true,
+              ZIndex = 48
+            })
+
+            local UIScale = create("UIScale", {Parent = Dashboard, Scale = 1})
+
+            local function updateScale()
+              if not ScreenGui.Parent then return end
+              local vp = (currentCamera and currentCamera.ViewportSize) or Vector2.new(1280, 720)
+              local sc = 1
+              if isMobile or vp.X < 750 or vp.Y < 500 then
+                sc = math.clamp(math.min(vp.X / 700, vp.Y / 500), 0.58, 0.85)
               end
-
-              local viewportSize
-
-              if currentCamera then
-                viewportSize = currentCamera.ViewportSize or Vector2.new(1280, 720)
-              else
-                viewportSize = Vector2.new(1280, 720)
-              end
-
-              local scale = 1
-
-              if flag5 or viewportSize.X < 750 or viewportSize.Y < 500 then
-                scale = math.clamp(math.min(viewportSize.X / 700, viewportSize.Y / 500), 0.58, 0.84) or 1
-              end
-
-              UIScale.Scale = scale
+              UIScale.Scale = sc
             end
 
             if currentCamera then
-              currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fn28)
-              fn28()
+              currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+              updateScale()
             end
 
-            local ShadowFrame1 = fn24("Frame", {Name = "AmbientShadowOuter", Parent = Frame3, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 6), Size = UDim2.new(1, 22, 1, 24), BackgroundColor3 = Color3.fromRGB(2, 6, 16), BackgroundTransparency = 0.80, BorderSizePixel = 0, ZIndex = 48})
-            local ShadowCorner1 = fn24("UICorner", {Parent = ShadowFrame1, CornerRadius = UDim.new(0, 32)})
-            local ShadowFrame2 = fn24("Frame", {Name = "AmbientShadowInner", Parent = Frame3, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 2), Size = UDim2.new(1, 10, 1, 12), BackgroundColor3 = Color3.fromRGB(4, 10, 22), BackgroundTransparency = 0.66, BorderSizePixel = 0, ZIndex = 49})
-            local ShadowCorner2 = fn24("UICorner", {Parent = ShadowFrame2, CornerRadius = UDim.new(0, 28)})
+            local OuterRainbowHalo = create("Frame", {
+              Name = "OuterRainbowHalo",
+              Parent = Dashboard,
+              AnchorPoint = Vector2.new(0.5, 0.5),
+              Position = UDim2.new(0.5, 0, 0.5, 2),
+              Size = UDim2.new(1, 14, 1, 14),
+              BackgroundColor3 = Color3.fromRGB(10, 12, 22),
+              BackgroundTransparency = 0.72,
+              BorderSizePixel = 0,
+              ZIndex = 48
+            })
+            local HaloCorner = create("UICorner", {Parent = OuterRainbowHalo, CornerRadius = UDim.new(0, 30)})
+            local _, haloStrokeGrad = applyRainbowStroke(OuterRainbowHalo, 2.5, 0.35)
 
-            local GlassBody = fn24("Frame", {Name = "GlassBody", Parent = Frame3, Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = tbl7.DashboardBg, BackgroundTransparency = 0.34, ClipsDescendants = true, ZIndex = 50})
-            local UICorner = fn24("UICorner", {Parent = GlassBody, CornerRadius = UDim.new(0, 24)})
-            fn24("UIGradient", {
+            local ShadowFrame2 = create("Frame", {
+              Name = "AmbientShadowInner",
+              Parent = Dashboard,
+              AnchorPoint = Vector2.new(0.5, 0.5),
+              Position = UDim2.new(0.5, 0, 0.5, 4),
+              Size = UDim2.new(1, 8, 1, 8),
+              BackgroundColor3 = Color3.fromRGB(3, 5, 14),
+              BackgroundTransparency = 0.55,
+              BorderSizePixel = 0,
+              ZIndex = 49
+            })
+            local ShadowCorner2 = create("UICorner", {Parent = ShadowFrame2, CornerRadius = UDim.new(0, 26)})
+
+            local GlassBody = create("Frame", {
+              Name = "GlassBody",
+              Parent = Dashboard,
+              Size = UDim2.new(1, 0, 1, 0),
+              BackgroundColor3 = Theme.DashboardBg,
+              BackgroundTransparency = 0.20,
+              ClipsDescendants = true,
+              ZIndex = 50
+            })
+            local UICorner = create("UICorner", {Parent = GlassBody, CornerRadius = UDim.new(0, 24)})
+
+            create("UIGradient", {
               Parent = GlassBody,
-              Rotation = 100,
+              Rotation = 115,
               Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.fromRGB(44, 62, 94)),
-                ColorSequenceKeypoint.new(0.4, Color3.fromRGB(19, 28, 45)),
-                ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 17, 30))
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(38, 28, 62)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(15, 20, 36)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 12, 24))
               })
             })
-            applyGlassStroke(GlassBody, 1.45, tbl7.CrystalCyan, 0.10, 0.55, 0.28, 42)
-            local CausticGlowA = fn24("Frame", {Parent = GlassBody, Position = UDim2.new(0, -70, 0, -60), Size = UDim2.new(0, 300, 0, 180), BackgroundColor3 = Color3.fromRGB(120, 212, 255), BackgroundTransparency = 0.91, BorderSizePixel = 0, ZIndex = 50, (fn24("UICorner", {CornerRadius = UDim.new(1, 0)}))})
-            fn24("UIGradient", {Parent = CausticGlowA, Rotation = 35, Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1)})})
-            local CausticGlowB = fn24("Frame", {Parent = GlassBody, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 70, 1, 60), Size = UDim2.new(0, 280, 0, 170), BackgroundColor3 = Color3.fromRGB(184, 152, 255), BackgroundTransparency = 0.93, BorderSizePixel = 0, ZIndex = 50, (fn24("UICorner", {CornerRadius = UDim.new(1, 0)}))})
-            fn24("UIGradient", {Parent = CausticGlowB, Rotation = 215, Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1)})})
 
-            local Frame4 = fn24("Frame", {Parent = GlassBody, Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 51})
-            fn24("UICorner", {Parent = Frame4, CornerRadius = UDim.new(0, 24)})
-            fn24("UIGradient", {
-              Parent = Frame4,
-              Rotation = 52,
-              Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-                ColorSequenceKeypoint.new(0.32, Color3.fromRGB(190, 232, 255)),
-                ColorSequenceKeypoint.new(0.7, Color3.fromRGB(150, 180, 240)),
-                ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1))
+            local _, mainStrokeGrad = applyRainbowStroke(GlassBody, 2.0, 0.04)
+
+            local CausticGlowA = create("Frame", {
+              Parent = GlassBody,
+              Position = UDim2.new(0, -65, 0, -55),
+              Size = UDim2.new(0, 310, 0, 180),
+              BackgroundColor3 = Color3.fromRGB(92, 214, 255),
+              BackgroundTransparency = 0.90,
+              BorderSizePixel = 0,
+              ZIndex = 50,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)})
+            })
+            create("UIGradient", {
+              Parent = CausticGlowA,
+              Rotation = 35,
+              Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1)})
+            })
+
+            local CausticGlowB = create("Frame", {
+              Parent = GlassBody,
+              AnchorPoint = Vector2.new(1, 1),
+              Position = UDim2.new(1, 65, 1, 55),
+              Size = UDim2.new(0, 300, 0, 180),
+              BackgroundColor3 = Color3.fromRGB(255, 105, 165),
+              BackgroundTransparency = 0.91,
+              BorderSizePixel = 0,
+              ZIndex = 50,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)})
+            })
+            create("UIGradient", {
+              Parent = CausticGlowB,
+              Rotation = 215,
+              Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1)})
+            })
+
+            local InnerGlassFrame = create("Frame", {
+              Parent = GlassBody,
+              Position = UDim2.new(0, 2, 0, 2),
+              Size = UDim2.new(1, -4, 1, -4),
+              BackgroundTransparency = 1,
+              BorderSizePixel = 0,
+              ZIndex = 51
+            })
+            local InnerGlassCorner = create("UICorner", {Parent = InnerGlassFrame, CornerRadius = UDim.new(0, 22)})
+            local _, innerRainbowGrad = applyRainbowStroke(InnerGlassFrame, 1.0, 0.68)
+            addSpecularRim(GlassBody, 55, 0.42, 48, 0)
+
+            local HeaderBar = create("Frame", {
+              Parent = GlassBody,
+              Size = UDim2.new(1, 0, 0, 48),
+              BackgroundColor3 = Color3.new(1, 1, 1),
+              BackgroundTransparency = 0.94,
+              BorderSizePixel = 0,
+              ZIndex = 52
+            })
+            create("UICorner", {Parent = HeaderBar, CornerRadius = UDim.new(0, 24)})
+            create("Frame", {
+              Parent = HeaderBar,
+              AnchorPoint = Vector2.new(0.5, 1),
+              Position = UDim2.new(0.5, 0, 1, 0),
+              Size = UDim2.new(1, -28, 0, 1),
+              BackgroundColor3 = Color3.new(1, 1, 1),
+              BackgroundTransparency = 0.86,
+              BorderSizePixel = 0,
+              ZIndex = 53
+            })
+
+            local HeaderTitle = create("TextLabel", {
+              Parent = HeaderBar,
+              Position = UDim2.new(0, 18, 0, 0),
+              Size = UDim2.new(0, 130, 1, 0),
+              BackgroundTransparency = 1,
+              Font = Theme.FontTitle,
+              Text = "MOLO HUB",
+              TextColor3 = Color3.new(1, 1, 1),
+              TextSize = 17.5,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              ZIndex = 53
+            })
+            create("UIGradient", {
+              Parent = HeaderTitle,
+              Color = RainbowSequence,
+              Rotation = 0
+            })
+
+            create("Frame", {
+              Parent = HeaderBar,
+              Position = UDim2.new(0, 136, 0.5, -11),
+              Size = UDim2.new(0, 78, 0, 22),
+              BackgroundColor3 = Theme.EmeraldMint,
+              BackgroundTransparency = 0.84,
+              ZIndex = 53,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)}),
+              create("UIStroke", {Color = Theme.EmeraldMint, Thickness = 1, Transparency = 0.45}),
+              create("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 9, 0.5, 0),
+                Size = UDim2.new(0, 6, 0, 6),
+                BackgroundColor3 = Theme.EmeraldMint,
+                BorderSizePixel = 0,
+                ZIndex = 54,
+                create("UICorner", {CornerRadius = UDim.new(1, 0)})
               }),
-              Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.82),
-                NumberSequenceKeypoint.new(0.18, 0.91),
-                NumberSequenceKeypoint.new(0.5, 0.98),
-                NumberSequenceKeypoint.new(0.84, 0.95),
-                NumberSequenceKeypoint.new(1, 0.87)
+              create("TextLabel", {
+                Position = UDim2.new(0, 20, 0, 0),
+                Size = UDim2.new(1, -24, 1, 0),
+                BackgroundTransparency = 1,
+                Font = Theme.FontTitle,
+                Text = "ACTIVE",
+                TextColor3 = Theme.EmeraldMint,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 54
               })
             })
 
-            local Frame5 = fn24("Frame", {Parent = GlassBody, Position = UDim2.new(0, 1, 0, 1), Size = UDim2.new(1, -2, 1, -2), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 51})
-            fn24("UICorner", {Parent = Frame5, CornerRadius = UDim.new(0, 23)})
-            fn24("UIStroke", {
-              Parent = Frame5,
-              Color = Color3.new(1, 1, 1),
-              Thickness = 1,
-              Transparency = 0,
-              (fn24("UIGradient", {
-                Rotation = 90,
-                Transparency = NumberSequence.new({
-                  NumberSequenceKeypoint.new(0, 0.58),
-                  NumberSequenceKeypoint.new(0.35, 0.88),
-                  NumberSequenceKeypoint.new(1, 0.93)
-                })
-              }))
-            })
-            addSpecularRim(GlassBody, 55, 0.38, 48, 0)
-
-            local Frame6 = fn24("Frame", {Parent = GlassBody, Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.93, BorderSizePixel = 0, ZIndex = 52})
-            fn24("UICorner", {Parent = Frame6, CornerRadius = UDim.new(0, 24)})
-            fn24("UIGradient", {
-              Parent = Frame6,
-              Rotation = 90,
-              Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 0.1),
-                NumberSequenceKeypoint.new(1, 0.85)
+            local MinimizeBtn = create("TextButton", {
+              Parent = HeaderBar,
+              AnchorPoint = Vector2.new(1, 0.5),
+              Position = UDim2.new(1, -12, 0.5, 0),
+              Size = UDim2.new(0, 28, 0, 28),
+              BackgroundColor3 = Color3.new(1, 1, 1),
+              BackgroundTransparency = 0.88,
+              Text = "",
+              AutoButtonColor = false,
+              ZIndex = 54,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)}),
+              create("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.62}),
+              create("ImageLabel", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                Size = UDim2.new(0, 12, 0, 12),
+                BackgroundTransparency = 1,
+                Image = Icons.Minus,
+                ImageColor3 = Theme.TextPure,
+                ZIndex = 55
               })
             })
-            fn24("Frame", {Parent = Frame6, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.new(1, -28, 0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.87, BorderSizePixel = 0, ZIndex = 53})
-            fn24("TextLabel", {Parent = Frame6, Position = UDim2.new(0, 18, 0, 0), Size = UDim2.new(0, 110, 1, 0), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = "DUCK HUB", TextColor3 = tbl7.ChampagneGold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53})
-            local tbl26 = {Parent = Frame6, Position = UDim2.new(0, 126, 0.5, -11), Size = UDim2.new(0, 74, 0, 22), BackgroundColor3 = tbl7.EmeraldMint, BackgroundTransparency = 0.84, ZIndex = 53}
-            local UICorner5 = fn24("UICorner", {CornerRadius = UDim.new(1, 0)})
-            local UIStroke2 = fn24("UIStroke", {Color = tbl7.EmeraldMint, Thickness = 1, Transparency = 0.48})
-            local Frame7 = fn24("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 9, 0.5, 0), Size = UDim2.new(0, 6, 0, 6), BackgroundColor3 = tbl7.EmeraldMint, BorderSizePixel = 0, ZIndex = 54, (fn24("UICorner", {CornerRadius = UDim.new(1, 0)}))})
-            local TextLabel2 = fn24("TextLabel", {Position = UDim2.new(0, 20, 0, 0), Size = UDim2.new(1, -24, 1, 0), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = "ACTIVE", TextColor3 = tbl7.EmeraldMint, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54})
-            tbl26[1] = UICorner5
-            tbl26[2] = UIStroke2
-            tbl26[3] = Frame7
-            tbl26[4] = TextLabel2
-            fn24("Frame", tbl26)
-            local tbl27 = {Parent = Frame6, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.new(0, 28, 0, 28), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.88, Text = "", AutoButtonColor = false, ZIndex = 54}
-            local UICorner6 = fn24("UICorner", {CornerRadius = UDim.new(1, 0)})
-            local UIStroke3 = fn24("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.65})
-            local ImageLabel2 = fn24("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 12, 0, 12), BackgroundTransparency = 1, Image = tbl.Minus, ImageColor3 = tbl7.TextPure, ZIndex = 55})
-            tbl27[1] = UICorner6
-            tbl27[2] = UIStroke3
-            tbl27[3] = ImageLabel2
-            local TextButton2 = fn24("TextButton", tbl27)
 
-            TextButton2.MouseEnter:Connect(function()
-              fn21(TextButton2, {BackgroundTransparency = 0.74}, tbl7.Quick)
+            MinimizeBtn.MouseEnter:Connect(function()
+              playTween(MinimizeBtn, {BackgroundTransparency = 0.72}, Theme.Quick)
+            end)
+            MinimizeBtn.MouseLeave:Connect(function()
+              playTween(MinimizeBtn, {BackgroundTransparency = 0.88}, Theme.Quick)
             end)
 
-            TextButton2.MouseLeave:Connect(function()
-              fn21(TextButton2, {BackgroundTransparency = 0.88}, tbl7.Quick)
+            local dragging = false
+            local dragInput = nil
+            local dragStart = nil
+            local startPos = nil
+
+            HeaderBar.InputBegan:Connect(function(input)
+              if not ScreenGui.Parent then return end
+              if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = Dashboard.Position
+                input.Changed:Connect(function()
+                  if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                  end
+                end)
+              end
             end)
 
-            local flag6 = false
-            local v25 = nil
-            local v26 = nil
-            local v27 = nil
-
-            Frame6.InputBegan:Connect(function(input)
-              if not ScreenGui.Parent then
-                return
+            HeaderBar.InputChanged:Connect(function(input)
+              if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                dragInput = input
               end
-
-              if input.UserInputType ~= Enum.UserInputType.MouseButton1 then
-                if input.UserInputType ~= Enum.UserInputType.Touch then
-                  return
-                end
-              end
-
-              local position = input.Position
-              local position2 = Frame3.Position
-              flag6 = true
-              v26 = position
-              v27 = position2
-
-              input.Changed:Connect(function()
-                if input.UserInputState ~= Enum.UserInputState.End then
-                  return
-                end
-                flag6 = false
-              end)
             end)
-
-            local inputChanged = Frame6.InputChanged
-            local connect = inputChanged.Connect
-
-            local function fn29(arg2)
-              if arg2.UserInputType ~= Enum.UserInputType.MouseMovement then
-                if arg2.UserInputType ~= Enum.UserInputType.Touch then
-                  return
-                end
-                v25 = arg2
-                return
-              end
-
-              v25 = arg2
-            end
-
-            connect(inputChanged, fn29)
 
             UserInputService.InputChanged:Connect(function(input)
-              if not ScreenGui.Parent then
-                return
-              end
-
-              if input == v25 then
-                if flag6 then
-                  if state.IsOpen then
-                    local n9 = input.Position - v26
-                    Frame3.Position = UDim2.new(v27.X.Scale, v27.X.Offset + n9.X, v27.Y.Scale, v27.Y.Offset + n9.Y)
-                    return
-                  end
-                end
+              if ScreenGui.Parent and input == dragInput and dragging and state.IsOpen then
+                local delta = input.Position - dragStart
+                Dashboard.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
               end
             end)
 
-            local function fn30(arg2, arg3, arg4, arg5)
-              local card = fn24("Frame", {Parent = arg2, Position = arg3, Size = arg4, BackgroundColor3 = tbl7.DeckBg, BackgroundTransparency = 0.91, ClipsDescendants = true, ZIndex = 52})
-              fn24("UICorner", {Parent = card, CornerRadius = UDim.new(0, 14)})
-              fn24("UIGradient", {
+            local function createCard(parent, pos, size, accentColor, rainbowAlpha)
+              local card = create("Frame", {
+                Parent = parent,
+                Position = pos,
+                Size = size,
+                BackgroundColor3 = Theme.CardBg,
+                BackgroundTransparency = 0.42,
+                ClipsDescendants = true,
+                ZIndex = 52
+              })
+              create("UICorner", {Parent = card, CornerRadius = UDim.new(0, 14)})
+              create("UIGradient", {
                 Parent = card,
                 Rotation = 90,
                 Color = ColorSequence.new({
-                  ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-                  ColorSequenceKeypoint.new(0.45, Color3.fromRGB(220, 236, 255)),
-                  ColorSequenceKeypoint.new(1, Color3.fromRGB(160, 185, 225))
+                  ColorSequenceKeypoint.new(0, Color3.fromRGB(48, 42, 78)),
+                  ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 26, 46)),
+                  ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 17, 30))
                 }),
                 Transparency = NumberSequence.new({
-                  NumberSequenceKeypoint.new(0, 0.08),
-                  NumberSequenceKeypoint.new(0.45, 0.46),
-                  NumberSequenceKeypoint.new(1, 0.72)
+                  NumberSequenceKeypoint.new(0, 0.15),
+                  NumberSequenceKeypoint.new(0.5, 0.35),
+                  NumberSequenceKeypoint.new(1, 0.55)
                 })
               })
-              applyGlassStroke(card, 1.1, arg5, 0.24, 0.66, 0.44, 45)
-              addSpecularRim(card, 54, 0.56, 20, 0)
+              local stroke, _ = applyRainbowStroke(card, 1.25, rainbowAlpha or 0.25)
+              if accentColor then
+                stroke.Name = "AccentStroke"
+              end
+              addSpecularRim(card, 54, 0.45, 20, 0)
               return card
             end
 
-            local v28 = fn30(GlassBody, UDim2.new(0, 14, 0, 54), UDim2.new(1, -28, 0, 40), tbl7.BorderGlass)
-            local tbl28 = {Parent = v28, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.new(0, 28, 0, 28), BackgroundTransparency = 1, Image = "rbxthumb://type=AvatarHeadShot&id=" .. (tostring(localPlayer3.UserId) .. "&w=150&h=150"), ZIndex = 53}
-            local UICorner7 = fn24("UICorner", {CornerRadius = UDim.new(1, 0)})
-            local UIStroke4 = fn24("UIStroke", {Color = tbl7.ChampagneGold, Thickness = 1.2, Transparency = 0.35})
-            tbl28[1] = UICorner7
-            tbl28[2] = UIStroke4
-            fn24("ImageLabel", tbl28)
-            fn24("TextLabel", {Parent = v28, Position = UDim2.new(0, 44, 0, 0), Size = UDim2.new(0.40, -46, 1, 0), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = tostring(localPlayer3.DisplayName) .. (" (@" .. (tostring(localPlayer3.Name) .. ")")), TextColor3 = tbl7.TextPure, TextSize = 12.5, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53})
-            local TextLabel3 = fn24("TextLabel", {Parent = v28, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.new(0.58, -12, 1, 0), BackgroundTransparency = 1, Font = tbl7.FontBody, Text = "Session: 0s | Total: 0s", TextColor3 = tbl7.ChampagneGold, TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 53})
+            local PlayerCard = createCard(GlassBody, UDim2.new(0, 14, 0, 56), UDim2.new(1, -28, 0, 40), Theme.CrystalCyan, 0.22)
+            create("ImageLabel", {
+              Parent = PlayerCard,
+              AnchorPoint = Vector2.new(0, 0.5),
+              Position = UDim2.new(0, 8, 0.5, 0),
+              Size = UDim2.new(0, 28, 0, 28),
+              BackgroundTransparency = 1,
+              Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(localPlayer3.UserId) .. "&w=150&h=150",
+              ZIndex = 53,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)}),
+              create("UIStroke", {Color = Theme.ChampagneGold, Thickness = 1.2, Transparency = 0.25})
+            })
 
-            local v29 = fn30(GlassBody, UDim2.new(0, 14, 0, 102), UDim2.new(0, 368, 0, 140), tbl7.ChampagneGold)
-            local tbl29 = {Parent = v29, Position = UDim2.new(0, 12, 0, 10), Size = UDim2.new(0, 142, 0, 22), BackgroundColor3 = tbl7.ChampagneGold, BackgroundTransparency = 0.86, ZIndex = 53}
-            local UICorner8 = fn24("UICorner", {CornerRadius = UDim.new(1, 0)})
-            local UIStroke5 = fn24("UIStroke", {Color = tbl7.ChampagneGold, Thickness = 1, Transparency = 0.52})
-            local ImageLabel3 = fn24("ImageLabel", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.new(0, 12, 0, 12), BackgroundTransparency = 1, Image = tbl.Target, ImageColor3 = tbl7.ChampagneGold, ZIndex = 54})
-            local TextLabel4 = fn24("TextLabel", {Position = UDim2.new(0, 25, 0, 0), Size = UDim2.new(1, -28, 1, 0), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = "MISSION CONTROL", TextColor3 = tbl7.ChampagneGold, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 54})
-            tbl29[1] = UICorner8
-            tbl29[2] = UIStroke5
-            tbl29[3] = ImageLabel3
-            tbl29[4] = TextLabel4
-            fn24("Frame", tbl29)
-            local TextLabel5 = fn24("TextLabel", {Parent = v29, Position = UDim2.new(0, 12, 0, 38), Size = UDim2.new(1, -24, 0, 94), BackgroundTransparency = 1, Font = tbl7.FontBody, Text = "...", TextColor3 = tbl7.TextPure, TextSize = 13.5, LineHeight = 1.24, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, RichText = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 53})
+            create("TextLabel", {
+              Parent = PlayerCard,
+              Position = UDim2.new(0, 44, 0, 0),
+              Size = UDim2.new(0.40, -46, 1, 0),
+              BackgroundTransparency = 1,
+              Font = Theme.FontTitle,
+              Text = tostring(localPlayer3.DisplayName) .. " (@" .. tostring(localPlayer3.Name) .. ")",
+              TextColor3 = Theme.TextPure,
+              TextSize = 12.5,
+              TextTruncate = Enum.TextTruncate.AtEnd,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              ZIndex = 53
+            })
 
-            local Frame8 = fn24("Frame", {Parent = GlassBody, Position = UDim2.new(0, 390, 0, 102), Size = UDim2.new(0, 216, 0, 140), BackgroundTransparency = 1, ZIndex = 52})
-            local v30 = fn30(Frame8, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 66), tbl7.CrystalCyan)
-            fn24("ImageLabel", {Parent = v30, Position = UDim2.new(0, 10, 0, 8), Size = UDim2.new(0, 13, 0, 13), BackgroundTransparency = 1, Image = tbl.Shield, ImageColor3 = tbl7.CrystalCyan, ZIndex = 53})
-            fn24("TextLabel", {Parent = v30, Position = UDim2.new(0, 28, 0, 7), Size = UDim2.new(1, -38, 0, 14), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = "AUXILIARY TASK", TextColor3 = tbl7.CrystalCyan, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53})
-            local TextLabel6 = fn24("TextLabel", {Parent = v30, Position = UDim2.new(0, 10, 0, 24), Size = UDim2.new(1, -20, 0, 38), BackgroundTransparency = 1, Font = tbl7.FontBody, Text = "None", TextColor3 = tbl7.TextSub, TextSize = 11.5, LineHeight = 1.16, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 53})
+            local LiveTimeLabel = create("TextLabel", {
+              Parent = PlayerCard,
+              AnchorPoint = Vector2.new(1, 0.5),
+              Position = UDim2.new(1, -12, 0.5, 0),
+              Size = UDim2.new(0.58, -12, 1, 0),
+              BackgroundTransparency = 1,
+              Font = Theme.FontBody,
+              Text = "Session: 0s | Total: 0s",
+              TextColor3 = Theme.ChampagneGold,
+              TextSize = 11,
+              TextTruncate = Enum.TextTruncate.AtEnd,
+              TextXAlignment = Enum.TextXAlignment.Right,
+              ZIndex = 53
+            })
 
-            local v31 = fn30(Frame8, UDim2.new(0, 0, 0, 74), UDim2.new(1, 0, 0, 66), tbl7.EmeraldMint)
-            fn24("ImageLabel", {Parent = v31, Position = UDim2.new(0, 10, 0, 8), Size = UDim2.new(0, 13, 0, 13), BackgroundTransparency = 1, Image = tbl.Cpu, ImageColor3 = tbl7.EmeraldMint, ZIndex = 53})
-            fn24("TextLabel", {Parent = v31, Position = UDim2.new(0, 28, 0, 7), Size = UDim2.new(1, -38, 0, 14), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = "ENGINE CONTROLLER", TextColor3 = tbl7.EmeraldMint, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53})
-            local TextLabel7 = fn24("TextLabel", {Parent = v31, Position = UDim2.new(0, 10, 0, 24), Size = UDim2.new(1, -20, 0, 38), BackgroundTransparency = 1, Font = tbl7.FontBody, Text = "Idle", TextColor3 = tbl7.TextSub, TextSize = 12, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 53})
+            local MissionCard = createCard(GlassBody, UDim2.new(0, 14, 0, 104), UDim2.new(0, 370, 0, 142), Theme.ChampagneGold, 0.16)
+            create("Frame", {
+              Parent = MissionCard,
+              Position = UDim2.new(0, 12, 0, 10),
+              Size = UDim2.new(0, 148, 0, 22),
+              BackgroundColor3 = Theme.ChampagneGold,
+              BackgroundTransparency = 0.86,
+              ZIndex = 53,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)}),
+              create("UIStroke", {Color = Theme.ChampagneGold, Thickness = 1, Transparency = 0.45}),
+              create("ImageLabel", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 8, 0.5, 0),
+                Size = UDim2.new(0, 12, 0, 12),
+                BackgroundTransparency = 1,
+                Image = Icons.Target,
+                ImageColor3 = Theme.ChampagneGold,
+                ZIndex = 54
+              }),
+              create("TextLabel", {
+                Position = UDim2.new(0, 25, 0, 0),
+                Size = UDim2.new(1, -28, 1, 0),
+                BackgroundTransparency = 1,
+                Font = Theme.FontTitle,
+                Text = "MISSION CONTROL",
+                TextColor3 = Theme.ChampagneGold,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 54
+              })
+            })
 
-            local Frame9 = fn24("Frame", {Parent = GlassBody, Position = UDim2.new(0, 14, 0, 250), Size = UDim2.new(1, -28, 0, 72), BackgroundTransparency = 1, ZIndex = 52})
+            local MainTaskLabel = create("TextLabel", {
+              Parent = MissionCard,
+              Position = UDim2.new(0, 12, 0, 38),
+              Size = UDim2.new(1, -24, 0, 96),
+              BackgroundTransparency = 1,
+              Font = Theme.FontBody,
+              Text = "Initializing Molo Hub...",
+              TextColor3 = Theme.TextPure,
+              TextSize = 13.5,
+              LineHeight = 1.25,
+              TextWrapped = true,
+              TextTruncate = Enum.TextTruncate.AtEnd,
+              RichText = true,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              TextYAlignment = Enum.TextYAlignment.Top,
+              ZIndex = 53
+            })
 
-            local function fn31(arg2, arg3, arg4, arg5, arg6)
-              local v32 = fn30(Frame9, UDim2.new(0, arg2, 0, 0), UDim2.new(0, 190, 1, 0), arg3)
-              local iconBadge = fn24("Frame", {Parent = v32, Position = UDim2.new(0, 10, 0, 8), Size = UDim2.new(0, 20, 0, 20), BackgroundColor3 = arg3, BackgroundTransparency = 0.83, BorderSizePixel = 0, ZIndex = 53, (fn24("UICorner", {CornerRadius = UDim.new(0, 6)}))})
-              fn24("ImageLabel", {Parent = iconBadge, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0, 12, 0, 12), BackgroundTransparency = 1, Image = arg4, ImageColor3 = arg3, ZIndex = 54})
-              fn24("TextLabel", {Parent = v32, Position = UDim2.new(0, 35, 0, 10), Size = UDim2.new(1, -44, 0, 15), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = arg5, TextColor3 = arg3, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53})
-              local valueLbl = fn24("TextLabel", {Parent = v32, Position = UDim2.new(0, 12, 0, 32), Size = UDim2.new(1, -24, 0, 32), BackgroundTransparency = 1, Font = tbl7.FontNumbers, Text = arg6, TextColor3 = tbl7.TextPure, TextSize = 20, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53})
-              return valueLbl, v32
+            local RightCol = create("Frame", {
+              Parent = GlassBody,
+              Position = UDim2.new(0, 392, 0, 104),
+              Size = UDim2.new(0, 218, 0, 142),
+              BackgroundTransparency = 1,
+              ZIndex = 52
+            })
+
+            local AuxCard = createCard(RightCol, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 67), Theme.CrystalCyan, 0.24)
+            create("ImageLabel", {
+              Parent = AuxCard,
+              Position = UDim2.new(0, 10, 0, 8),
+              Size = UDim2.new(0, 13, 0, 13),
+              BackgroundTransparency = 1,
+              Image = Icons.Shield,
+              ImageColor3 = Theme.CrystalCyan,
+              ZIndex = 53
+            })
+            create("TextLabel", {
+              Parent = AuxCard,
+              Position = UDim2.new(0, 28, 0, 7),
+              Size = UDim2.new(1, -38, 0, 14),
+              BackgroundTransparency = 1,
+              Font = Theme.FontTitle,
+              Text = "AUXILIARY TASK",
+              TextColor3 = Theme.CrystalCyan,
+              TextSize = 10,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              ZIndex = 53
+            })
+            local SideTaskLabel = create("TextLabel", {
+              Parent = AuxCard,
+              Position = UDim2.new(0, 10, 0, 24),
+              Size = UDim2.new(1, -20, 0, 38),
+              BackgroundTransparency = 1,
+              Font = Theme.FontBody,
+              Text = "None",
+              TextColor3 = Theme.TextSub,
+              TextSize = 11.5,
+              LineHeight = 1.16,
+              TextWrapped = true,
+              TextTruncate = Enum.TextTruncate.AtEnd,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              TextYAlignment = Enum.TextYAlignment.Top,
+              ZIndex = 53
+            })
+
+            local EngineCard = createCard(RightCol, UDim2.new(0, 0, 0, 75), UDim2.new(1, 0, 0, 67), Theme.EmeraldMint, 0.24)
+            create("ImageLabel", {
+              Parent = EngineCard,
+              Position = UDim2.new(0, 10, 0, 8),
+              Size = UDim2.new(0, 13, 0, 13),
+              BackgroundTransparency = 1,
+              Image = Icons.Cpu,
+              ImageColor3 = Theme.EmeraldMint,
+              ZIndex = 53
+            })
+            create("TextLabel", {
+              Parent = EngineCard,
+              Position = UDim2.new(0, 28, 0, 7),
+              Size = UDim2.new(1, -38, 0, 14),
+              BackgroundTransparency = 1,
+              Font = Theme.FontTitle,
+              Text = "ENGINE CONTROLLER",
+              TextColor3 = Theme.EmeraldMint,
+              TextSize = 10,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              ZIndex = 53
+            })
+            local EngineLabel = create("TextLabel", {
+              Parent = EngineCard,
+              Position = UDim2.new(0, 10, 0, 24),
+              Size = UDim2.new(1, -20, 0, 38),
+              BackgroundTransparency = 1,
+              Font = Theme.FontBody,
+              Text = "Idle",
+              TextColor3 = Theme.TextSub,
+              TextSize = 12,
+              TextWrapped = true,
+              TextTruncate = Enum.TextTruncate.AtEnd,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              TextYAlignment = Enum.TextYAlignment.Top,
+              ZIndex = 53
+            })
+
+            local StatsRow = create("Frame", {
+              Parent = GlassBody,
+              Position = UDim2.new(0, 14, 0, 254),
+              Size = UDim2.new(1, -28, 0, 72),
+              BackgroundTransparency = 1,
+              ZIndex = 52
+            })
+
+            local function createStatCard(xOffset, accent, icon, title, defaultVal)
+              local card = createCard(StatsRow, UDim2.new(0, xOffset, 0, 0), UDim2.new(0, 191, 1, 0), accent, 0.25)
+              local badge = create("Frame", {
+                Parent = card,
+                Position = UDim2.new(0, 10, 0, 8),
+                Size = UDim2.new(0, 20, 0, 20),
+                BackgroundColor3 = accent,
+                BackgroundTransparency = 0.82,
+                BorderSizePixel = 0,
+                ZIndex = 53,
+                create("UICorner", {CornerRadius = UDim.new(0, 6)})
+              })
+              create("ImageLabel", {
+                Parent = badge,
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                Size = UDim2.new(0, 12, 0, 12),
+                BackgroundTransparency = 1,
+                Image = icon,
+                ImageColor3 = accent,
+                ZIndex = 54
+              })
+              create("TextLabel", {
+                Parent = card,
+                Position = UDim2.new(0, 35, 0, 10),
+                Size = UDim2.new(1, -44, 0, 15),
+                BackgroundTransparency = 1,
+                Font = Theme.FontTitle,
+                Text = title,
+                TextColor3 = accent,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 53
+              })
+              local valLbl = create("TextLabel", {
+                Parent = card,
+                Position = UDim2.new(0, 12, 0, 32),
+                Size = UDim2.new(1, -24, 0, 32),
+                BackgroundTransparency = 1,
+                Font = Theme.FontNumbers,
+                Text = defaultVal,
+                TextColor3 = Theme.TextPure,
+                TextSize = 20,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 53
+              })
+              return valLbl, card
             end
 
-            local playerLevel, levelCard = fn31(0, tbl7.EmeraldMint, tbl.Crown, "PLAYER LEVEL", "0")
-            local beliWealth, beliCard = fn31(201, tbl7.AmberGold, tbl.Coins, "BELI WEALTH", "$ 0")
-            local fragments, fragCard = fn31(402, tbl7.VividPurple, tbl.Gem, "FRAGMENTS", "0")
+            local playerLevel, levelCard = createStatCard(0, Theme.EmeraldMint, Icons.Crown, "PLAYER LEVEL", "0")
+            local beliWealth, beliCard = createStatCard(202, Theme.AmberGold, Icons.Coins, "BELI WEALTH", "$ 0")
+            local fragments, fragCard = createStatCard(404, Theme.VividPurple, Icons.Gem, "FRAGMENTS", "0")
 
-            local v32 = fn30(GlassBody, UDim2.new(0, 14, 0, 330), UDim2.new(1, -28, 0, 104), tbl7.VividPurple)
-            fn24("ImageLabel", {Parent = v32, Position = UDim2.new(0, 12, 0, 9), Size = UDim2.new(0, 14, 0, 14), BackgroundTransparency = 1, Image = tbl.Swords, ImageColor3 = tbl7.VividPurple, ZIndex = 53})
-            fn24("TextLabel", {Parent = v32, Position = UDim2.new(0, 32, 0, 9), Size = UDim2.new(1, -44, 0, 14), BackgroundTransparency = 1, Font = tbl7.FontTitle, Text = "COMBAT MASTERY / ARSENAL", TextColor3 = tbl7.VividPurple, TextSize = 10.5, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 53})
-            local TextLabel8 = fn24("TextLabel", {Parent = v32, Position = UDim2.new(0, 14, 0, 28), Size = UDim2.new(1, -28, 0, 68), BackgroundTransparency = 1, Font = tbl7.FontBody, Text = "Scanning melee data...", TextColor3 = tbl7.TextPure, TextSize = 13, LineHeight = 1.28, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, RichText = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 53})
+            local ArsenalCard = createCard(GlassBody, UDim2.new(0, 14, 0, 334), UDim2.new(1, -28, 0, 104), Theme.VividPurple, 0.22)
+            create("ImageLabel", {
+              Parent = ArsenalCard,
+              Position = UDim2.new(0, 12, 0, 9),
+              Size = UDim2.new(0, 14, 0, 14),
+              BackgroundTransparency = 1,
+              Image = Icons.Swords,
+              ImageColor3 = Theme.VividPurple,
+              ZIndex = 53
+            })
+            create("TextLabel", {
+              Parent = ArsenalCard,
+              Position = UDim2.new(0, 32, 0, 9),
+              Size = UDim2.new(1, -44, 0, 14),
+              BackgroundTransparency = 1,
+              Font = Theme.FontTitle,
+              Text = "COMBAT MASTERY / ARSENAL",
+              TextColor3 = Theme.VividPurple,
+              TextSize = 10.5,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              ZIndex = 53
+            })
+            local MeleesLabel = create("TextLabel", {
+              Parent = ArsenalCard,
+              Position = UDim2.new(0, 14, 0, 28),
+              Size = UDim2.new(1, -28, 0, 68),
+              BackgroundTransparency = 1,
+              Font = Theme.FontBody,
+              Text = "Scanning melee data...",
+              TextColor3 = Theme.TextPure,
+              TextSize = 13,
+              LineHeight = 1.28,
+              TextWrapped = true,
+              TextTruncate = Enum.TextTruncate.AtEnd,
+              RichText = true,
+              TextXAlignment = Enum.TextXAlignment.Left,
+              TextYAlignment = Enum.TextYAlignment.Top,
+              ZIndex = 53
+            })
 
-            for _, v33 in ipairs({v28, v29, v30, v31, v32, levelCard, beliCard, fragCard}) do
-              v33.MouseEnter:Connect(function()
-                fn21(v33, {BackgroundTransparency = 0.83}, tbl7.Quick)
+            for _, card in ipairs({PlayerCard, MissionCard, AuxCard, EngineCard, ArsenalCard, levelCard, beliCard, fragCard}) do
+              card.MouseEnter:Connect(function()
+                playTween(card, {BackgroundTransparency = 0.28}, Theme.Quick)
               end)
-
-              v33.MouseLeave:Connect(function()
-                fn21(v33, {BackgroundTransparency = 0.91}, tbl7.Quick)
+              card.MouseLeave:Connect(function()
+                playTween(card, {BackgroundTransparency = 0.42}, Theme.Quick)
               end)
             end
 
-            state.Labels.Task1 = {Lbl = TextLabel5, Card = v29}
+            state.Labels.Task1 = {Lbl = MainTaskLabel, Card = MissionCard}
             state.Labels.MainTextLabel = state.Labels.Task1
-            state.Labels.Task2 = {Lbl = TextLabel6, Card = v30}
-            state.Labels.DebugLine = {Lbl = TextLabel7, Card = v31}
-            state.Labels.Currencies = {Lbl = playerLevel, Card = Frame9}
-            state.Labels.Melees = {Lbl = TextLabel8, Card = v32}
-            state.Labels.LiveTime = {Lbl = TextLabel3, Card = v28}
-            tbl8.Instances.Task1 = TextLabel5
-            tbl8.Instances.MainTextLabel = TextLabel5
-            tbl8.Instances.Task2 = TextLabel6
-            tbl8.Instances.DebugLine = TextLabel7
-            tbl8.Instances.Currencies = playerLevel
-            tbl8.Instances.Melees = TextLabel8
-            tbl8.Instances.LiveTime = TextLabel3
+            state.Labels.Task2 = {Lbl = SideTaskLabel, Card = AuxCard}
+            state.Labels.DebugLine = {Lbl = EngineLabel, Card = EngineCard}
+            state.Labels.Currencies = {Lbl = playerLevel, Card = StatsRow}
+            state.Labels.Melees = {Lbl = MeleesLabel, Card = ArsenalCard}
+            state.Labels.LiveTime = {Lbl = LiveTimeLabel, Card = PlayerCard}
 
-            local function fn32(isOpen)
-              local openTarget = isOpen == true
+            api.Instances.Task1 = MainTaskLabel
+            api.Instances.MainTextLabel = MainTaskLabel
+            api.Instances.Task2 = SideTaskLabel
+            api.Instances.DebugLine = EngineLabel
+            api.Instances.Currencies = playerLevel
+            api.Instances.Melees = MeleesLabel
+            api.Instances.LiveTime = LiveTimeLabel
+
+            local rainbowAngle = 0
+            local rainbowConn
+            rainbowConn = RunService.RenderStepped:Connect(function(dt)
+              if not ScreenGui.Parent then
+                if rainbowConn then rainbowConn:Disconnect() end
+                return
+              end
+              rainbowAngle = (rainbowAngle + (dt * 75)) % 360
+              mainStrokeGrad.Rotation = rainbowAngle
+              haloStrokeGrad.Rotation = (rainbowAngle + 60) % 360
+              innerRainbowGrad.Rotation = (rainbowAngle + 120) % 360
+              islandAuraGrad.Rotation = rainbowAngle
+            end)
+
+            local function setOpenState(isOpen)
+              local openTarget = (isOpen == true)
               state.IsOpen = openTarget
 
               if openTarget then
-                Frame3.Visible = true
-                Frame3.Position = udim22
-                Frame3.Size = udim2
-                GlassBody.BackgroundTransparency = 0.86
-                ShadowFrame1.BackgroundTransparency = 1
+                Dashboard.Visible = true
+                Dashboard.Position = collapsedPos
+                Dashboard.Size = islandSize
+                GlassBody.BackgroundTransparency = 0.85
+                OuterRainbowHalo.BackgroundTransparency = 1
                 ShadowFrame2.BackgroundTransparency = 1
                 UICorner.CornerRadius = UDim.new(1, 0)
-                Frame4.UICorner.CornerRadius = UDim.new(1, 0)
-                Frame5.UICorner.CornerRadius = UDim.new(1, 0)
-                ShadowCorner1.CornerRadius = UDim.new(1, 0)
+                InnerGlassCorner.CornerRadius = UDim.new(1, 0)
+                HaloCorner.CornerRadius = UDim.new(1, 0)
                 ShadowCorner2.CornerRadius = UDim.new(1, 0)
-                fn21(ImageLabel, {Rotation = 180}, tbl7.SpringBouncy)
-                fn25(tbl7.ChampagneGold)
-                fn26()
-                fn21(Frame3, {Position = udim23, Size = UDim2.new(0, 620, 0, 448)}, tbl7.SpringExpand)
-                fn21(GlassBody, {BackgroundTransparency = 0.34}, tbl7.SpringExpand)
-                fn21(ShadowFrame1, {BackgroundTransparency = 0.80}, tbl7.SpringExpand)
-                fn21(ShadowFrame2, {BackgroundTransparency = 0.66}, tbl7.SpringExpand)
-                fn21(UICorner, {CornerRadius = UDim.new(0, 24)}, tbl7.SpringExpand)
-                fn21(Frame4.UICorner, {CornerRadius = UDim.new(0, 24)}, tbl7.SpringExpand)
-                fn21(Frame5.UICorner, {CornerRadius = UDim.new(0, 23)}, tbl7.SpringExpand)
-                fn21(ShadowCorner1, {CornerRadius = UDim.new(0, 32)}, tbl7.SpringExpand)
-                fn21(ShadowCorner2, {CornerRadius = UDim.new(0, 28)}, tbl7.SpringExpand)
-                fn21(BlurEffect, {Size = 16}, tbl7.Quick)
 
-                local function fn33()
-                  fn21(TextButton, {Size = udim2}, tbl7.SpringExpand)
-                end
+                playTween(ChevronIcon, {Rotation = 180}, Theme.SpringBouncy)
+                triggerPulse(Theme.ChampagneGold)
+                spinIslandStroke()
 
-                fn23(fn21(TextButton, {Size = UDim2.fromOffset(n4 + 18, n5 + 4)}, tbl7.Quick), nil, fn33)
+                playTween(Dashboard, {Position = openPos, Size = dashSize}, Theme.SpringExpand)
+                playTween(GlassBody, {BackgroundTransparency = 0.20}, Theme.SpringExpand)
+                playTween(OuterRainbowHalo, {BackgroundTransparency = 0.72}, Theme.SpringExpand)
+                playTween(ShadowFrame2, {BackgroundTransparency = 0.55}, Theme.SpringExpand)
+                playTween(UICorner, {CornerRadius = UDim.new(0, 24)}, Theme.SpringExpand)
+                playTween(InnerGlassCorner, {CornerRadius = UDim.new(0, 22)}, Theme.SpringExpand)
+                playTween(HaloCorner, {CornerRadius = UDim.new(0, 30)}, Theme.SpringExpand)
+                playTween(ShadowCorner2, {CornerRadius = UDim.new(0, 26)}, Theme.SpringExpand)
+                playTween(BlurEffect, {Size = 14}, Theme.Quick)
+
+                local pulseTw = playTween(IslandBtn, {Size = UDim2.fromOffset(islandW + 18, islandH + 4)}, Theme.Quick)
+                afterTween(pulseTw, nil, function()
+                  playTween(IslandBtn, {Size = islandSize}, Theme.SpringExpand)
+                end)
                 return
               end
 
-              fn21(ImageLabel, {Rotation = 0}, tbl7.SpringBouncy)
-              local v33 = fn21(Frame3, {Position = udim22, Size = udim2}, tbl7.SpringCollapse)
-              fn21(GlassBody, {BackgroundTransparency = 0.90}, tbl7.SpringCollapse)
-              fn21(ShadowFrame1, {BackgroundTransparency = 1}, tbl7.SpringCollapse)
-              fn21(ShadowFrame2, {BackgroundTransparency = 1}, tbl7.SpringCollapse)
-              fn21(UICorner, {CornerRadius = UDim.new(1, 0)}, tbl7.SpringCollapse)
-              fn21(Frame4.UICorner, {CornerRadius = UDim.new(1, 0)}, tbl7.SpringCollapse)
-              fn21(Frame5.UICorner, {CornerRadius = UDim.new(1, 0)}, tbl7.SpringCollapse)
-              fn21(ShadowCorner1, {CornerRadius = UDim.new(1, 0)}, tbl7.SpringCollapse)
-              fn21(ShadowCorner2, {CornerRadius = UDim.new(1, 0)}, tbl7.SpringCollapse)
-              fn21(BlurEffect, {Size = 0}, tbl7.Quick)
+              playTween(ChevronIcon, {Rotation = 0}, Theme.SpringBouncy)
+              local collapseTw = playTween(Dashboard, {Position = collapsedPos, Size = islandSize}, Theme.SpringCollapse)
+              playTween(GlassBody, {BackgroundTransparency = 0.90}, Theme.SpringCollapse)
+              playTween(OuterRainbowHalo, {BackgroundTransparency = 1}, Theme.SpringCollapse)
+              playTween(ShadowFrame2, {BackgroundTransparency = 1}, Theme.SpringCollapse)
+              playTween(UICorner, {CornerRadius = UDim.new(1, 0)}, Theme.SpringCollapse)
+              playTween(InnerGlassCorner, {CornerRadius = UDim.new(1, 0)}, Theme.SpringCollapse)
+              playTween(HaloCorner, {CornerRadius = UDim.new(1, 0)}, Theme.SpringCollapse)
+              playTween(ShadowCorner2, {CornerRadius = UDim.new(1, 0)}, Theme.SpringCollapse)
+              playTween(BlurEffect, {Size = 0}, Theme.Quick)
 
-              local function fn33()
-                if state.IsOpen then
-                  return
-                end
-                Frame3.Visible = false
-
-                fn23(fn21(TextButton, {Size = UDim2.fromOffset(n4 + 22, n5 + 4)}, tbl7.Quick), nil, function()
-                  fn21(TextButton, {Size = udim2}, tbl7.SpringExpand)
+              afterTween(collapseTw, nil, function()
+                if state.IsOpen then return end
+                Dashboard.Visible = false
+                local popTw = playTween(IslandBtn, {Size = UDim2.fromOffset(islandW + 22, islandH + 4)}, Theme.Quick)
+                afterTween(popTw, nil, function()
+                  playTween(IslandBtn, {Size = islandSize}, Theme.SpringExpand)
                 end)
-
-                fn25(tbl7.EmeraldMint)
-                fn26()
-              end
-
-              fn23(v33, nil, fn33)
+                triggerPulse(Theme.EmeraldMint)
+                spinIslandStroke()
+              end)
             end
 
-            local function toggleUI(arg2)
-              if arg2 == nil then
-                arg2 = not state.IsOpen
+            local function toggleUI(targetState)
+              if targetState == nil then
+                targetState = not state.IsOpen
               end
-
-              fn32(arg2)
+              setOpenState(targetState)
             end
 
-            TextButton.MouseButton1Down:Connect(function()
-              fn21(TextButton, {Size = UDim2.fromOffset(n4 - 14, n5 - 4)}, tbl7.Quick)
+            IslandBtn.MouseButton1Down:Connect(function()
+              playTween(IslandBtn, {Size = UDim2.fromOffset(islandW - 14, islandH - 4)}, Theme.Quick)
             end)
 
-            TextButton.MouseButton1Click:Connect(function()
-              fn21(TextButton, {Size = udim2}, tbl7.SpringBouncy)
+            IslandBtn.MouseButton1Click:Connect(function()
+              playTween(IslandBtn, {Size = islandSize}, Theme.SpringBouncy)
               toggleUI()
             end)
 
-            TextButton.MouseEnter:Connect(function()
-              fn21(TextButton, {Size = UDim2.fromOffset(n4 + 14, n5 + 2)}, tbl7.SpringBouncy)
-              fn21(TextButton, {BackgroundTransparency = 0.20}, tbl7.Quick)
-              fn21(ImageLabel, {Position = UDim2.new(1, -11, 0.5, 2)}, tbl7.Quick)
-              fn26()
+            IslandBtn.MouseEnter:Connect(function()
+              playTween(IslandBtn, {Size = UDim2.fromOffset(islandW + 14, islandH + 2)}, Theme.SpringBouncy)
+              playTween(IslandBtn, {BackgroundTransparency = 0.10}, Theme.Quick)
+              playTween(ChevronIcon, {Position = UDim2.new(1, -11, 0.5, 2)}, Theme.Quick)
+              spinIslandStroke()
             end)
 
-            TextButton.MouseLeave:Connect(function()
-              fn21(TextButton, {Size = udim2}, tbl7.SpringBouncy)
-              fn21(TextButton, {BackgroundTransparency = 0.28}, tbl7.Quick)
-              fn21(ImageLabel, {Position = UDim2.new(1, -11, 0.5, 0)}, tbl7.Quick)
+            IslandBtn.MouseLeave:Connect(function()
+              playTween(IslandBtn, {Size = islandSize}, Theme.SpringBouncy)
+              playTween(IslandBtn, {BackgroundTransparency = 0.16}, Theme.Quick)
+              playTween(ChevronIcon, {Position = UDim2.new(1, -11, 0.5, 0)}, Theme.Quick)
             end)
 
-            TextButton2.MouseButton1Click:Connect(function()
+            MinimizeBtn.MouseButton1Click:Connect(function()
               toggleUI(false)
             end)
 
             UserInputService.InputBegan:Connect(function(input, gameProcessed)
-              if not ScreenGui.Parent then
-                return
-              end
-
-              if not gameProcessed then
-                if input.KeyCode == Enum.KeyCode.RightControl then
-                  toggleUI()
-                  return
-                end
-
-                if input.KeyCode == Enum.KeyCode.Insert then
-                  toggleUI()
-                  return
-                end
+              if not ScreenGui.Parent or gameProcessed then return end
+              if input.KeyCode == Enum.KeyCode.RightControl or input.KeyCode == Enum.KeyCode.Insert then
+                toggleUI()
               end
             end)
 
-            local function fn33(arg2, arg3)
-              local v33 = tbl8.Instances[arg2]
-
-              if v33 then
-                if v33.Text ~= tostring(arg3 or "n/a") then
-                  v33.Text = tostring(arg3 or "n/a")
-                  return
+            local function setLabelText(key, val)
+              local lbl = api.Instances[key]
+              if lbl then
+                local str = tostring(val or "n/a")
+                if lbl.Text ~= str then
+                  lbl.Text = str
                 end
-                return
               end
             end
 
-            local function fn34(arg2)
-              local value
-
-              pcall(function()
-                local data = localPlayer3
-                local v33
-
-                if localPlayer3 then
-                  data = localPlayer3:FindFirstChild("Data")
-
-                  if data then
-                    v33 = data:FindFirstChild(arg2)
-                    if v33 then
-                      value = v33.Value
-                      return
-                    end
-                  end
-                elseif data then
-                  v33 = data:FindFirstChild(arg2)
-                  if v33 then
-                    value = v33.Value
-                    return
-                  end
-                end
+            local function getPlayerDataValue(name)
+              local ok, val = pcall(function()
+                local d = localPlayer3 and localPlayer3:FindFirstChild("Data")
+                local item = d and d:FindFirstChild(name)
+                if item then return item.Value end
               end)
-
-              local playerData
-
-              if value ~= nil then
-                playerData = value
-
-                if not playerData then
-                  playerData = ScriptStorage
-
-                  if playerData then
-                    playerData = ScriptStorage.PlayerData
-                    if playerData then
-                      return ScriptStorage.PlayerData[arg2]
-                    end
-                  end
-                end
-              else
-                playerData = ScriptStorage
-
-                if playerData then
-                  playerData = ScriptStorage.PlayerData
-                  if playerData then
-                    return ScriptStorage.PlayerData[arg2]
-                  end
-                end
+              if ok and val ~= nil then
+                return val
               end
-
-              return playerData
+              if ScriptStorage and ScriptStorage.PlayerData and ScriptStorage.PlayerData[name] ~= nil then
+                return ScriptStorage.PlayerData[name]
+              end
+              return nil
             end
 
-            local n9 = 0
+            local lastSaveTime = 0
 
             local function syncRuntimeUI()
-              local n11 = math.max(0, os.time() - (startTime or os.time()))
-              local n12 = n11 + (oldSessionTime or 0)
-              local now4 = os.time()
+              local sessionSec = math.max(0, os.time() - (startTime or os.time()))
+              local totalSec = sessionSec + (oldSessionTime or 0)
+              local nowSec = os.time()
 
-              if (now4 - n9) >= 10 then
-                n9 = now4
-
+              if (nowSec - lastSaveTime) >= 10 then
+                lastSaveTime = nowSec
                 pcall(function()
-                  writefile("KsHub/.tdif-" .. localPlayer3.Name, tostring(n12))
+                  writefile("KsHub/.tdif-" .. localPlayer3.Name, tostring(totalSec))
                 end)
               end
 
-              local str4 = tostring(n11) .. "s"
-
+              local sessionStr = tostring(sessionSec) .. "s"
               if type(DispTime) == "function" then
-                local ok, result = pcall(DispTime, n11, true)
-
-                if ok then
-                  str4 = result or str4
-                end
+                local ok, res = pcall(DispTime, sessionSec, true)
+                if ok and res then sessionStr = res end
               end
 
-              local str5 = tostring(n12) .. "s"
-
+              local totalStr = tostring(totalSec) .. "s"
               if type(DispTime) == "function" then
-                local ok, result = pcall(DispTime, n12, true)
-
-                if ok then
-                  str5 = result or str5
-                end
+                local ok, res = pcall(DispTime, totalSec, true)
+                if ok and res then totalStr = res end
               end
 
-              fn33("LiveTime", "Session: " .. (str4 .. (" | Total: " .. str5)))
-              playerLevel.Text = fn19(fn34("Level") or 0)
-              beliWealth.Text = "$ " .. fn19(fn34("Beli") or 0)
-              fragments.Text = fn19(fn34("Fragments") or 0)
+              setLabelText("LiveTime", "Session: " .. sessionStr .. " | Total: " .. totalStr)
+              playerLevel.Text = fn19(getPlayerDataValue("Level") or 0)
+              beliWealth.Text = "$ " .. fn19(getPlayerDataValue("Beli") or 0)
+              fragments.Text = fn19(getPlayerDataValue("Fragments") or 0)
 
               if (type(Config["Buy Haki"]) == "table") and (Config["Buy Haki"].Enabled ~= false) then
-                tbl8._hakiState = tbl8._hakiState or { busy = false, lastTry = {} }
-                local hs = tbl8._hakiState
-                local beliNow = tonumber(fn34("Beli") or 0) or 0
+                api._hakiState = api._hakiState or {busy = false, lastTry = {}}
+                local hs = api._hakiState
+                local beliNow = tonumber(getPlayerDataValue("Beli") or 0) or 0
                 local charNow = localPlayer3 and localPlayer3.Character
                 local bpNow = localPlayer3 and localPlayer3:FindFirstChild("Backpack")
                 if not hasBoughtSkyjump and ((charNow and charNow:FindFirstChild("Skyjump")) or (bpNow and bpNow:FindFirstChild("Skyjump"))) then
@@ -1461,22 +1809,22 @@ end
                   local nowClock = os.clock()
                   local pendingBuy = nil
                   if Config["Buy Haki"].Skyjump and (not hasBoughtSkyjump) and (beliNow >= 10000) and ((nowClock - (hs.lastTry.Skyjump or 0)) >= 20) then
-                    pendingBuy = { key = "Skyjump", args = { "BuyHaki", "Geppo" }, setter = function() hasBoughtSkyjump = true end }
+                    pendingBuy = {key = "Skyjump", args = {"BuyHaki", "Geppo"}, setter = function() hasBoughtSkyjump = true end}
                   elseif Config["Buy Haki"].Buso and (not hasBoughtBuso) and (beliNow >= 25000) and ((nowClock - (hs.lastTry.Buso or 0)) >= 20) then
-                    pendingBuy = { key = "Buso", args = { "BuyHaki", "Buso" }, setter = function() hasBoughtBuso = true end }
+                    pendingBuy = {key = "Buso", args = {"BuyHaki", "Buso"}, setter = function() hasBoughtBuso = true end}
                   elseif Config["Buy Haki"].Soru and (not hasBoughtSoru) and (beliNow >= 100000) and ((nowClock - (hs.lastTry.Soru or 0)) >= 20) then
-                    pendingBuy = { key = "Soru", args = { "BuyHaki", "Soru" }, setter = function() hasBoughtSoru = true end }
+                    pendingBuy = {key = "Soru", args = {"BuyHaki", "Soru"}, setter = function() hasBoughtSoru = true end}
                   elseif Config["Buy Haki"].Observation and (not hasBoughtObservation) and (beliNow >= 750000) and ((nowClock - (hs.lastTry.Observation or 0)) >= 30) then
-                    pendingBuy = { key = "Observation", args = { "KenTalk", "Buy" }, setter = function() hasBoughtObservation = true end }
+                    pendingBuy = {key = "Observation", args = {"KenTalk", "Buy"}, setter = function() hasBoughtObservation = true end}
                   end
                   if pendingBuy then
                     hs.busy = true
                     hs.lastTry[pendingBuy.key] = nowClock
                     task.spawn(function()
-                      local ok, buyresult = pcall(function()
+                      local ok, buyResult = pcall(function()
                         return game:GetService("ReplicatedStorage").Remotes.CommF_:InvokeServer(table.unpack(pendingBuy.args))
                       end)
-                      if ok and ((buyresult == 1) or (buyresult == 2)) then
+                      if ok and ((buyResult == 1) or (buyResult == 2)) then
                         pendingBuy.setter()
                       end
                       hs.busy = false
@@ -1486,211 +1834,106 @@ end
               end
 
               if ScriptStorage then
-                local task_ = ScriptStorage.Task or {}
-                local str6 = tostring(task_.MainTask or "Idle")
+                local t = ScriptStorage.Task or {}
+                local mainStr = tostring(t.MainTask or "Idle")
+                if t.QuestDebug and t.QuestDebug ~= "" then
+                  mainStr ..= '\n<font color="#7DD3FC">' .. tostring(t.QuestDebug) .. "</font>"
+                end
+                setLabelText("Task1", mainStr)
+                setLabelText("Task2", tostring(t.SideTask or "None"))
 
-                if task_.QuestDebug then
-                  if task_.QuestDebug ~= "" then
-                    str6 ..= "\n<font color=\"#7DD3FC\">" .. (tostring(task_.QuestDebug) .. "</font>")
-                  end
+                local rawTask = tostring(t.MainTask or "Active")
+                local lowerTask = rawTask:lower()
+                local dotCol = Theme.EmeraldMint
+
+                if lowerTask:find("error") or lowerTask:find("loi") or lowerTask:find("fail") or lowerTask:find("danger") or lowerTask:find("die") then
+                  dotCol = Theme.ErrorRed
+                elseif lowerTask:find("raid") or lowerTask:find("boss") or lowerTask:find("mirage") or lowerTask:find("kitsune") or lowerTask:find("v4") then
+                  dotCol = Theme.VividPurple
+                elseif lowerTask:find("hop") or lowerTask:find("wait") or lowerTask:find("server") or lowerTask:find("loading") then
+                  dotCol = Theme.AmberGold
                 end
 
-                fn33("Task1", str6)
-                fn33("Task2", tostring(task_.SideTask or "None"))
-                local str7 = tostring(task_.MainTask or "Active")
-                local str8 = str7:lower()
-                local emeraldMint = tbl7.EmeraldMint
+                setIslandTask(rawTask, dotCol)
 
-                if str8:find("error") then
-                  emeraldMint = tbl7.ErrorRed
-                elseif str8:find("loi") then
-                  emeraldMint = tbl7.ErrorRed
-                elseif str8:find("fail") then
-                  emeraldMint = tbl7.ErrorRed
-                elseif str8:find("danger") then
-                  emeraldMint = tbl7.ErrorRed
-                elseif str8:find("die") then
-                  emeraldMint = tbl7.ErrorRed
-                elseif str8:find("raid") then
-                  emeraldMint = tbl7.VividPurple
-                elseif str8:find("boss") then
-                  emeraldMint = tbl7.VividPurple
-                elseif str8:find("mirage") then
-                  emeraldMint = tbl7.VividPurple
-                elseif str8:find("kitsune") then
-                  emeraldMint = tbl7.VividPurple
-                elseif str8:find("v4") then
-                  emeraldMint = tbl7.VividPurple
-                elseif str8:find("hop") then
-                  emeraldMint = tbl7.AmberGold
-                elseif str8:find("wait") then
-                  emeraldMint = tbl7.AmberGold
-                elseif str8:find("server") then
-                  emeraldMint = tbl7.AmberGold
-                elseif str8:find("loading") then
-                  emeraldMint = tbl7.AmberGold
-                end
-
-                fn27(str7, emeraldMint)
-                local stroke = v29:FindFirstChild("Stroke")
-
+                local stroke = MissionCard:FindFirstChild("AccentStroke")
                 if stroke then
-                  local errorRed
-
-                  if str8:find("error") then
-                    errorRed = tbl7.ErrorRed
-
-                    if not errorRed then
-                      if str8:find("waiting") then
-                        errorRed = tbl7.AmberGold or Color3.new(1, 1, 1)
-                      elseif str8:find("loading") then
-                        errorRed = tbl7.AmberGold or Color3.new(1, 1, 1)
-                      else
-                        errorRed = Color3.new(1, 1, 1)
-                      end
-                    end
-                  elseif str8:find("loi") then
-                    errorRed = tbl7.ErrorRed
-
-                    if not errorRed then
-                      if str8:find("waiting") then
-                        errorRed = tbl7.AmberGold or Color3.new(1, 1, 1)
-                      elseif str8:find("loading") then
-                        errorRed = tbl7.AmberGold or Color3.new(1, 1, 1)
-                      else
-                        errorRed = Color3.new(1, 1, 1)
-                      end
-                    end
-                  elseif str8:find("fail") then
-                    errorRed = tbl7.ErrorRed
-
-                    if not errorRed then
-                      if str8:find("waiting") then
-                        errorRed = tbl7.AmberGold or Color3.new(1, 1, 1)
-                      elseif str8:find("loading") then
-                        errorRed = tbl7.AmberGold or Color3.new(1, 1, 1)
-                      else
-                        errorRed = Color3.new(1, 1, 1)
-                      end
-                    end
-                  elseif str8:find("waiting") then
-                    errorRed = tbl7.AmberGold or Color3.new(1, 1, 1)
-                  elseif str8:find("loading") then
-                    errorRed = tbl7.AmberGold or Color3.new(1, 1, 1)
+                  if lowerTask:find("error") or lowerTask:find("loi") or lowerTask:find("fail") then
+                    stroke.Color = Theme.ErrorRed
+                    stroke.Transparency = 0.08
+                  elseif lowerTask:find("waiting") or lowerTask:find("loading") then
+                    stroke.Color = Theme.AmberGold
+                    stroke.Transparency = 0.15
                   else
-                    errorRed = Color3.new(1, 1, 1)
+                    stroke.Color = Color3.new(1, 1, 1)
+                    stroke.Transparency = 0.16
                   end
-
-                  stroke.Color = errorRed
                 end
 
-                local v33 = nil
-
+                local meleesOut = nil
                 pcall(function()
-                  if type(RefreshMelees) ~= "function" then
-                    return
+                  if type(RefreshMelees) == "function" then
+                    meleesOut = RefreshMelees(true)
                   end
-                  v33 = RefreshMelees(true)
                 end)
-
-                if v33 then
-                  if v33 ~= "" then
-                    fn33("Melees", tostring(v33))
-                  end
+                if meleesOut and meleesOut ~= "" then
+                  setLabelText("Melees", tostring(meleesOut))
                 end
-
-                return
               end
             end
 
-            local function setText(arg2, arg3)
-              local v33, v34, labels, str4, match, str5, emeraldMint, stroke, v35, errorRed
-              v33 = arg2
-              v34 = arg3
-
-              if not state.Labels[v33] then
-                labels = state.Labels
-
-                if v33 == "MainTextLabel" then
-                  str4 = "Task1"
-                else
-                  str4 = v33
-                end
-
-                if not labels[str4] then
-                  return
-                end
+            local function setText(labelKey, textVal)
+              local actualKey = (labelKey == "MainTextLabel") and "Task1" or labelKey
+              if not state.Labels[labelKey] and not state.Labels[actualKey] then
+                return
               end
 
-              if v34 and ((v34 ~= "") and (v34 ~= "n/a")) then
-                fn33(v33, v34)
+              if textVal and textVal ~= "" and textVal ~= "n/a" then
+                setLabelText(labelKey, textVal)
 
-                if v33 ~= "Task1" then
-                  if v33 ~= "MainTextLabel" then
-                    return
+                if actualKey == "Task1" then
+                  local firstLine = tostring(textVal):gsub("<[^>]+>", ""):match("^[^\n]+") or tostring(textVal)
+                  local lowerStr = tostring(textVal):lower()
+                  local dotCol = Theme.EmeraldMint
+
+                  if lowerStr:find("error") or lowerStr:find("loi") or lowerStr:find("fail") or lowerStr:find("danger") or lowerStr:find("die") then
+                    dotCol = Theme.ErrorRed
+                  elseif lowerStr:find("raid") or lowerStr:find("boss") or lowerStr:find("mirage") or lowerStr:find("kitsune") or lowerStr:find("v4") then
+                    dotCol = Theme.VividPurple
+                  elseif lowerStr:find("hop") or lowerStr:find("wait") or lowerStr:find("server") or lowerStr:find("loading") then
+                    dotCol = Theme.AmberGold
                   end
-                end
 
-                match = tostring(v34):gsub("<[^>]+>", ""):match("^[^\n]+")
+                  setIslandTask(firstLine, dotCol)
 
-                if not match then
-                  match = tostring(v34)
-                end
-
-                str5 = tostring(v34):lower()
-                emeraldMint = tbl7.EmeraldMint
-
-                if str5:find("error") or (str5:find("loi") or (str5:find("fail") or (str5:find("danger") or str5:find("die")))) then
-                  emeraldMint = tbl7.ErrorRed
-                elseif str5:find("raid") or (str5:find("boss") or (str5:find("mirage") or (str5:find("kitsune") or str5:find("v4")))) then
-                  emeraldMint = tbl7.VividPurple
-                elseif str5:find("hop") or (str5:find("wait") or (str5:find("server") or str5:find("loading"))) then
-                  emeraldMint = tbl7.AmberGold
-                end
-
-                fn27(match, emeraldMint)
-                stroke = v29:FindFirstChild("Stroke")
-
-                if stroke then
-                  if str5:find("error") or (str5:find("loi") or str5:find("fail")) then
-                    v35 = tbl7
-
-                    if v35 then
-                      errorRed = v35.ErrorRed
-                      if errorRed then
-                        stroke.Color = errorRed
-                        return
-                      end
+                  local stroke = MissionCard:FindFirstChild("AccentStroke")
+                  if stroke then
+                    if lowerStr:find("error") or lowerStr:find("loi") or lowerStr:find("fail") then
+                      stroke.Color = Theme.ErrorRed
+                      stroke.Transparency = 0.08
+                    elseif lowerStr:find("waiting") or lowerStr:find("loading") then
+                      stroke.Color = Theme.AmberGold
+                      stroke.Transparency = 0.15
+                    else
+                      stroke.Color = Color3.new(1, 1, 1)
+                      stroke.Transparency = 0.16
                     end
                   end
-
-                  if str5:find("waiting") or str5:find("loading") then
-                    errorRed = tbl7.AmberGold
-                    if errorRed then
-                      stroke.Color = errorRed
-                      return
-                    end
-                  end
-
-                  errorRed = Color3.new(1, 1, 1)
-                  stroke.Color = errorRed
                 end
               else
                 syncRuntimeUI()
               end
-
-              return
             end
 
-            fn32(true)
-            tbl8.SetText = setText
-            tbl8.SyncRuntimeUI = syncRuntimeUI
-            tbl8.ToggleUI = toggleUI
-            tbl8.ToggleInterface = toggleUI
-            tbl8.BlurManager = {}
-            tbl8.State = state
-            tbl8.GUI = ScreenGui
-            return tbl8
+            setOpenState(true)
+            api.SetText = setText
+            api.SyncRuntimeUI = syncRuntimeUI
+            api.ToggleUI = toggleUI
+            api.ToggleInterface = toggleUI
+            api.BlurManager = {}
+            api.State = state
+            api.GUI = ScreenGui
+            return api
           end
 
           local function fn21()
@@ -20069,7 +20312,7 @@ end
                 if not pg then
                   return nil
                 end
-                hudGui = pg:FindFirstChild("KsHub_HUD")
+                hudGui = (pg:FindFirstChild("MoloHub_HUD") or pg:FindFirstChild("KsHub_HUD"))
                 if not hudGui then
                   hudGui = Instance.new("ScreenGui")
                   hudGui.Name = "KsHub_HopGui"
@@ -21770,7 +22013,7 @@ end
                   local str13 = name2 .. ("||" .. ("\nLevel : " .. (str10 .. ("\nRace : " .. (str11 .. (" [" .. (str6 .. ("]" .. ("\nFruits : " .. str12)))))))))
                   local tbl15 = {username = "Duck Hub", avatar_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg", allowed_mentions = {parse = {}}}
                   local embeds = {}
-                  local tbl16 = {author = {name = "DUCK HUB  •  PLAYER PROFILE", icon_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg"}, title = "Account Overview", description = "Username : ||" .. str13, color = 16776960}
+                  local tbl16 = {author = {name = "MOLO HUB  •  PLAYER PROFILE", icon_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg"}, title = "Account Overview", description = "Username : ||" .. str13, color = 16776960}
                   local fields = {}
                   local tbl17 = {name = "Melee", value = fn39(tbl10), inline = false}
                   local tbl18 = {name = "Inventory Fruit", value = fn39(tbl11), inline = false}
@@ -21779,7 +22022,7 @@ end
                   fields[2] = tbl18
                   fields[3] = tbl19
                   tbl16.fields = fields
-                  tbl16.footer = {text = "DUCK HUB  •  Player Stats", icon_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg"}
+                  tbl16.footer = {text = "MOLO HUB  •  Player Stats", icon_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg"}
                   tbl16.timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
                   embeds[1] = tbl16
                   tbl15.embeds = embeds
