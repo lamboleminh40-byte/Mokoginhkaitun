@@ -112,7 +112,7 @@ task.spawn(function()
 end)
 
 -- =========================================================================
--- HÀM KHỞI CHẠY LÕI MULO KAITUN (GỌI SAU KHI KÍCH HOẠT KEY THÀNH CÔNG)
+-- HÀM KHỞI CHẠY LÕI MULO KAITUN (GỌI SAU KHI CÓ KEY HỢP LỆ)
 -- =========================================================================
 function StartMuloKaitun(overrideConfig)
     local __ksEnv = (type(getgenv) == "function" and getgenv()) or _G
@@ -253,24 +253,19 @@ function StartMuloKaitun(overrideConfig)
     end
 
     local function createHUD(startTime, oldSessionTime)
-        local TweenService = game:GetService("TweenService")
         local UserInputService = game:GetService("UserInputService")
-        local RunService = game:GetService("RunService")
-        local Lighting_ = game:GetService("Lighting")
         local currentCamera = workspace.CurrentCamera or workspace:FindFirstChildOfClass("Camera")
         local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
         local currentRunId = tonumber(__ksEnv.__KsHubRunId) or 1
         local parentGui = getParentGui()
 
         local Theme = {
-            IslandBg = Color3.fromRGB(12, 14, 24),
             DashboardBg = Color3.fromRGB(11, 13, 22),
             CardBg = Color3.fromRGB(22, 26, 44),
             TextPure = Color3.fromRGB(250, 252, 255),
             TextSub = Color3.fromRGB(214, 222, 242),
             EmeraldMint = Color3.fromRGB(72, 235, 168),
             AmberGold = Color3.fromRGB(255, 208, 86),
-            VividPurple = Color3.fromRGB(196, 142, 255),
             CrystalCyan = Color3.fromRGB(96, 224, 255),
             ChampagneGold = Color3.fromRGB(255, 222, 122),
             FontTitle = Enum.Font.GothamBold,
@@ -494,10 +489,9 @@ function StartMuloKaitun(overrideConfig)
 end
 
 -- =========================================================================
--- UI NHẬP KEY + NÚT GET KEY (https://Mulo-keys.lamboleminh40.workers.dev)
+-- UI NHẬP KEY + GET KEY LINK4M (https://mulo-keys.lamboleminh40.workers.dev)
 -- =========================================================================
 local function OpenMuloKeyUI()
-    local TweenService = game:GetService("TweenService")
     local UserInputService = game:GetService("UserInputService")
     local HttpService = game:GetService("HttpService")
     local parentGui = getParentGui()
@@ -506,7 +500,7 @@ local function OpenMuloKeyUI()
         parentGui.MuloKaitun_KeyUI:Destroy()
     end
 
-    local API_BASE = "https://Mulo-keys.lamboleminh40.workers.dev"
+    local API_BASE = "https://mulo-keys.lamboleminh40.workers.dev"
     local KEY_FILE = "mulohub_saved_key.txt"
     local DEVICE_FILE = "mulohub_device_id.txt"
 
@@ -609,28 +603,58 @@ local function OpenMuloKeyUI()
         return false, res
     end
 
-    local function requestNewKey()
-        local res = apiPost("/api/keys/get", {
+    local function startLink4MGetKey(onStatus, onDone)
+        local sess = apiPost("/api/keys/session", {
             deviceId = getDeviceId()
         })
 
-        if res and res.ok == true and type(res.key) == "string" and res.key ~= "" then
-            saveKeyLocal(res.key)
-            pcall(setclipboard, res.key)
-            return true, res
+        if not sess or sess.ok ~= true or type(sess.shortUrl) ~= "string" then
+            onDone(false, sess)
+            return
         end
-        return false, res
+
+        pcall(setclipboard, sess.shortUrl)
+        if type(open_url) == "function" then
+            pcall(open_url, sess.shortUrl)
+        elseif type(syn) == "table" and type(syn.open_url) == "function" then
+            pcall(syn.open_url, sess.shortUrl)
+        end
+
+        onStatus("Đã copy link Link4M! Mở trình duyệt vượt link, hệ thống sẽ tự cấp key 72h...")
+
+        local deadline = os.clock() + 300
+        while os.clock() < deadline do
+            task.wait(3)
+            local pol = apiPost("/api/keys/poll", {
+                deviceId = getDeviceId(),
+                sessionId = sess.sessionId
+            })
+            if pol and pol.ok == true and pol.status == "ready" and type(pol.key) == "string" then
+                saveKeyLocal(pol.key)
+                pcall(setclipboard, pol.key)
+                onDone(true, pol)
+                return
+            elseif pol and pol.ok == false then
+                onDone(false, pol)
+                return
+            end
+        end
+
+        onDone(false, { ok = false, error = "session_expired" })
     end
 
     local function formatError(errCode)
         local map = {
             empty_key = "Vui lòng nhập key trước khi xác nhận.",
-            invalid_key = "Key không tồn tại.",
+            invalid_or_expired_key = "Key không tồn tại hoặc đã hết hạn 72 giờ.",
             revoked = "Key đã bị thu hồi.",
             bound_to_another_device = "Key này đã gắn với thiết bị khác.",
             not_active = "Key chưa được kích hoạt.",
-            expired = "Key 72 giờ đã hết hạn! Bấm Get Key để lấy key mới.",
+            expired = "Key 72 giờ đã hết hạn! Bấm Get Key để vượt link lấy key mới.",
             already_has_active_key = "Máy này vẫn đang có key còn hạn 72 giờ.",
+            missing_link4m_token = "Chưa cấu hình LINK4M_API_TOKEN trên Worker.",
+            link4m_create_failed = "Không tạo được link Link4M (kiểm tra token/API Link4M).",
+            session_expired = "Hết thời gian chờ vượt link, hãy bấm Get Key lại.",
             no_http_request = "Executor không hỗ trợ HTTP request.",
             network_error = "Không kết nối được tới máy chủ key.",
             invalid_json = "Phản hồi từ máy chủ không hợp lệ."
@@ -645,7 +669,7 @@ local function OpenMuloKeyUI()
         return string.format("%dh %dm", hours, mins)
     end
 
-    local validKey, verifyRes = verifySavedKey()
+    local validKey = verifySavedKey()
     if validKey then
         StartMuloKaitun(__env.Config)
         return
@@ -711,7 +735,7 @@ local function OpenMuloKeyUI()
     SubLabel.TextSize = 11.5
     SubLabel.TextXAlignment = Enum.TextXAlignment.Left
     SubLabel.TextColor3 = Color3.fromRGB(165, 178, 210)
-    SubLabel.Text = "Mỗi thiết bị 1 key • Hạn sử dụng 72 giờ kể từ lúc cấp"
+    SubLabel.Text = "Vượt Link4M để nhận key • Hạn dùng 72 giờ cho 1 máy"
     SubLabel.Parent = MainFrame
 
     local InputBox = Instance.new("TextBox")
@@ -739,12 +763,8 @@ local function OpenMuloKeyUI()
     StatusLabel.TextWrapped = true
     StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
     StatusLabel.TextYAlignment = Enum.TextYAlignment.Top
-    StatusLabel.TextColor3 = (verifyRes and verifyRes.error == "expired")
-        and Color3.fromRGB(255, 195, 78)
-        or Color3.fromRGB(185, 198, 228)
-    StatusLabel.Text = (verifyRes and verifyRes.error == "expired")
-        and "Key cũ 72h đã hết hạn. Bấm Get Key để nhận key mới."
-        or "Nhập key hoặc bấm Get Key để cấp key mới cho máy này."
+    StatusLabel.TextColor3 = Color3.fromRGB(185, 198, 228)
+    StatusLabel.Text = "Bấm GET KEY để tự tạo link Link4M và nhận key tự động."
     StatusLabel.Parent = MainFrame
 
     local GetKeyBtn = Instance.new("TextButton")
@@ -829,23 +849,27 @@ local function OpenMuloKeyUI()
     GetKeyBtn.MouseButton1Click:Connect(function()
         if busy then return end
         setBusy(true)
-        GetKeyBtn.Text = "ĐANG LẤY..."
+        GetKeyBtn.Text = "ĐANG CHỜ..."
         StatusLabel.TextColor3 = Color3.fromRGB(96, 224, 255)
-        StatusLabel.Text = "Đang yêu cầu cấp key 72 giờ từ máy chủ..."
+        StatusLabel.Text = "Đang tạo link Link4M..."
 
         task.spawn(function()
-            local ok, res = requestNewKey()
-            GetKeyBtn.Text = "GET KEY"
-            setBusy(false)
+            startLink4MGetKey(function(msg)
+                StatusLabel.TextColor3 = Color3.fromRGB(255, 208, 86)
+                StatusLabel.Text = msg
+            end, function(ok, res)
+                GetKeyBtn.Text = "GET KEY"
+                setBusy(false)
 
-            if ok and res and type(res.key) == "string" then
-                InputBox.Text = res.key
-                local remText = res.remainingMs and (" • Còn " .. formatRemaining(res.remainingMs)) or ""
-                launchKaitunAfterSuccess("Đã cấp key mới (đã copy)" .. remText .. ". Đang vào Kaitun...")
-            else
-                StatusLabel.TextColor3 = Color3.fromRGB(255, 92, 122)
-                StatusLabel.Text = formatError(res and res.error)
-            end
+                if ok and res and type(res.key) == "string" then
+                    InputBox.Text = res.key
+                    local remText = res.remainingMs and (" • Còn " .. formatRemaining(res.remainingMs)) or ""
+                    launchKaitunAfterSuccess("Vượt link thành công! Key đã copy" .. remText)
+                else
+                    StatusLabel.TextColor3 = Color3.fromRGB(255, 92, 122)
+                    StatusLabel.Text = formatError(res and res.error)
+                end
+            end)
         end)
     end)
 
