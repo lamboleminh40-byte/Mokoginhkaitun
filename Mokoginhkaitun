@@ -1,3 +1,63 @@
+-- =========================================================================
+-- HIỆU ỨNG GÕ CHỮ CHÀO MỪNG KHI VÀO GAME (WELCOM MULO KAITUN)
+-- =========================================================================
+task.spawn(function()
+    local TweenService = game:GetService("TweenService")
+    local CoreGui = game:GetService("CoreGui")
+    local Players = game:GetService("Players")
+    local LocalPlayer = Players.LocalPlayer
+    while not LocalPlayer do
+        task.wait()
+        LocalPlayer = Players.LocalPlayer
+    end
+
+    local parentGui = (type(gethui) == "function" and gethui())
+        or (pcall(function() return CoreGui.Name end) and CoreGui)
+        or LocalPlayer:WaitForChild("PlayerGui")
+
+    if parentGui:FindFirstChild("MuloWelcomeUI") then
+        parentGui.MuloWelcomeUI:Destroy()
+    end
+
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "MuloWelcomeUI"
+    ScreenGui.DisplayOrder = 1000000
+    ScreenGui.IgnoreGuiInset = true
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.Parent = parentGui
+
+    local TextLabel = Instance.new("TextLabel")
+    TextLabel.Size = UDim2.new(0.85, 0, 0.15, 0)
+    TextLabel.Position = UDim2.new(0.5, 0, 0.45, 0)
+    TextLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+    TextLabel.BackgroundTransparency = 1
+    TextLabel.Font = Enum.Font.GothamBlack
+    TextLabel.TextSize = 40
+    TextLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TextLabel.Text = ""
+    TextLabel.ZIndex = 10
+    TextLabel.Parent = ScreenGui
+
+    local UIStroke = Instance.new("UIStroke")
+    UIStroke.Thickness = 2.5
+    UIStroke.Color = Color3.fromRGB(0, 0, 0)
+    UIStroke.Parent = TextLabel
+
+    local targetText = "WELCOM MULO KAITUN"
+    for i = 1, #targetText do
+        TextLabel.Text = string.sub(targetText, 1, i)
+        task.wait(0.06)
+    end
+
+    task.wait(1.5)
+    local fadeText = TweenService:Create(TextLabel, TweenInfo.new(0.8), {TextTransparency = 1})
+    local fadeStroke = TweenService:Create(UIStroke, TweenInfo.new(0.8), {Transparency = 1})
+    fadeText:Play()
+    fadeStroke:Play()
+    fadeText.Completed:Wait()
+    ScreenGui:Destroy()
+end)
+
 local __ksEnv = (type(getgenv) == "function" and getgenv()) or _G
 local PrevConfigRef = __ksEnv.__ConfigRef
 local ConfigCandidates = {
@@ -49,7 +109,8 @@ local DefaultConfig = {
   WebhookEnabled = false,
   WebhookUrl = "",
   WebhookIntervalMinutes = 5,
-  ScriptUrl = ""
+  ScriptUrl = "",
+  DiscordLink = "https://discord.gg/mulokaitun"
 }
 
 local MergedConfig = {}
@@ -1303,6 +1364,83 @@ end
               })
             })
 
+            local DiscordBtn = create("TextButton", {
+              Name = "DiscordBtn",
+              Parent = HeaderBar,
+              AnchorPoint = Vector2.new(1, 0.5),
+              Position = UDim2.new(1, -46, 0.5, 0),
+              Size = UDim2.new(0, 86, 0, 28),
+              BackgroundColor3 = Color3.fromRGB(88, 101, 242),
+              BackgroundTransparency = 0.22,
+              Text = "",
+              AutoButtonColor = false,
+              ZIndex = 54,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)}),
+              create("UIStroke", {Color = Theme.CrystalCyan, Thickness = 1.1, Transparency = 0.35}),
+              create("TextLabel", {
+                Name = "DiscordLabel",
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundTransparency = 1,
+                Font = Theme.FontTitle,
+                Text = "DISCORD",
+                TextColor3 = Theme.TextPure,
+                TextSize = 10.5,
+                ZIndex = 55
+              })
+            })
+
+            local DiscordToast = create("TextLabel", {
+              Name = "DiscordToast",
+              Parent = GlassBody,
+              AnchorPoint = Vector2.new(1, 0),
+              Position = UDim2.new(1, -14, 0, 52),
+              Size = UDim2.new(0, 260, 0, 26),
+              BackgroundColor3 = Color3.fromRGB(16, 20, 38),
+              BackgroundTransparency = 1,
+              TextTransparency = 1,
+              Font = Theme.FontBody,
+              Text = "",
+              TextColor3 = Theme.CrystalCyan,
+              TextSize = 10.5,
+              TextTruncate = Enum.TextTruncate.AtEnd,
+              Visible = false,
+              ZIndex = 65,
+              create("UICorner", {CornerRadius = UDim.new(1, 0)}),
+              create("UIStroke", {Color = Theme.CrystalCyan, Thickness = 1, Transparency = 0.35})
+            })
+
+            local function showDiscordNotice(msg)
+              local link = tostring((Config and Config.DiscordLink) or (__ksEnv and __ksEnv.MuloDiscordLink) or "https://discord.gg/mulokaitun")
+              if setclipboard then
+                pcall(setclipboard, link)
+              elseif toclipboard then
+                pcall(toclipboard, link)
+              end
+              DiscordToast.Text = msg or ("Copied: " .. link)
+              DiscordToast.Visible = true
+              playTween(DiscordToast, {BackgroundTransparency = 0.14, TextTransparency = 0}, Theme.Quick)
+              task.delay(2.4, function()
+                if DiscordToast and DiscordToast.Parent then
+                  local tw = playTween(DiscordToast, {BackgroundTransparency = 1, TextTransparency = 1}, Theme.Quick)
+                  tw.Completed:Wait()
+                  if DiscordToast and DiscordToast.Parent then
+                    DiscordToast.Visible = false
+                  end
+                end
+              end)
+            end
+
+            DiscordBtn.MouseEnter:Connect(function()
+              playTween(DiscordBtn, {BackgroundTransparency = 0.08}, Theme.Quick)
+            end)
+            DiscordBtn.MouseLeave:Connect(function()
+              playTween(DiscordBtn, {BackgroundTransparency = 0.22}, Theme.Quick)
+            end)
+            DiscordBtn.MouseButton1Click:Connect(function()
+              local link = tostring((Config and Config.DiscordLink) or (__ksEnv and __ksEnv.MuloDiscordLink) or "https://discord.gg/mulokaitun")
+              showDiscordNotice("Discord: " .. link)
+            end)
+
             local MinimizeBtn = create("TextButton", {
               Parent = HeaderBar,
               AnchorPoint = Vector2.new(1, 0.5),
@@ -2015,6 +2153,9 @@ end
             api.BlurManager = {}
             api.State = state
             api.GUI = ScreenGui
+            api.CopyDiscord = function()
+              showDiscordNotice()
+            end
             return api
           end
 
