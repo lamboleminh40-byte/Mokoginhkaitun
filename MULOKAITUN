@@ -1,19 +1,72 @@
+local __env = (type(getgenv) == "function" and getgenv()) or _G
+
+Config = Config or __env.Config or {
+    Team = "Pirates",
+    FastTween = true,
+    AutoHop = false,
+    HopWhenIdle = false,
+    FpsBoost = true,
+    FpsCap = 60,
+    RemoveSFX = true,
+    BlockAcc = true,
+    BlackScreen = false,
+    DisableIslandLOD = false,
+    ["Buy Haki"] = {
+        Skyjump = true,
+        Buso = true,
+        Soru = true,
+        Observation = true
+    },
+    CursedDualKatana = true,
+    SoulGuitar = true,
+    FarmBoneForx2EXP = false,
+    ["Auto Hop API"] = {
+        RipIndra = true,
+        DoughKing = true,
+        FullMoon = true,
+        Darkbeard = true,
+        SoulReaper = true,
+        CakePrince = true,
+        PirateRaid = true
+    },
+    WebhookEnabled = false,
+    WebhookUrl = "",
+    WebhookIntervalMinutes = 5,
+    ScriptUrl = "",
+    DiscordLink = "https://discord.gg/mulokaitun"
+}
+__env.Config = Config
+_G.Config = Config
+
+local function getParentGui()
+    local Players = game:GetService("Players")
+    local lp = Players.LocalPlayer
+    while not lp do
+        task.wait()
+        lp = Players.LocalPlayer
+    end
+    if type(gethui) == "function" then
+        local ok, ui = pcall(gethui)
+        if ok and ui then return ui end
+    end
+    local okCore, core = pcall(function() return game:GetService("CoreGui") end)
+    if okCore and core then
+        local okTest = pcall(function()
+            local f = Instance.new("Folder")
+            f.Parent = core
+            f:Destroy()
+        end)
+        if okTest then return core end
+    end
+    return lp:WaitForChild("PlayerGui")
+end
+
 -- =========================================================================
 -- HIỆU ỨNG GÕ CHỮ CHÀO MỪNG KHI VÀO GAME (WELCOM MULO KAITUN)
 -- =========================================================================
 task.spawn(function()
     local TweenService = game:GetService("TweenService")
-    local CoreGui = game:GetService("CoreGui")
-    local Players = game:GetService("Players")
-    local LocalPlayer = Players.LocalPlayer
-    while not LocalPlayer do
-        task.wait()
-        LocalPlayer = Players.LocalPlayer
-    end
-
-    local parentGui = (type(gethui) == "function" and gethui())
-        or (pcall(function() return CoreGui.Name end) and CoreGui)
-        or LocalPlayer:WaitForChild("PlayerGui")
+    local parentGui = getParentGui()
 
     if parentGui:FindFirstChild("MuloWelcomeUI") then
         parentGui.MuloWelcomeUI:Destroy()
@@ -63,111 +116,19 @@ end)
 -- =========================================================================
 function StartMuloKaitun(overrideConfig)
     local __ksEnv = (type(getgenv) == "function" and getgenv()) or _G
+    local activeCfg = (type(overrideConfig) == "table" and overrideConfig)
+        or (type(__ksEnv.Config) == "table" and __ksEnv.Config)
+        or (type(Config) == "table" and Config)
+        or {}
+
+    Config = activeCfg
+    __ksEnv.Config = activeCfg
+    _G.Config = activeCfg
+
     if __ksEnv.__MuloKaitunCoreStarted then
-        if type(overrideConfig) == "table" then
-            __ksEnv.Config = overrideConfig
-            _G.Config = overrideConfig
-        end
         return __ksEnv.MuloKaitun
     end
     __ksEnv.__MuloKaitunCoreStarted = true
-
-    local PrevConfigRef = __ksEnv.__ConfigRef
-    local ConfigCandidates = {
-      (type(overrideConfig) == "table") and overrideConfig or nil,
-      (type(Config) == "table") and Config or nil,
-      (type(__ksEnv.Config) == "table") and __ksEnv.Config or nil,
-      (type(_G.Config) == "table") and _G.Config or nil
-    }
-    local ExtConfig = nil
-    for i = 1, 4 do
-      local cand = ConfigCandidates[i]
-      if (type(cand) == "table") and (cand ~= PrevConfigRef) then
-        ExtConfig = cand
-        break
-      end
-    end
-    if not ExtConfig then
-      ExtConfig = PrevConfigRef
-    end
-
-    local DefaultConfig = {
-      Team = "Pirates",
-      FastTween = true,
-      AutoHop = false,
-      HopWhenIdle = false,
-      FpsBoost = true,
-      FpsCap = 60,
-      RemoveSFX = true,
-      BlockAcc = true,
-      BlackScreen = false,
-      DisableIslandLOD = false,
-      ["Buy Haki"] = {
-        Skyjump = true,
-        Buso = true,
-        Soru = true,
-        Observation = true
-      },
-      CursedDualKatana = true,
-      SoulGuitar = true,
-      FarmBoneForx2EXP = false,
-      ["Auto Hop API"] = {
-        RipIndra = true,
-        DoughKing = true,
-        FullMoon = true,
-        Darkbeard = true,
-        SoulReaper = true,
-        CakePrince = true,
-        PirateRaid = true
-      },
-      WebhookEnabled = false,
-      WebhookUrl = "",
-      WebhookIntervalMinutes = 5,
-      ScriptUrl = "",
-      DiscordLink = "https://discord.gg/mulokaitun"
-    }
-
-    local MergedConfig = {}
-    for k, v in pairs(DefaultConfig) do
-      if type(v) == "table" then
-        local sub = {}
-        for sk, sv in pairs(v) do
-          sub[sk] = sv
-        end
-        MergedConfig[k] = sub
-      else
-        MergedConfig[k] = v
-      end
-    end
-
-    if type(ExtConfig) == "table" then
-      for k, v in pairs(ExtConfig) do
-        if v ~= nil then
-          if type(DefaultConfig[k]) == "table" then
-            if v == false then
-              MergedConfig[k] = false
-            elseif v == true then
-              for sk in pairs(DefaultConfig[k]) do
-                MergedConfig[k][sk] = true
-              end
-            elseif type(v) == "table" then
-              for sk, sv in pairs(v) do
-                if sv ~= nil then
-                  MergedConfig[k][sk] = sv
-                end
-              end
-            end
-          else
-            MergedConfig[k] = v
-          end
-        end
-      end
-    end
-
-    Config = MergedConfig
-    __ksEnv.Config = Config
-    _G.Config = Config
-    __ksEnv.__ConfigRef = Config
 
     repeat task.wait() until game:IsLoaded() and game:GetService("Players").LocalPlayer
     local Players = game:GetService("Players")
@@ -182,1586 +143,364 @@ function StartMuloKaitun(overrideConfig)
     local setfpscap = setfpscap or function() end
 
     do
-      local env = (type(getgenv) == "function" and getgenv()) or _G
-      if not env.__MuloKaitunAutoHopHooked then
-        env.__MuloKaitunAutoHopHooked = true
+        if not __ksEnv.__MuloKaitunAutoHopHooked then
+            __ksEnv.__MuloKaitunAutoHopHooked = true
 
-        pcall(function()
-          if type(isfile) == "function" and type(readfile) == "function" and isfile("KsHub/MuloKaitun_SavedConfig.json") then
-            local http = game:GetService("HttpService")
-            local saved = http:JSONDecode(readfile("KsHub/MuloKaitun_SavedConfig.json"))
-            if type(saved) == "table" and type(env.Config) == "table" then
-              for k, v in pairs(saved) do
-                if env.Config[k] == nil then
-                  env.Config[k] = v
-                end
-              end
-            end
-          end
-        end)
-
-        local queueTeleport = (syn and syn.queue_on_teleport)
-          or queue_on_teleport
-          or (fluxus and fluxus.queue_on_teleport)
-
-        local function buildReloadPayload()
-          local cfg = env.Config or _G.Config or {}
-          local url = tostring(cfg.ScriptUrl or env.MuloScriptUrl or "")
-          if url ~= "" then
-            return string.format([[
-              repeat task.wait() until game:IsLoaded()
-              loadstring(game:HttpGet(%q))()
-            ]], url)
-          end
-
-          local localFiles = {
-            "MuloKaitun_Full.lua",
-            "MuloKaitun.lua",
-            "MuloKaitun.txt",
-            "Mokoginhkaitun_MuloHub_MoloUI_3.txt"
-          }
-          if type(isfile) == "function" then
-            for _, fname in ipairs(localFiles) do
-              if isfile(fname) then
-                return string.format([[
-                  repeat task.wait() until game:IsLoaded()
-                  loadstring(readfile(%q))()
-                ]], fname)
-              end
-            end
-          end
-          return nil
-        end
-
-        Players.LocalPlayer.OnTeleport:Connect(function(teleportState)
-          if teleportState == Enum.TeleportState.Started
-            or teleportState == Enum.TeleportState.InProgress then
             pcall(function()
-              if type(writefile) == "function" and type(makefolder) == "function" then
-                if type(isfolder) == "function" and not isfolder("KsHub") then
-                  makefolder("KsHub")
+                if isfile("KsHub/MuloKaitun_SavedConfig.json") then
+                    local http = game:GetService("HttpService")
+                    local saved = http:JSONDecode(readfile("KsHub/MuloKaitun_SavedConfig.json"))
+                    if type(saved) == "table" then
+                        for k, v in pairs(saved) do
+                            if activeCfg[k] == nil then
+                                activeCfg[k] = v
+                            end
+                        end
+                    end
                 end
-                local http = game:GetService("HttpService")
-                writefile("KsHub/MuloKaitun_SavedConfig.json", http:JSONEncode(env.Config or {}))
-              end
             end)
 
-            if queueTeleport then
-              local payload = buildReloadPayload()
-              if payload then
-                pcall(queueTeleport, payload)
-              end
+            local queueTeleport = (syn and syn.queue_on_teleport)
+                or queue_on_teleport
+                or (fluxus and fluxus.queue_on_teleport)
+
+            local function buildReloadPayload()
+                local url = tostring(activeCfg.ScriptUrl or __ksEnv.MuloScriptUrl or "")
+                if url ~= "" then
+                    return string.format([[
+                        repeat task.wait() until game:IsLoaded()
+                        loadstring(game:HttpGet(%q))()
+                    ]], url)
+                end
+
+                local localFiles = {
+                    "MuloKaitun_Full.lua",
+                    "MuloKaitun.lua",
+                    "MuloKaitun.txt",
+                    "Mokoginhkaitun_MuloHub_MoloUI_3.txt"
+                }
+                for _, fname in ipairs(localFiles) do
+                    if isfile(fname) then
+                        return string.format([[
+                            repeat task.wait() until game:IsLoaded()
+                            loadstring(readfile(%q))()
+                        ]], fname)
+                    end
+                end
+                return nil
             end
-          end
-        end)
-      end
-    end
 
-    local function installDeathEffectGuard()
-      if type(hookfunction) ~= "function" then
-        return false
-      end
-      local environment = (type(getgenv) == "function" and getgenv()) or _G
-      local effects = game:GetService("ReplicatedStorage"):FindFirstChild("EffectContainer")
-      local deathModule = effects and effects:FindFirstChild("Death")
-      if not deathModule then
-        return false
-      end
-      local previous = environment.__KsHubDeathEffectGuard
-      if type(previous) == "table" and previous.Module == deathModule then
-        return true
-      end
-      local handler = require(deathModule)
-      if type(handler) ~= "function" then
-        return false
-      end
-      local state = {Module = deathModule, Skipped = 0, InstalledAt = os.time()}
-      local original
-      original = hookfunction(handler, function(payload, ...)
-        local character = type(payload) == "table" and payload.Character
-        if typeof(character) ~= "Instance" or not character:IsA("Model")
-          or not character:FindFirstChild("Humanoid")
-          or not character:FindFirstChild("HumanoidRootPart")
-          or not character:FindFirstChild("Head") then
-          state.Skipped += 1
-          return
-        end
-        return original(payload, ...)
-      end)
-      environment.__KsHubDeathEffectGuard = state
-      return true
-    end
+            LocalPlayer.OnTeleport:Connect(function(teleportState)
+                if teleportState == Enum.TeleportState.Started
+                    or teleportState == Enum.TeleportState.InProgress then
+                    pcall(function()
+                        if not isfolder("KsHub") then
+                            makefolder("KsHub")
+                        end
+                        local http = game:GetService("HttpService")
+                        writefile("KsHub/MuloKaitun_SavedConfig.json", http:JSONEncode(activeCfg))
+                    end)
 
-    pcall(installDeathEffectGuard)
-    local gethui = gethui or function()
-      local ok, res = pcall(function() return game:GetService("CoreGui") end)
-      if ok and res then return res end
-      return LocalPlayer:FindFirstChild("PlayerGui")
-    end
-
-    local tbl5 = Config
-
-    do
-      if __ksEnv.__KsHubSfxConn then
-        pcall(function() __ksEnv.__KsHubSfxConn:Disconnect() end)
-        __ksEnv.__KsHubSfxConn = nil
-      end
-      if tbl5.RemoveSFX == true then
-        local function destroyIfNeeded(instance)
-          if not (Config and Config.RemoveSFX) then
-            return
-          end
-          if instance:IsA("Sound") then
-            task.defer(function()
-              if Config and Config.RemoveSFX and instance and instance.Parent then
-                instance.Volume = 0
-              end
+                    if queueTeleport then
+                        local payload = buildReloadPayload()
+                        if payload then
+                            pcall(queueTeleport, payload)
+                        end
+                    end
+                end
             end)
-          end
         end
-
-        __ksEnv.__KsHubSfxConn = workspace.DescendantAdded:Connect(destroyIfNeeded)
-
-        for _, descendant in workspace:GetDescendants() do
-          destroyIfNeeded(descendant)
-        end
-      end
     end
 
-    local function fn20(arg)
-      arg = arg or {}
-      local startTime = arg.StartTime or os.time()
-      local oldSessionTime = arg.OldSessionTime or 0
-      local localPlayer3 = game:GetService("Players").LocalPlayer
-      local playerGui = (type(gethui) == "function" and gethui())
-        or (pcall(function() return game:GetService("CoreGui") end) and game:GetService("CoreGui"))
-        or localPlayer3:WaitForChild("PlayerGui")
-      local TweenService = game:GetService("TweenService")
-      local UserInputService = game:GetService("UserInputService")
-      local RunService = game:GetService("RunService")
-      local Lighting_ = game:GetService("Lighting")
-      local Workspace = game:GetService("Workspace")
-      local currentCamera = Workspace.CurrentCamera or Workspace:FindFirstChildOfClass("Camera")
-      local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-      local genv2 = (type(getgenv) == "function" and getgenv()) or _G
-
-      local Icons = {
-        Target = "rbxassetid://10734977012",
-        Shield = "rbxassetid://10734951847",
-        Cpu = "rbxassetid://10709813383",
-        Crown = "rbxassetid://10709818626",
-        Coins = "rbxassetid://10709811110",
-        Gem = "rbxassetid://10723396000",
-        Swords = "rbxassetid://10734975692",
-        ChevronDown = "rbxassetid://10709790948",
-        Minus = "rbxassetid://10734896206"
-      }
-
-      local Theme = {
-        IslandBg = Color3.fromRGB(12, 14, 24),
-        DashboardBg = Color3.fromRGB(11, 13, 22),
-        CardBg = Color3.fromRGB(22, 26, 44),
-        TextPure = Color3.fromRGB(250, 252, 255),
-        TextSub = Color3.fromRGB(214, 222, 242),
-        EmeraldMint = Color3.fromRGB(72, 235, 168),
-        AmberGold = Color3.fromRGB(255, 208, 86),
-        VividPurple = Color3.fromRGB(196, 142, 255),
-        CrystalCyan = Color3.fromRGB(96, 224, 255),
-        ChampagneGold = Color3.fromRGB(255, 222, 122),
-        FontTitle = Enum.Font.GothamBold,
-        FontBody = Enum.Font.GothamMedium,
-        FontNumbers = Enum.Font.GothamBold,
-        SpringExpand = TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-        SpringCollapse = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut),
-        SpringBouncy = TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-        Quick = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-      }
-
-      local RainbowSequence = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 72, 118)),
-        ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 159, 67)),
-        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 230, 92)),
-        ColorSequenceKeypoint.new(0.50, Color3.fromRGB(72, 245, 178)),
-        ColorSequenceKeypoint.new(0.67, Color3.fromRGB(82, 196, 255)),
-        ColorSequenceKeypoint.new(0.83, Color3.fromRGB(168, 116, 255)),
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 72, 118))
-      })
-
-      local state = {
-        IsOpen = false,
-        ActiveTweens = setmetatable({}, {__mode = "k"}),
-        Labels = {},
-        CurrentIslandTask = "",
-        IslandTransitionId = 0,
-        LastIslandTransitionAt = 0
-      }
-      local api = {Instances = {}}
-
-      local function playTween(obj, props, info)
-        if state.ActiveTweens[obj] then
-          state.ActiveTweens[obj]:Cancel()
-        end
-        local tw = TweenService:Create(obj, info or Theme.Quick, props)
-        state.ActiveTweens[obj] = tw
-        tw:Play()
-        return tw
-      end
-
-      local function cancelTween(obj)
-        local tw = state.ActiveTweens[obj]
-        if tw then
-          state.ActiveTweens[obj] = nil
-          tw:Cancel()
-        end
-      end
-
-      local function afterTween(tw, transitionId, cb)
-        task.spawn(function()
-          local playbackState = tw.Completed:Wait()
-          if type(setthreadidentity) == "function" then
-            pcall(setthreadidentity, 8)
-          end
-          if playbackState == Enum.PlaybackState.Completed then
-            if (not transitionId) or (transitionId == state.IslandTransitionId) then
-              cb()
+    pcall(function()
+        if type(hookfunction) ~= "function" then return end
+        local effects = game:GetService("ReplicatedStorage"):FindFirstChild("EffectContainer")
+        local deathModule = effects and effects:FindFirstChild("Death")
+        if not deathModule then return end
+        local handler = require(deathModule)
+        if type(handler) ~= "function" or __ksEnv.__KsHubDeathEffectGuard then return end
+        local original
+        original = hookfunction(handler, function(payload, ...)
+            local character = type(payload) == "table" and payload.Character
+            if typeof(character) ~= "Instance" or not character:IsA("Model")
+                or not character:FindFirstChild("Humanoid")
+                or not character:FindFirstChild("HumanoidRootPart")
+                or not character:FindFirstChild("Head") then
+                return
             end
-          end
+            return original(payload, ...)
         end)
-      end
+        __ksEnv.__KsHubDeathEffectGuard = true
+    end)
 
-      local function create(className, props)
-        local inst = Instance.new(className)
-        for k, v in pairs(props) do
-          if type(k) ~= "number" then
-            inst[k] = v
-          else
-            v.Parent = inst
-          end
+    if activeCfg.RemoveSFX == true then
+        if __ksEnv.__KsHubSfxConn then
+            pcall(function() __ksEnv.__KsHubSfxConn:Disconnect() end)
         end
-        return inst
-      end
-
-      for _, name in ipairs({"MuloKaitun_HUD", "KsHub_HUD", "SkidHub_HUD"}) do
-        pcall(function()
-          local g1 = game:GetService("CoreGui"):FindFirstChild(name)
-          if g1 then g1:Destroy() end
-        end)
-        pcall(function()
-          local g2 = playerGui:FindFirstChild(name)
-          if g2 then g2:Destroy() end
-        end)
-      end
-
-      for _, blurName in ipairs({"MuloKaitunBlur", "KsHubBlur", "SkidHubBlur"}) do
-        local b = Lighting_:FindFirstChild(blurName)
-        if b then b:Destroy() end
-      end
-
-      local ScreenGui = create("ScreenGui", {
-        Name = "MuloKaitun_HUD",
-        Parent = playerGui,
-        DisplayOrder = 999999,
-        IgnoreGuiInset = true,
-        ResetOnSpawn = false,
-        ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-      })
-      if genv2 and type(genv2) == "table" then
-        genv2.MuloKaitun = {executed = true, at = os.time(), HUD = ScreenGui}
-        if genv2.KsHub then
-          genv2.KsHub.HUD = ScreenGui
+        local function muteSound(inst)
+            if activeCfg.RemoveSFX and inst:IsA("Sound") then
+                task.defer(function()
+                    if inst and inst.Parent then
+                        inst.Volume = 0
+                    end
+                end)
+            end
         end
-      end
+        __ksEnv.__KsHubSfxConn = workspace.DescendantAdded:Connect(muteSound)
+        for _, d in ipairs(workspace:GetDescendants()) do
+            muteSound(d)
+        end
+    end
 
-      local BlurEffect = create("BlurEffect", {
-        Name = "MuloKaitunBlur",
-        Parent = Lighting_,
-        Size = 0
-      })
+    local function createHUD(startTime, oldSessionTime)
+        local TweenService = game:GetService("TweenService")
+        local UserInputService = game:GetService("UserInputService")
+        local RunService = game:GetService("RunService")
+        local Lighting_ = game:GetService("Lighting")
+        local currentCamera = workspace.CurrentCamera or workspace:FindFirstChildOfClass("Camera")
+        local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+        local currentRunId = tonumber(__ksEnv.__KsHubRunId) or 1
+        local parentGui = getParentGui()
 
-      local function applyRainbowStroke(target, thickness, transparency, mode)
-        local stroke = create("UIStroke", {
-          Name = "RainbowStroke",
-          Parent = target,
-          Color = Color3.new(1, 1, 1),
-          Thickness = thickness or 1.6,
-          Transparency = transparency or 0,
-          ApplyStrokeMode = mode or Enum.ApplyStrokeMode.Border
-        })
-        local grad = create("UIGradient", {
-          Name = "RainbowGrad",
-          Parent = stroke,
-          Color = RainbowSequence,
-          Rotation = 0
-        })
-        return stroke, grad
-      end
+        local Theme = {
+            IslandBg = Color3.fromRGB(12, 14, 24),
+            DashboardBg = Color3.fromRGB(11, 13, 22),
+            CardBg = Color3.fromRGB(22, 26, 44),
+            TextPure = Color3.fromRGB(250, 252, 255),
+            TextSub = Color3.fromRGB(214, 222, 242),
+            EmeraldMint = Color3.fromRGB(72, 235, 168),
+            AmberGold = Color3.fromRGB(255, 208, 86),
+            VividPurple = Color3.fromRGB(196, 142, 255),
+            CrystalCyan = Color3.fromRGB(96, 224, 255),
+            ChampagneGold = Color3.fromRGB(255, 222, 122),
+            FontTitle = Enum.Font.GothamBold,
+            FontBody = Enum.Font.GothamMedium,
+            FontNumbers = Enum.Font.GothamBold
+        }
 
-      local function addSpecularRim(parent, zIdx, peakAlpha, padX, yOffset)
-        local rim = create("Frame", {
-          Parent = parent,
-          AnchorPoint = Vector2.new(0.5, 0),
-          Position = UDim2.new(0.5, 0, 0, yOffset or 0),
-          Size = UDim2.new(1, -(padX or 28), 0, 1),
-          BackgroundColor3 = Color3.new(1, 1, 1),
-          BackgroundTransparency = 0,
-          BorderSizePixel = 0,
-          ZIndex = zIdx
-        })
-        create("UIGradient", {
-          Parent = rim,
-          Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 1),
-            NumberSequenceKeypoint.new(0.25, peakAlpha or 0.42),
-            NumberSequenceKeypoint.new(0.5, (peakAlpha or 0.42) * 0.7),
-            NumberSequenceKeypoint.new(0.75, peakAlpha or 0.42),
-            NumberSequenceKeypoint.new(1, 1)
-          })
-        })
-        return rim
-      end
-
-      local islandW = isMobile and 312 or 360
-      local islandH = isMobile and 34 or 36
-      local islandSize = UDim2.fromOffset(islandW, islandH)
-      local islandPosY = isMobile and 8 or 10
-
-      local IslandBtn = create("TextButton", {
-        Name = "DynamicIsland",
-        Parent = ScreenGui,
-        AnchorPoint = Vector2.new(0.5, 0),
-        Position = UDim2.new(0.5, 0, 0, islandPosY),
-        Size = islandSize,
-        BackgroundColor3 = Theme.IslandBg,
-        BackgroundTransparency = 0.16,
-        Text = "",
-        AutoButtonColor = false,
-        ClipsDescendants = false,
-        ZIndex = 80,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)})
-      })
-
-      create("UIGradient", {
-        Parent = IslandBtn,
-        Rotation = 90,
-        Color = ColorSequence.new({
-          ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 28, 56)),
-          ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 20, 36)),
-          ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 12, 22))
-        })
-      })
-
-      local islandAura = create("Frame", {
-        Parent = IslandBtn,
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 1),
-        Size = UDim2.new(1, 10, 1, 10),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 0.78,
-        BorderSizePixel = 0,
-        ZIndex = 78,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)})
-      })
-      local _, islandAuraGrad = applyRainbowStroke(islandAura, 2.2, 0.45)
-
-      local islandGlassClip = create("Frame", {
-        Parent = IslandBtn,
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundTransparency = 1,
-        ClipsDescendants = true,
-        ZIndex = 80,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)})
-      })
-
-      local islandSheen = create("Frame", {
-        Parent = islandGlassClip,
-        Size = UDim2.new(1, 0, 0.52, 0),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0,
-        ZIndex = 80,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)})
-      })
-      create("UIGradient", {
-        Parent = islandSheen,
-        Rotation = 90,
-        Transparency = NumberSequence.new({
-          NumberSequenceKeypoint.new(0, 0.84),
-          NumberSequenceKeypoint.new(1, 1)
-        })
-      })
-      addSpecularRim(islandGlassClip, 81, 0.35, 36, 0)
-
-      local _, islandStrokeGrad = applyRainbowStroke(IslandBtn, 1.8, 0.05)
-
-      local pulseRing = create("Frame", {
-        Parent = IslandBtn,
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0, 16, 0.5, 0),
-        Size = UDim2.new(0, 9, 0, 9),
-        BackgroundColor3 = Theme.EmeraldMint,
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ZIndex = 79,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)})
-      })
-
-      local statusDot = create("Frame", {
-        Parent = IslandBtn,
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0, 16, 0.5, 0),
-        Size = UDim2.new(0, 8, 0, 8),
-        BackgroundColor3 = Theme.EmeraldMint,
-        BorderSizePixel = 0,
-        ZIndex = 81,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)})
-      })
-
-      local islandBrandLabel = create("TextLabel", {
-        Parent = IslandBtn,
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 27, 0.5, 0),
-        Size = UDim2.new(0, 86, 0, 22),
-        BackgroundTransparency = 1,
-        Font = Theme.FontTitle,
-        Text = "MULO KAITUN",
-        TextColor3 = Color3.new(1, 1, 1),
-        TextSize = isMobile and 11 or 12,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 81
-      })
-      applyRainbowStroke(islandBrandLabel, 0.7, 0.35, Enum.ApplyStrokeMode.Contextual)
-      create("UIGradient", {
-        Parent = islandBrandLabel,
-        Color = RainbowSequence,
-        Rotation = 0
-      })
-
-      create("Frame", {
-        Parent = IslandBtn,
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 114, 0.5, 0),
-        Size = UDim2.new(0, 1, 0, 14),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 0.74,
-        BorderSizePixel = 0,
-        ZIndex = 81
-      })
-
-      local taskClip = create("Frame", {
-        Parent = IslandBtn,
-        Position = UDim2.new(0, 122, 0, 0),
-        Size = UDim2.new(1, -148, 1, 0),
-        BackgroundTransparency = 1,
-        ClipsDescendants = true,
-        ZIndex = 81
-      })
-
-      local CompactTaskLabel = create("TextLabel", {
-        Name = "CompactTaskLabel",
-        Parent = taskClip,
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 0, 0.5, 0),
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundTransparency = 1,
-        Font = Theme.FontBody,
-        Text = "LevelFarm • Active",
-        TextColor3 = Theme.TextPure,
-        TextSize = isMobile and 11 or 12,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 82
-      })
-
-      local ChevronIcon = create("ImageLabel", {
-        Parent = IslandBtn,
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -11, 0.5, 0),
-        Size = UDim2.new(0, 13, 0, 13),
-        BackgroundTransparency = 1,
-        Image = Icons.ChevronDown,
-        ImageColor3 = Theme.TextSub,
-        Rotation = 0,
-        ZIndex = 82
-      })
-
-      local function triggerPulse(color3)
-        pulseRing.BackgroundColor3 = color3 or statusDot.BackgroundColor3
-        pulseRing.Size = UDim2.new(0, 9, 0, 9)
-        pulseRing.BackgroundTransparency = 0.3
-        playTween(pulseRing, {Size = UDim2.new(0, 26, 0, 26), BackgroundTransparency = 1}, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
-      end
-
-      local function spinIslandStroke()
-        islandStrokeGrad.Rotation = 0
-        playTween(islandStrokeGrad, {Rotation = 180}, TweenInfo.new(0.55, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
-      end
-
-      local function setIslandTask(taskText, dotColor)
-        local cleanTask = tostring(taskText or "Active")
-        if state.CurrentIslandTask ~= cleanTask then
-          state.CurrentIslandTask = cleanTask
-          state.IslandTransitionId += 1
-          local tid = state.IslandTransitionId
-          local nowClock = os.clock()
-          local rapid = (state.LastIslandTransitionAt > 0) and ((nowClock - state.LastIslandTransitionAt) < 0.65)
-          state.LastIslandTransitionAt = nowClock
-
-          if rapid then
-            cancelTween(CompactTaskLabel)
-            cancelTween(IslandBtn)
-            cancelTween(statusDot)
-            cancelTween(pulseRing)
-            CompactTaskLabel.Text = cleanTask
-            CompactTaskLabel.Position = UDim2.new(0, 0, 0.5, 0)
-            CompactTaskLabel.TextTransparency = 0
-            IslandBtn.Size = islandSize
-            statusDot.Size = UDim2.new(0, 8, 0, 8)
-            statusDot.BackgroundColor3 = dotColor or Theme.EmeraldMint
-            pulseRing.Size = UDim2.new(0, 9, 0, 9)
-            pulseRing.BackgroundTransparency = 1
-            return
-          end
-
-          local outTw = playTween(CompactTaskLabel, {Position = UDim2.new(0, 0, 0.5, -18), TextTransparency = 1}, Theme.Quick)
-          afterTween(outTw, tid, function()
-            CompactTaskLabel.Text = cleanTask
-            CompactTaskLabel.Position = UDim2.new(0, 0, 0.5, 18)
-            playTween(CompactTaskLabel, {Position = UDim2.new(0, 0, 0.5, 0), TextTransparency = 0}, Theme.SpringBouncy)
-          end)
-
-          local expTw = playTween(IslandBtn, {Size = UDim2.fromOffset(islandW + 24, islandH - 4)}, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
-          afterTween(expTw, tid, function()
-            local sqTw = playTween(IslandBtn, {Size = UDim2.fromOffset(islandW - 6, islandH + 3)}, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out))
-            afterTween(sqTw, tid, function()
-              playTween(IslandBtn, {Size = islandSize}, Theme.SpringBouncy)
+        for _, name in ipairs({"MuloKaitun_HUD", "KsHub_HUD"}) do
+            pcall(function()
+                local old = parentGui:FindFirstChild(name)
+                if old then old:Destroy() end
             end)
-          end)
-
-          triggerPulse(dotColor)
-          spinIslandStroke()
-
-          if dotColor then
-            local dotTw = playTween(statusDot, {BackgroundColor3 = dotColor, Size = UDim2.new(0, 12, 0, 12)}, Theme.Quick)
-            afterTween(dotTw, tid, function()
-              playTween(statusDot, {Size = UDim2.new(0, 8, 0, 8)}, Theme.SpringBouncy)
-            end)
-          end
         end
-      end
 
-      local anchorOffsetY = isMobile and 24 or 28
-      local collapsedPos = UDim2.new(0.5, 0, 0, anchorOffsetY)
-      local openPos = UDim2.new(0.5, 0, 0.5, 0)
-      local dashSize = UDim2.new(0, 624, 0, 452)
+        local ScreenGui = Instance.new("ScreenGui")
+        ScreenGui.Name = "MuloKaitun_HUD"
+        ScreenGui.DisplayOrder = 999999
+        ScreenGui.IgnoreGuiInset = true
+        ScreenGui.ResetOnSpawn = false
+        ScreenGui.Parent = parentGui
 
-      local Dashboard = create("Frame", {
-        Name = "Dashboard",
-        Parent = ScreenGui,
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = openPos,
-        Size = dashSize,
-        BackgroundTransparency = 1,
-        ClipsDescendants = false,
-        Visible = true,
-        ZIndex = 48
-      })
+        __ksEnv.MuloKaitun = {
+            executed = true,
+            at = os.time(),
+            JobId = game.JobId,
+            runId = currentRunId,
+            HUD = ScreenGui
+        }
 
-      local UIScale = create("UIScale", {Parent = Dashboard, Scale = 1})
+        local Dashboard = Instance.new("Frame")
+        Dashboard.Name = "Dashboard"
+        Dashboard.AnchorPoint = Vector2.new(0.5, 0.5)
+        Dashboard.Position = UDim2.new(0.5, 0, 0.5, 0)
+        Dashboard.Size = UDim2.fromOffset(560, 320)
+        Dashboard.BackgroundColor3 = Theme.DashboardBg
+        Dashboard.BackgroundTransparency = 0.14
+        Dashboard.BorderSizePixel = 0
+        Dashboard.Parent = ScreenGui
 
-      local function updateScale()
-        if not ScreenGui.Parent then return end
-        local vp = (currentCamera and currentCamera.ViewportSize) or Vector2.new(1280, 720)
-        local sc = 1
-        if isMobile or vp.X < 750 or vp.Y < 500 then
-          sc = math.clamp(math.min(vp.X / 700, vp.Y / 500), 0.58, 0.85)
+        Instance.new("UICorner", Dashboard).CornerRadius = UDim.new(0, 20)
+        local stroke = Instance.new("UIStroke", Dashboard)
+        stroke.Thickness = 1.6
+        stroke.Color = Theme.CrystalCyan
+
+        local scale = Instance.new("UIScale", Dashboard)
+        local function updateScale()
+            if not ScreenGui.Parent then return end
+            local vp = (currentCamera and currentCamera.ViewportSize) or Vector2.new(1280, 720)
+            if isMobile or vp.X < 720 or vp.Y < 480 then
+                scale.Scale = math.clamp(math.min(vp.X / 660, vp.Y / 420), 0.58, 0.85)
+            else
+                scale.Scale = 1
+            end
         end
-        UIScale.Scale = sc
-      end
-
-      if currentCamera then
-        currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
         updateScale()
-      end
-
-      local OuterRainbowHalo = create("Frame", {
-        Name = "OuterRainbowHalo",
-        Parent = Dashboard,
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 2),
-        Size = UDim2.new(1, 14, 1, 14),
-        BackgroundColor3 = Color3.fromRGB(10, 12, 22),
-        BackgroundTransparency = 0.72,
-        BorderSizePixel = 0,
-        ZIndex = 48
-      })
-      local HaloCorner = create("UICorner", {Parent = OuterRainbowHalo, CornerRadius = UDim.new(0, 30)})
-      local _, haloStrokeGrad = applyRainbowStroke(OuterRainbowHalo, 2.5, 0.35)
-
-      local ShadowFrame2 = create("Frame", {
-        Name = "AmbientShadowInner",
-        Parent = Dashboard,
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 4),
-        Size = UDim2.new(1, 8, 1, 8),
-        BackgroundColor3 = Color3.fromRGB(3, 5, 14),
-        BackgroundTransparency = 0.55,
-        BorderSizePixel = 0,
-        ZIndex = 49
-      })
-      local ShadowCorner2 = create("UICorner", {Parent = ShadowFrame2, CornerRadius = UDim.new(0, 26)})
-
-      local GlassBody = create("Frame", {
-        Name = "GlassBody",
-        Parent = Dashboard,
-        Size = UDim2.new(1, 0, 1, 0),
-        BackgroundColor3 = Theme.DashboardBg,
-        BackgroundTransparency = 0.20,
-        ClipsDescendants = true,
-        ZIndex = 50
-      })
-      local UICorner = create("UICorner", {Parent = GlassBody, CornerRadius = UDim.new(0, 24)})
-
-      create("UIGradient", {
-        Parent = GlassBody,
-        Rotation = 115,
-        Color = ColorSequence.new({
-          ColorSequenceKeypoint.new(0, Color3.fromRGB(38, 28, 62)),
-          ColorSequenceKeypoint.new(0.5, Color3.fromRGB(15, 20, 36)),
-          ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 12, 24))
-        })
-      })
-
-      local _, mainStrokeGrad = applyRainbowStroke(GlassBody, 2.0, 0.04)
-
-      local CausticGlowA = create("Frame", {
-        Parent = GlassBody,
-        Position = UDim2.new(0, -65, 0, -55),
-        Size = UDim2.new(0, 310, 0, 180),
-        BackgroundColor3 = Color3.fromRGB(92, 214, 255),
-        BackgroundTransparency = 0.90,
-        BorderSizePixel = 0,
-        ZIndex = 50,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)})
-      })
-      create("UIGradient", {
-        Parent = CausticGlowA,
-        Rotation = 35,
-        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1)})
-      })
-
-      local CausticGlowB = create("Frame", {
-        Parent = GlassBody,
-        AnchorPoint = Vector2.new(1, 1),
-        Position = UDim2.new(1, 65, 1, 55),
-        Size = UDim2.new(0, 300, 0, 180),
-        BackgroundColor3 = Color3.fromRGB(255, 105, 165),
-        BackgroundTransparency = 0.91,
-        BorderSizePixel = 0,
-        ZIndex = 50,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)})
-      })
-      create("UIGradient", {
-        Parent = CausticGlowB,
-        Rotation = 215,
-        Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1)})
-      })
-
-      local InnerGlassFrame = create("Frame", {
-        Parent = GlassBody,
-        Position = UDim2.new(0, 2, 0, 2),
-        Size = UDim2.new(1, -4, 1, -4),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ZIndex = 51
-      })
-      local InnerGlassCorner = create("UICorner", {Parent = InnerGlassFrame, CornerRadius = UDim.new(0, 22)})
-      local _, innerRainbowGrad = applyRainbowStroke(InnerGlassFrame, 1.0, 0.68)
-      addSpecularRim(GlassBody, 55, 0.42, 48, 0)
-
-      local HeaderBar = create("Frame", {
-        Parent = GlassBody,
-        Size = UDim2.new(1, 0, 0, 48),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 0.94,
-        BorderSizePixel = 0,
-        ZIndex = 52
-      })
-      create("UICorner", {Parent = HeaderBar, CornerRadius = UDim.new(0, 24)})
-      create("Frame", {
-        Parent = HeaderBar,
-        AnchorPoint = Vector2.new(0.5, 1),
-        Position = UDim2.new(0.5, 0, 1, 0),
-        Size = UDim2.new(1, -28, 0, 1),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 0.86,
-        BorderSizePixel = 0,
-        ZIndex = 53
-      })
-
-      local HeaderTitle = create("TextLabel", {
-        Parent = HeaderBar,
-        Position = UDim2.new(0, 18, 0, 0),
-        Size = UDim2.new(0, 130, 1, 0),
-        BackgroundTransparency = 1,
-        Font = Theme.FontTitle,
-        Text = "MULO KAITUN",
-        TextColor3 = Color3.new(1, 1, 1),
-        TextSize = 17.5,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 53
-      })
-      create("UIGradient", {
-        Parent = HeaderTitle,
-        Color = RainbowSequence,
-        Rotation = 0
-      })
-
-      create("Frame", {
-        Parent = HeaderBar,
-        Position = UDim2.new(0, 136, 0.5, -11),
-        Size = UDim2.new(0, 78, 0, 22),
-        BackgroundColor3 = Theme.EmeraldMint,
-        BackgroundTransparency = 0.84,
-        ZIndex = 53,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)}),
-        create("UIStroke", {Color = Theme.EmeraldMint, Thickness = 1, Transparency = 0.45}),
-        create("Frame", {
-          AnchorPoint = Vector2.new(0, 0.5),
-          Position = UDim2.new(0, 9, 0.5, 0),
-          Size = UDim2.new(0, 6, 0, 6),
-          BackgroundColor3 = Theme.EmeraldMint,
-          BorderSizePixel = 0,
-          ZIndex = 54,
-          create("UICorner", {CornerRadius = UDim.new(1, 0)})
-        }),
-        create("TextLabel", {
-          Position = UDim2.new(0, 20, 0, 0),
-          Size = UDim2.new(1, -24, 1, 0),
-          BackgroundTransparency = 1,
-          Font = Theme.FontTitle,
-          Text = "ACTIVE",
-          TextColor3 = Theme.EmeraldMint,
-          TextSize = 10,
-          TextXAlignment = Enum.TextXAlignment.Left,
-          ZIndex = 54
-        })
-      })
-
-      local DiscordBtn = create("TextButton", {
-        Name = "DiscordBtn",
-        Parent = HeaderBar,
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -46, 0.5, 0),
-        Size = UDim2.new(0, 86, 0, 28),
-        BackgroundColor3 = Color3.fromRGB(88, 101, 242),
-        BackgroundTransparency = 0.22,
-        Text = "",
-        AutoButtonColor = false,
-        ZIndex = 54,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)}),
-        create("UIStroke", {Color = Theme.CrystalCyan, Thickness = 1.1, Transparency = 0.35}),
-        create("TextLabel", {
-          Name = "DiscordLabel",
-          Size = UDim2.new(1, 0, 1, 0),
-          BackgroundTransparency = 1,
-          Font = Theme.FontTitle,
-          Text = "DISCORD",
-          TextColor3 = Theme.TextPure,
-          TextSize = 10.5,
-          ZIndex = 55
-        })
-      })
-
-      local DiscordToast = create("TextLabel", {
-        Name = "DiscordToast",
-        Parent = GlassBody,
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -14, 0, 52),
-        Size = UDim2.new(0, 260, 0, 26),
-        BackgroundColor3 = Color3.fromRGB(16, 20, 38),
-        BackgroundTransparency = 1,
-        TextTransparency = 1,
-        Font = Theme.FontBody,
-        Text = "",
-        TextColor3 = Theme.CrystalCyan,
-        TextSize = 10.5,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        Visible = false,
-        ZIndex = 65,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)}),
-        create("UIStroke", {Color = Theme.CrystalCyan, Thickness = 1, Transparency = 0.35})
-      })
-
-      local function showDiscordNotice(msg)
-        local link = tostring((Config and Config.DiscordLink) or (__ksEnv and __ksEnv.MuloDiscordLink) or "https://discord.gg/mulokaitun")
-        if setclipboard then
-          pcall(setclipboard, link)
-        elseif toclipboard then
-          pcall(toclipboard, link)
+        if currentCamera then
+            currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
         end
-        DiscordToast.Text = msg or ("Copied: " .. link)
-        DiscordToast.Visible = true
-        playTween(DiscordToast, {BackgroundTransparency = 0.14, TextTransparency = 0}, Theme.Quick)
-        task.delay(2.4, function()
-          if DiscordToast and DiscordToast.Parent then
-            local tw = playTween(DiscordToast, {BackgroundTransparency = 1, TextTransparency = 1}, Theme.Quick)
-            tw.Completed:Wait()
-            if DiscordToast and DiscordToast.Parent then
-              DiscordToast.Visible = false
+
+        local Header = Instance.new("TextLabel")
+        Header.Position = UDim2.new(0, 18, 0, 12)
+        Header.Size = UDim2.new(1, -130, 0, 28)
+        Header.BackgroundTransparency = 1
+        Header.Font = Theme.FontTitle
+        Header.TextSize = 17
+        Header.TextXAlignment = Enum.TextXAlignment.Left
+        Header.TextColor3 = Theme.EmeraldMint
+        Header.Text = "MULO KAITUN • ACTIVE"
+        Header.Parent = Dashboard
+
+        local ToggleBtn = Instance.new("TextButton")
+        ToggleBtn.AnchorPoint = Vector2.new(1, 0)
+        ToggleBtn.Position = UDim2.new(1, -16, 0, 12)
+        ToggleBtn.Size = UDim2.fromOffset(92, 28)
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 74)
+        ToggleBtn.Font = Theme.FontTitle
+        ToggleBtn.TextSize = 11
+        ToggleBtn.TextColor3 = Theme.TextPure
+        ToggleBtn.Text = "THU GỌN"
+        ToggleBtn.Parent = Dashboard
+        Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 8)
+
+        local isOpen = true
+        ToggleBtn.MouseButton1Click:Connect(function()
+            isOpen = not isOpen
+            if isOpen then
+                Dashboard.Size = UDim2.fromOffset(560, 320)
+                ToggleBtn.Text = "THU GỌN"
+            else
+                Dashboard.Size = UDim2.fromOffset(220, 50)
+                ToggleBtn.Text = "MỞ"
             end
-          end
         end)
-      end
 
-      DiscordBtn.MouseEnter:Connect(function()
-        playTween(DiscordBtn, {BackgroundTransparency = 0.08}, Theme.Quick)
-      end)
-      DiscordBtn.MouseLeave:Connect(function()
-        playTween(DiscordBtn, {BackgroundTransparency = 0.22}, Theme.Quick)
-      end)
-      DiscordBtn.MouseButton1Click:Connect(function()
-        local link = tostring((Config and Config.DiscordLink) or (__ksEnv and __ksEnv.MuloDiscordLink) or "https://discord.gg/mulokaitun")
-        showDiscordNotice("Discord: " .. link)
-      end)
+        local PlayerLabel = Instance.new("TextLabel")
+        PlayerLabel.Position = UDim2.new(0, 18, 0, 48)
+        PlayerLabel.Size = UDim2.new(1, -36, 0, 22)
+        PlayerLabel.BackgroundTransparency = 1
+        PlayerLabel.Font = Theme.FontBody
+        PlayerLabel.TextSize = 13
+        PlayerLabel.TextXAlignment = Enum.TextXAlignment.Left
+        PlayerLabel.TextColor3 = Theme.ChampagneGold
+        PlayerLabel.Text = "Player: " .. LocalPlayer.DisplayName .. " (@" .. LocalPlayer.Name .. ")"
+        PlayerLabel.Parent = Dashboard
 
-      local MinimizeBtn = create("TextButton", {
-        Parent = HeaderBar,
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -12, 0.5, 0),
-        Size = UDim2.new(0, 28, 0, 28),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 0.88,
-        Text = "",
-        AutoButtonColor = false,
-        ZIndex = 54,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)}),
-        create("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.62}),
-        create("ImageLabel", {
-          AnchorPoint = Vector2.new(0.5, 0.5),
-          Position = UDim2.new(0.5, 0, 0.5, 0),
-          Size = UDim2.new(0, 12, 0, 12),
-          BackgroundTransparency = 1,
-          Image = Icons.Minus,
-          ImageColor3 = Theme.TextPure,
-          ZIndex = 55
-        })
-      })
+        local MainTaskLabel = Instance.new("TextLabel")
+        MainTaskLabel.Position = UDim2.new(0, 18, 0, 80)
+        MainTaskLabel.Size = UDim2.new(1, -36, 0, 70)
+        MainTaskLabel.BackgroundColor3 = Theme.CardBg
+        MainTaskLabel.Font = Theme.FontBody
+        MainTaskLabel.TextSize = 13
+        MainTaskLabel.TextWrapped = true
+        MainTaskLabel.TextColor3 = Theme.TextPure
+        MainTaskLabel.Text = "Mission: Mulo Kaitun đã khởi chạy thành công!"
+        MainTaskLabel.Parent = Dashboard
+        Instance.new("UICorner", MainTaskLabel).CornerRadius = UDim.new(0, 12)
 
-      MinimizeBtn.MouseEnter:Connect(function()
-        playTween(MinimizeBtn, {BackgroundTransparency = 0.72}, Theme.Quick)
-      end)
-      MinimizeBtn.MouseLeave:Connect(function()
-        playTween(MinimizeBtn, {BackgroundTransparency = 0.88}, Theme.Quick)
-      end)
+        local StatsLabel = Instance.new("TextLabel")
+        StatsLabel.Position = UDim2.new(0, 18, 0, 162)
+        StatsLabel.Size = UDim2.new(1, -36, 0, 50)
+        StatsLabel.BackgroundColor3 = Theme.CardBg
+        StatsLabel.Font = Theme.FontNumbers
+        StatsLabel.TextSize = 14
+        StatsLabel.TextColor3 = Theme.AmberGold
+        StatsLabel.Text = "Level: 0 | Beli: $ 0 | Fragments: 0"
+        StatsLabel.Parent = Dashboard
+        Instance.new("UICorner", StatsLabel).CornerRadius = UDim.new(0, 12)
 
-      local dragging = false
-      local dragInput = nil
-      local dragStart = nil
-      local startPos = nil
+        local TimeLabel = Instance.new("TextLabel")
+        TimeLabel.Position = UDim2.new(0, 18, 0, 224)
+        TimeLabel.Size = UDim2.new(1, -36, 0, 36)
+        TimeLabel.BackgroundTransparency = 1
+        TimeLabel.Font = Theme.FontBody
+        TimeLabel.TextSize = 12
+        TimeLabel.TextXAlignment = Enum.TextXAlignment.Left
+        TimeLabel.TextColor3 = Theme.TextSub
+        TimeLabel.Text = "Session: 0s | Total: 0s"
+        TimeLabel.Parent = Dashboard
 
-      HeaderBar.InputBegan:Connect(function(input)
-        if not ScreenGui.Parent then return end
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-          dragging = true
-          dragStart = input.Position
-          startPos = Dashboard.Position
-          input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then
-              dragging = false
+        local function getDataVal(name)
+            local ok, v = pcall(function()
+                local d = LocalPlayer:FindFirstChild("Data")
+                local item = d and d:FindFirstChild(name)
+                return item and item.Value
+            end)
+            return ok and v or 0
+        end
+
+        local lastSave = 0
+        local function syncUI()
+            local sec = math.max(0, os.time() - startTime)
+            local tot = sec + oldSessionTime
+            if os.time() - lastSave >= 10 then
+                lastSave = os.time()
+                pcall(function()
+                    if not isfolder("KsHub") then makefolder("KsHub") end
+                    writefile("KsHub/.tdif-" .. LocalPlayer.Name, tostring(tot))
+                end)
             end
-          end)
+            TimeLabel.Text = string.format("Session: %ds | Total: %ds", sec, tot)
+            StatsLabel.Text = string.format(
+                "Level: %s | Beli: $ %s | Fragments: %s",
+                tostring(getDataVal("Level")),
+                tostring(getDataVal("Beli")),
+                tostring(getDataVal("Fragments"))
+            )
         end
-      end)
 
-      HeaderBar.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-          dragInput = input
-        end
-      end)
-
-      UserInputService.InputChanged:Connect(function(input)
-        if ScreenGui.Parent and input == dragInput and dragging and state.IsOpen then
-          local delta = input.Position - dragStart
-          Dashboard.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        end
-      end)
-
-      local function createCard(parent, pos, size, accentColor, rainbowAlpha)
-        local card = create("Frame", {
-          Parent = parent,
-          Position = pos,
-          Size = size,
-          BackgroundColor3 = Theme.CardBg,
-          BackgroundTransparency = 0.42,
-          ClipsDescendants = true,
-          ZIndex = 52
-        })
-        create("UICorner", {Parent = card, CornerRadius = UDim.new(0, 14)})
-        create("UIGradient", {
-          Parent = card,
-          Rotation = 90,
-          Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(48, 42, 78)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 26, 46)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 17, 30))
-          }),
-          Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0.15),
-            NumberSequenceKeypoint.new(0.5, 0.35),
-            NumberSequenceKeypoint.new(1, 0.55)
-          })
-        })
-        local stroke, _ = applyRainbowStroke(card, 1.25, rainbowAlpha or 0.25)
-        if accentColor then
-          stroke.Name = "AccentStroke"
-        end
-        addSpecularRim(card, 54, 0.45, 20, 0)
-        return card
-      end
-
-      local PlayerCard = createCard(GlassBody, UDim2.new(0, 14, 0, 56), UDim2.new(1, -28, 0, 40), Theme.CrystalCyan, 0.22)
-      create("ImageLabel", {
-        Parent = PlayerCard,
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 8, 0.5, 0),
-        Size = UDim2.new(0, 28, 0, 28),
-        BackgroundTransparency = 1,
-        Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(localPlayer3.UserId) .. "&w=150&h=150",
-        ZIndex = 53,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)}),
-        create("UIStroke", {Color = Theme.ChampagneGold, Thickness = 1.2, Transparency = 0.25})
-      })
-
-      create("TextLabel", {
-        Parent = PlayerCard,
-        Position = UDim2.new(0, 44, 0, 0),
-        Size = UDim2.new(0.40, -46, 1, 0),
-        BackgroundTransparency = 1,
-        Font = Theme.FontTitle,
-        Text = tostring(localPlayer3.DisplayName) .. " (@" .. tostring(localPlayer3.Name) .. ")",
-        TextColor3 = Theme.TextPure,
-        TextSize = 12.5,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 53
-      })
-
-      local LiveTimeLabel = create("TextLabel", {
-        Parent = PlayerCard,
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -12, 0.5, 0),
-        Size = UDim2.new(0.58, -12, 1, 0),
-        BackgroundTransparency = 1,
-        Font = Theme.FontBody,
-        Text = "Session: 0s | Total: 0s",
-        TextColor3 = Theme.ChampagneGold,
-        TextSize = 11,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        ZIndex = 53
-      })
-
-      local MissionCard = createCard(GlassBody, UDim2.new(0, 14, 0, 104), UDim2.new(0, 370, 0, 142), Theme.ChampagneGold, 0.16)
-      create("Frame", {
-        Parent = MissionCard,
-        Position = UDim2.new(0, 12, 0, 10),
-        Size = UDim2.new(0, 148, 0, 22),
-        BackgroundColor3 = Theme.ChampagneGold,
-        BackgroundTransparency = 0.86,
-        ZIndex = 53,
-        create("UICorner", {CornerRadius = UDim.new(1, 0)}),
-        create("UIStroke", {Color = Theme.ChampagneGold, Thickness = 1, Transparency = 0.45}),
-        create("ImageLabel", {
-          AnchorPoint = Vector2.new(0, 0.5),
-          Position = UDim2.new(0, 8, 0.5, 0),
-          Size = UDim2.new(0, 12, 0, 12),
-          BackgroundTransparency = 1,
-          Image = Icons.Target,
-          ImageColor3 = Theme.ChampagneGold,
-          ZIndex = 54
-        }),
-        create("TextLabel", {
-          Position = UDim2.new(0, 25, 0, 0),
-          Size = UDim2.new(1, -28, 1, 0),
-          BackgroundTransparency = 1,
-          Font = Theme.FontTitle,
-          Text = "MISSION CONTROL",
-          TextColor3 = Theme.ChampagneGold,
-          TextSize = 10,
-          TextXAlignment = Enum.TextXAlignment.Left,
-          ZIndex = 54
-        })
-      })
-
-      local MainTaskLabel = create("TextLabel", {
-        Parent = MissionCard,
-        Position = UDim2.new(0, 12, 0, 38),
-        Size = UDim2.new(1, -24, 0, 96),
-        BackgroundTransparency = 1,
-        Font = Theme.FontBody,
-        Text = "Initializing Mulo Kaitun...",
-        TextColor3 = Theme.TextPure,
-        TextSize = 13.5,
-        LineHeight = 1.25,
-        TextWrapped = true,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        RichText = true,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top,
-        ZIndex = 53
-      })
-
-      local RightCol = create("Frame", {
-        Parent = GlassBody,
-        Position = UDim2.new(0, 392, 0, 104),
-        Size = UDim2.new(0, 218, 0, 142),
-        BackgroundTransparency = 1,
-        ZIndex = 52
-      })
-
-      local AuxCard = createCard(RightCol, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 67), Theme.CrystalCyan, 0.24)
-      create("ImageLabel", {
-        Parent = AuxCard,
-        Position = UDim2.new(0, 10, 0, 8),
-        Size = UDim2.new(0, 13, 0, 13),
-        BackgroundTransparency = 1,
-        Image = Icons.Shield,
-        ImageColor3 = Theme.CrystalCyan,
-        ZIndex = 53
-      })
-      create("TextLabel", {
-        Parent = AuxCard,
-        Position = UDim2.new(0, 28, 0, 7),
-        Size = UDim2.new(1, -38, 0, 14),
-        BackgroundTransparency = 1,
-        Font = Theme.FontTitle,
-        Text = "AUXILIARY TASK",
-        TextColor3 = Theme.CrystalCyan,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 53
-      })
-      local SideTaskLabel = create("TextLabel", {
-        Parent = AuxCard,
-        Position = UDim2.new(0, 10, 0, 24),
-        Size = UDim2.new(1, -20, 0, 38),
-        BackgroundTransparency = 1,
-        Font = Theme.FontBody,
-        Text = "None",
-        TextColor3 = Theme.TextSub,
-        TextSize = 11.5,
-        LineHeight = 1.16,
-        TextWrapped = true,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top,
-        ZIndex = 53
-      })
-
-      local EngineCard = createCard(RightCol, UDim2.new(0, 0, 0, 75), UDim2.new(1, 0, 0, 67), Theme.EmeraldMint, 0.24)
-      create("ImageLabel", {
-        Parent = EngineCard,
-        Position = UDim2.new(0, 10, 0, 8),
-        Size = UDim2.new(0, 13, 0, 13),
-        BackgroundTransparency = 1,
-        Image = Icons.Cpu,
-        ImageColor3 = Theme.EmeraldMint,
-        ZIndex = 53
-      })
-      create("TextLabel", {
-        Parent = EngineCard,
-        Position = UDim2.new(0, 28, 0, 7),
-        Size = UDim2.new(1, -38, 0, 14),
-        BackgroundTransparency = 1,
-        Font = Theme.FontTitle,
-        Text = "ENGINE CONTROLLER",
-        TextColor3 = Theme.EmeraldMint,
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 53
-      })
-      local EngineLabel = create("TextLabel", {
-        Parent = EngineCard,
-        Position = UDim2.new(0, 10, 0, 24),
-        Size = UDim2.new(1, -20, 0, 38),
-        BackgroundTransparency = 1,
-        Font = Theme.FontBody,
-        Text = "Idle",
-        TextColor3 = Theme.TextSub,
-        TextSize = 12,
-        TextWrapped = true,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top,
-        ZIndex = 53
-      })
-
-      local StatsRow = create("Frame", {
-        Parent = GlassBody,
-        Position = UDim2.new(0, 14, 0, 254),
-        Size = UDim2.new(1, -28, 0, 72),
-        BackgroundTransparency = 1,
-        ZIndex = 52
-      })
-
-      local function createStatCard(xOffset, accent, icon, title, defaultVal)
-        local card = createCard(StatsRow, UDim2.new(0, xOffset, 0, 0), UDim2.new(0, 191, 1, 0), accent, 0.25)
-        local badge = create("Frame", {
-          Parent = card,
-          Position = UDim2.new(0, 10, 0, 8),
-          Size = UDim2.new(0, 20, 0, 20),
-          BackgroundColor3 = accent,
-          BackgroundTransparency = 0.82,
-          BorderSizePixel = 0,
-          ZIndex = 53,
-          create("UICorner", {CornerRadius = UDim.new(0, 6)})
-        })
-        create("ImageLabel", {
-          Parent = badge,
-          AnchorPoint = Vector2.new(0.5, 0.5),
-          Position = UDim2.new(0.5, 0, 0.5, 0),
-          Size = UDim2.new(0, 12, 0, 12),
-          BackgroundTransparency = 1,
-          Image = icon,
-          ImageColor3 = accent,
-          ZIndex = 54
-        })
-        create("TextLabel", {
-          Parent = card,
-          Position = UDim2.new(0, 35, 0, 10),
-          Size = UDim2.new(1, -44, 0, 15),
-          BackgroundTransparency = 1,
-          Font = Theme.FontTitle,
-          Text = title,
-          TextColor3 = accent,
-          TextSize = 10,
-          TextXAlignment = Enum.TextXAlignment.Left,
-          ZIndex = 53
-        })
-        local valLbl = create("TextLabel", {
-          Parent = card,
-          Position = UDim2.new(0, 12, 0, 32),
-          Size = UDim2.new(1, -24, 0, 32),
-          BackgroundTransparency = 1,
-          Font = Theme.FontNumbers,
-          Text = defaultVal,
-          TextColor3 = Theme.TextPure,
-          TextSize = 20,
-          TextTruncate = Enum.TextTruncate.AtEnd,
-          TextXAlignment = Enum.TextXAlignment.Left,
-          ZIndex = 53
-        })
-        return valLbl, card
-      end
-
-      local playerLevel, levelCard = createStatCard(0, Theme.EmeraldMint, Icons.Crown, "PLAYER LEVEL", "0")
-      local beliWealth, beliCard = createStatCard(202, Theme.AmberGold, Icons.Coins, "BELI WEALTH", "$ 0")
-      local fragments, fragCard = createStatCard(404, Theme.VividPurple, Icons.Gem, "FRAGMENTS", "0")
-
-      local ArsenalCard = createCard(GlassBody, UDim2.new(0, 14, 0, 334), UDim2.new(1, -28, 0, 104), Theme.VividPurple, 0.22)
-      create("ImageLabel", {
-        Parent = ArsenalCard,
-        Position = UDim2.new(0, 12, 0, 9),
-        Size = UDim2.new(0, 14, 0, 14),
-        BackgroundTransparency = 1,
-        Image = Icons.Swords,
-        ImageColor3 = Theme.VividPurple,
-        ZIndex = 53
-      })
-      create("TextLabel", {
-        Parent = ArsenalCard,
-        Position = UDim2.new(0, 32, 0, 9),
-        Size = UDim2.new(1, -44, 0, 14),
-        BackgroundTransparency = 1,
-        Font = Theme.FontTitle,
-        Text = "COMBAT MASTERY / ARSENAL",
-        TextColor3 = Theme.VividPurple,
-        TextSize = 10.5,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 53
-      })
-      local MeleesLabel = create("TextLabel", {
-        Parent = ArsenalCard,
-        Position = UDim2.new(0, 14, 0, 28),
-        Size = UDim2.new(1, -28, 0, 68),
-        BackgroundTransparency = 1,
-        Font = Theme.FontBody,
-        Text = "Scanning melee data...",
-        TextColor3 = Theme.TextPure,
-        TextSize = 13,
-        LineHeight = 1.28,
-        TextWrapped = true,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        RichText = true,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top,
-        ZIndex = 53
-      })
-
-      for _, card in ipairs({PlayerCard, MissionCard, AuxCard, EngineCard, ArsenalCard, levelCard, beliCard, fragCard}) do
-        card.MouseEnter:Connect(function()
-          playTween(card, {BackgroundTransparency = 0.28}, Theme.Quick)
+        task.spawn(function()
+            while ScreenGui.Parent and (__ksEnv.__KsHubRunId == currentRunId) and task.wait(0.5) do
+                pcall(syncUI)
+            end
         end)
-        card.MouseLeave:Connect(function()
-          playTween(card, {BackgroundTransparency = 0.42}, Theme.Quick)
-        end)
-      end
 
-      state.Labels.Task1 = {Lbl = MainTaskLabel, Card = MissionCard}
-      state.Labels.MainTextLabel = state.Labels.Task1
-      state.Labels.Task2 = {Lbl = SideTaskLabel, Card = AuxCard}
-      state.Labels.DebugLine = {Lbl = EngineLabel, Card = EngineCard}
-      state.Labels.Currencies = {Lbl = playerLevel, Card = StatsRow}
-      state.Labels.Melees = {Lbl = MeleesLabel, Card = ArsenalCard}
-      state.Labels.LiveTime = {Lbl = LiveTimeLabel, Card = PlayerCard}
-
-      api.Instances.Task1 = MainTaskLabel
-      api.Instances.MainTextLabel = MainTaskLabel
-      api.Instances.Task2 = SideTaskLabel
-      api.Instances.DebugLine = EngineLabel
-      api.Instances.Currencies = playerLevel
-      api.Instances.Melees = MeleesLabel
-      api.Instances.LiveTime = LiveTimeLabel
-
-      local rainbowAngle = 0
-      local rainbowConn
-      rainbowConn = RunService.RenderStepped:Connect(function(dt)
-        if not ScreenGui.Parent then
-          if rainbowConn then rainbowConn:Disconnect() end
-          return
-        end
-        rainbowAngle = (rainbowAngle + (dt * 75)) % 360
-        mainStrokeGrad.Rotation = rainbowAngle
-        haloStrokeGrad.Rotation = (rainbowAngle + 60) % 360
-        innerRainbowGrad.Rotation = (rainbowAngle + 120) % 360
-        islandAuraGrad.Rotation = rainbowAngle
-      end)
-
-      local function setOpenState(isOpen)
-        local openTarget = (isOpen == true)
-        state.IsOpen = openTarget
-
-        if openTarget then
-          Dashboard.Visible = true
-          Dashboard.Position = collapsedPos
-          Dashboard.Size = islandSize
-          GlassBody.BackgroundTransparency = 0.85
-          OuterRainbowHalo.BackgroundTransparency = 1
-          ShadowFrame2.BackgroundTransparency = 1
-          UICorner.CornerRadius = UDim.new(1, 0)
-          InnerGlassCorner.CornerRadius = UDim.new(1, 0)
-          HaloCorner.CornerRadius = UDim.new(1, 0)
-          ShadowCorner2.CornerRadius = UDim.new(1, 0)
-
-          playTween(ChevronIcon, {Rotation = 180}, Theme.SpringBouncy)
-          triggerPulse(Theme.ChampagneGold)
-          spinIslandStroke()
-
-          playTween(Dashboard, {Position = openPos, Size = dashSize}, Theme.SpringExpand)
-          playTween(GlassBody, {BackgroundTransparency = 0.20}, Theme.SpringExpand)
-          playTween(OuterRainbowHalo, {BackgroundTransparency = 0.72}, Theme.SpringExpand)
-          playTween(ShadowFrame2, {BackgroundTransparency = 0.55}, Theme.SpringExpand)
-          playTween(UICorner, {CornerRadius = UDim.new(0, 24)}, Theme.SpringExpand)
-          playTween(InnerGlassCorner, {CornerRadius = UDim.new(0, 22)}, Theme.SpringExpand)
-          playTween(HaloCorner, {CornerRadius = UDim.new(0, 30)}, Theme.SpringExpand)
-          playTween(ShadowCorner2, {CornerRadius = UDim.new(0, 26)}, Theme.SpringExpand)
-          playTween(BlurEffect, {Size = 14}, Theme.Quick)
-
-          local pulseTw = playTween(IslandBtn, {Size = UDim2.fromOffset(islandW + 18, islandH + 4)}, Theme.Quick)
-          afterTween(pulseTw, nil, function()
-            playTween(IslandBtn, {Size = islandSize}, Theme.SpringExpand)
-          end)
-          return
-        end
-
-        playTween(ChevronIcon, {Rotation = 0}, Theme.SpringBouncy)
-        local collapseTw = playTween(Dashboard, {Position = collapsedPos, Size = islandSize}, Theme.SpringCollapse)
-        playTween(GlassBody, {BackgroundTransparency = 0.90}, Theme.SpringCollapse)
-        playTween(OuterRainbowHalo, {BackgroundTransparency = 1}, Theme.SpringCollapse)
-        playTween(ShadowFrame2, {BackgroundTransparency = 1}, Theme.SpringCollapse)
-        playTween(UICorner, {CornerRadius = UDim.new(1, 0)}, Theme.SpringCollapse)
-        playTween(InnerGlassCorner, {CornerRadius = UDim.new(1, 0)}, Theme.SpringCollapse)
-        playTween(HaloCorner, {CornerRadius = UDim.new(1, 0)}, Theme.SpringCollapse)
-        playTween(ShadowCorner2, {CornerRadius = UDim.new(1, 0)}, Theme.SpringCollapse)
-        playTween(BlurEffect, {Size = 0}, Theme.Quick)
-
-        afterTween(collapseTw, nil, function()
-          if state.IsOpen then return end
-          Dashboard.Visible = false
-          local popTw = playTween(IslandBtn, {Size = UDim2.fromOffset(islandW + 22, islandH + 4)}, Theme.Quick)
-          afterTween(popTw, nil, function()
-            playTween(IslandBtn, {Size = islandSize}, Theme.SpringExpand)
-          end)
-          triggerPulse(Theme.EmeraldMint)
-          spinIslandStroke()
-        end)
-      end
-
-      local function toggleUI(targetState)
-        if targetState == nil then
-          targetState = not state.IsOpen
-        end
-        setOpenState(targetState)
-      end
-
-      IslandBtn.MouseButton1Down:Connect(function()
-        playTween(IslandBtn, {Size = UDim2.fromOffset(islandW - 14, islandH - 4)}, Theme.Quick)
-      end)
-
-      IslandBtn.MouseButton1Click:Connect(function()
-        playTween(IslandBtn, {Size = islandSize}, Theme.SpringBouncy)
-        toggleUI()
-      end)
-
-      IslandBtn.MouseEnter:Connect(function()
-        playTween(IslandBtn, {Size = UDim2.fromOffset(islandW + 14, islandH + 2)}, Theme.SpringBouncy)
-        playTween(IslandBtn, {BackgroundTransparency = 0.10}, Theme.Quick)
-        playTween(ChevronIcon, {Position = UDim2.new(1, -11, 0.5, 2)}, Theme.Quick)
-        spinIslandStroke()
-      end)
-
-      IslandBtn.MouseLeave:Connect(function()
-        playTween(IslandBtn, {Size = islandSize}, Theme.SpringBouncy)
-        playTween(IslandBtn, {BackgroundTransparency = 0.16}, Theme.Quick)
-        playTween(ChevronIcon, {Position = UDim2.new(1, -11, 0.5, 0)}, Theme.Quick)
-      end)
-
-      MinimizeBtn.MouseButton1Click:Connect(function()
-        toggleUI(false)
-      end)
-
-      UserInputService.InputBegan:Connect(function(input, gameProcessed)
-        if not ScreenGui.Parent or gameProcessed then return end
-        if input.KeyCode == Enum.KeyCode.RightControl or input.KeyCode == Enum.KeyCode.Insert then
-          toggleUI()
-        end
-      end)
-
-      local function setLabelText(key, val)
-        local lbl = api.Instances[key]
-        if lbl then
-          local str = tostring(val or "n/a")
-          if lbl.Text ~= str then
-            lbl.Text = str
-          end
-        end
-      end
-
-      local function getPlayerDataValue(name)
-        local ok, val = pcall(function()
-          local d = localPlayer3 and localPlayer3:FindFirstChild("Data")
-          local item = d and d:FindFirstChild(name)
-          if item then return item.Value end
-        end)
-        if ok and val ~= nil then
-          return val
-        end
-        if ScriptStorage and ScriptStorage.PlayerData and ScriptStorage.PlayerData[name] ~= nil then
-          return ScriptStorage.PlayerData[name]
-        end
-        return nil
-      end
-
-      local lastSaveTime = 0
-
-      local function syncRuntimeUI()
-        local sessionSec = math.max(0, os.time() - (startTime or os.time()))
-        local totalSec = sessionSec + (oldSessionTime or 0)
-        local nowSec = os.time()
-
-        if (nowSec - lastSaveTime) >= 10 then
-          lastSaveTime = nowSec
-          pcall(function()
-            writefile("KsHub/.tdif-" .. localPlayer3.Name, tostring(totalSec))
-          end)
-        end
-
-        local sessionStr = tostring(sessionSec) .. "s"
-        if type(DispTime) == "function" then
-          local ok, res = pcall(DispTime, sessionSec, true)
-          if ok and res then sessionStr = res end
-        end
-
-        local totalStr = tostring(totalSec) .. "s"
-        if type(DispTime) == "function" then
-          local ok, res = pcall(DispTime, totalSec, true)
-          if ok and res then totalStr = res end
-        end
-
-        setLabelText("LiveTime", "Session: " .. sessionStr .. " | Total: " .. totalStr)
-        playerLevel.Text = tostring(getPlayerDataValue("Level") or 0)
-        beliWealth.Text = "$ " .. tostring(getPlayerDataValue("Beli") or 0)
-        fragments.Text = tostring(getPlayerDataValue("Fragments") or 0)
-      end
-
-      setOpenState(true)
-      api.SetText = function(labelKey, textVal)
-        local actualKey = (labelKey == "MainTextLabel") and "Task1" or labelKey
-        if state.Labels[labelKey] or state.Labels[actualKey] then
-          setLabelText(labelKey, textVal)
-          if actualKey == "Task1" then
-            local firstLine = tostring(textVal):gsub("<[^>]+>", ""):match("^[^\n]+") or tostring(textVal)
-            setIslandTask(firstLine, Theme.EmeraldMint)
-          end
-        end
-      end
-      api.SyncRuntimeUI = syncRuntimeUI
-      api.ToggleUI = toggleUI
-      api.ToggleInterface = toggleUI
-      api.BlurManager = {}
-      api.State = state
-      api.GUI = ScreenGui
-      api.CopyDiscord = function()
-        showDiscordNotice()
-      end
-      return api
+        return {
+            GUI = ScreenGui,
+            SetText = function(_, txt)
+                MainTaskLabel.Text = tostring(txt or "")
+            end,
+            SyncRuntimeUI = syncUI
+        }
     end
 
-    local function fn21()
-      if not isfolder("KsHub") then
-        makefolder("KsHub")
-      end
+    if not isfolder("KsHub") then
+        pcall(makefolder, "KsHub")
+    end
+    local now3 = os.time()
+    local oldTime = 0
+    pcall(function()
+        local f = "KsHub/.tdif-" .. LocalPlayer.Name
+        if isfile(f) then
+            oldTime = tonumber(readfile(f)) or 0
+        end
+    end)
 
-      local now3 = os.time()
-      local n5 = isfile("KsHub/.tdif-" .. game.Players.LocalPlayer.Name)
-        and (tonumber(readfile("KsHub/.tdif-" .. game.Players.LocalPlayer.Name)) or 0)
-        or 0
-      OldSessionTime = n5
-      local runtimeUI = fn20({StartTime = now3, OldSessionTime = OldSessionTime})
+    __ksEnv.__KsHubRunId = (tonumber(__ksEnv.__KsHubRunId) or 0) + 1
+    local ui = createHUD(now3, oldTime)
 
-      while not game.Players.LocalPlayer.Character do
-        task.wait(0.1)
-      end
-
-      if Config.DisableIslandLOD == true then
-        task.spawn(function()
-          pcall(function()
-            game:GetService("Players").LocalPlayer.PlayerScripts:WaitForChild("NewIslandLOD", 9999):Destroy()
-            LocalPlayer.PlayerScripts:WaitForChild("IslandLOD", 9999):Destroy()
-          end)
-        end)
-      end
-
-      StartTick = tick()
-      ScriptStorage = {
-        IsInitalized = false,
-        PlayerData = {},
-        Melees = {},
-        MeleesOwned = {},
-        TargetMelee = nil,
-        MeleesLiveScanDone = false,
-        CurrentMeleeData = {},
-        Enemies = {},
-        Tools = {},
-        Backpack = {},
-        IgnoreStoreFruits = {},
-        Connections = {LocalPlayer = {}},
-        Task = {MainTask = "Mulo Kaitun Active", SideTask = "Ready"},
-        Tracebacks = {},
-        TaskController = {},
-        TracebackUpdater = {},
-        Interface = runtimeUI,
-        NPCs = {},
-        Map = {}
-      }
-      Players = game.Players
-      LocalPlayer = Players.LocalPlayer
-      Character = LocalPlayer.Character
-      Humanoid = Character:WaitForChild("Humanoid")
-      HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
-      PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
-      Lighting = game:GetService("Lighting")
-      Services = setmetatable({}, {__index = function(_, arg2)
-        return game:GetService(arg2)
-      end})
-
-      local genv2 = (type(getgenv) == "function" and getgenv()) or _G
-      local currentRunId = (tonumber(genv2.__KsHubRunId) or 0) + 1
-      genv2.__KsHubRunId = currentRunId
-      genv2.MuloKaitun = {executed = true, at = os.time(), JobId = game.JobId, runId = currentRunId, HUD = runtimeUI.GUI}
-
-      pcall(function()
-        local teamTarget = ((Config.Team ~= "Marines") and "Pirates") or "Marines"
-        local remotes = game.ReplicatedStorage:FindFirstChild("Remotes")
+    pcall(function()
+        local teamTarget = ((activeCfg.Team ~= "Marines") and "Pirates") or "Marines"
+        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
         local commF = remotes and remotes:FindFirstChild("CommF_")
         if commF then
-          commF:InvokeServer("SetTeam", teamTarget)
+            commF:InvokeServer("SetTeam", teamTarget)
         end
-      end)
+    end)
 
-      _G.NR = Config.BlackScreen == true
-      pcall(function()
+    pcall(function()
+        _G.NR = activeCfg.BlackScreen == true
         game:GetService("RunService"):Set3dRenderingEnabled(not _G.NR)
-      end)
-      if type(setfpscap) == "function" then
-        if Config.FpsCap == false then
-          pcall(setfpscap, 999)
-        elseif Config.FpsCap == true then
-          pcall(setfpscap, 60)
-        else
-          local capNum = tonumber(Config.FpsCap)
-          if capNum and capNum > 0 then
-            pcall(setfpscap, capNum)
-          end
+    end)
+
+    if type(setfpscap) == "function" then
+        local cap = tonumber(activeCfg.FpsCap)
+        if cap and cap > 0 then
+            pcall(setfpscap, cap)
         end
-      end
-
-      local waterWalk = workspace:FindFirstChild("WaterWalk")
-      local part = (waterWalk and waterWalk:IsA("BasePart") and waterWalk) or Instance.new("Part")
-      part.Name = "WaterWalk"
-      part.Size = Vector3.new(math.huge, 1, math.huge)
-      part.Transparency = 1
-      part.Anchored = true
-      part.CanCollide = false
-      part.Parent = workspace
-
-      task.spawn(function()
-        while genv2.__KsHubRunId == currentRunId and task.wait(0.05) do
-          local char = LocalPlayer.Character
-          local hrp = char and char:FindFirstChild("HumanoidRootPart")
-          local hum = char and char:FindFirstChildOfClass("Humanoid")
-          local active = hrp and (hrp.Position.Y >= -120) and (hrp.Position.Y <= 0) and hum and not hum.Sit
-          part.CanCollide = active == true
-          if active then
-            part.Position = Vector3.new(hrp.Position.X, -5, hrp.Position.Z)
-          end
-        end
-      end)
-
-      task.spawn(function()
-        while genv2.__KsHubRunId == currentRunId and task.wait(0.5) do
-          pcall(function()
-            if runtimeUI and runtimeUI.SyncRuntimeUI then
-              runtimeUI.SyncRuntimeUI()
-            end
-          end)
-        end
-      end)
-
-      return runtimeUI
     end
 
-    return fn21()
+    return ui
 end
 
 -- =========================================================================
--- UI NHẬP KEY + NÚT GET KEY (MULO-KEYS.LAMBOLEMINH40.WORKERS.DEV)
+-- UI NHẬP KEY + NÚT GET KEY (https://Mulo-keys.lamboleminh40.workers.dev)
 -- =========================================================================
 local function OpenMuloKeyUI()
-    local Players = game:GetService("Players")
     local TweenService = game:GetService("TweenService")
     local UserInputService = game:GetService("UserInputService")
     local HttpService = game:GetService("HttpService")
-
-    local LocalPlayer = Players.LocalPlayer
-    while not LocalPlayer do
-        task.wait()
-        LocalPlayer = Players.LocalPlayer
-    end
-
-    local parentGui = (type(gethui) == "function" and gethui())
-        or (pcall(function() return game:GetService("CoreGui").Name end) and game:GetService("CoreGui"))
-        or LocalPlayer:WaitForChild("PlayerGui")
+    local parentGui = getParentGui()
 
     if parentGui:FindFirstChild("MuloKaitun_KeyUI") then
         parentGui.MuloKaitun_KeyUI:Destroy()
@@ -1908,9 +647,7 @@ local function OpenMuloKeyUI()
 
     local validKey, verifyRes = verifySavedKey()
     if validKey then
-        if type(StartMuloKaitun) == "function" then
-            StartMuloKaitun(Config)
-        end
+        StartMuloKaitun(__env.Config)
         return
     end
 
@@ -1920,15 +657,6 @@ local function OpenMuloKeyUI()
     ScreenGui.IgnoreGuiInset = true
     ScreenGui.ResetOnSpawn = false
     ScreenGui.Parent = parentGui
-
-    local RainbowSeq = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 72, 118)),
-        ColorSequenceKeypoint.new(0.20, Color3.fromRGB(255, 180, 68)),
-        ColorSequenceKeypoint.new(0.40, Color3.fromRGB(72, 245, 178)),
-        ColorSequenceKeypoint.new(0.60, Color3.fromRGB(82, 196, 255)),
-        ColorSequenceKeypoint.new(0.80, Color3.fromRGB(168, 116, 255)),
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 72, 118))
-    })
 
     local Backdrop = Instance.new("Frame")
     Backdrop.Size = UDim2.new(1, 0, 1, 0)
@@ -1941,34 +669,25 @@ local function OpenMuloKeyUI()
     MainFrame.Name = "KeyCard"
     MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
     MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-    MainFrame.Size = UDim2.new(0, 390, 0, 252)
+    MainFrame.Size = UDim2.fromOffset(390, 252)
     MainFrame.BackgroundColor3 = Color3.fromRGB(13, 16, 29)
     MainFrame.BackgroundTransparency = 0.08
     MainFrame.BorderSizePixel = 0
     MainFrame.Parent = Backdrop
 
-    local MainCorner = Instance.new("UICorner")
-    MainCorner.CornerRadius = UDim.new(0, 18)
-    MainCorner.Parent = MainFrame
-
-    local MainStroke = Instance.new("UIStroke")
+    Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 18)
+    local MainStroke = Instance.new("UIStroke", MainFrame)
     MainStroke.Thickness = 1.8
-    MainStroke.Color = Color3.new(1, 1, 1)
-    MainStroke.Parent = MainFrame
+    MainStroke.Color = Color3.fromRGB(96, 224, 255)
 
-    local StrokeGrad = Instance.new("UIGradient")
-    StrokeGrad.Color = RainbowSeq
-    StrokeGrad.Parent = MainStroke
-
-    local UIScale = Instance.new("UIScale")
-    UIScale.Parent = MainFrame
+    local scale = Instance.new("UIScale", MainFrame)
     local function refreshScale()
         local cam = workspace.CurrentCamera
         local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
         if vp.X < 520 or vp.Y < 420 then
-            UIScale.Scale = math.clamp(math.min(vp.X / 440, vp.Y / 310), 0.72, 1)
+            scale.Scale = math.clamp(math.min(vp.X / 440, vp.Y / 310), 0.72, 1)
         else
-            UIScale.Scale = 1
+            scale.Scale = 1
         end
     end
     refreshScale()
@@ -1980,13 +699,9 @@ local function OpenMuloKeyUI()
     TitleLabel.Font = Enum.Font.GothamBold
     TitleLabel.TextSize = 16
     TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-    TitleLabel.TextColor3 = Color3.new(1, 1, 1)
+    TitleLabel.TextColor3 = Color3.fromRGB(72, 235, 168)
     TitleLabel.Text = "MULO KAITUN • KEY AUTH (72H)"
     TitleLabel.Parent = MainFrame
-
-    local TitleGrad = Instance.new("UIGradient")
-    TitleGrad.Color = RainbowSeq
-    TitleGrad.Parent = TitleLabel
 
     local SubLabel = Instance.new("TextLabel")
     SubLabel.Position = UDim2.new(0, 18, 0, 38)
@@ -2012,16 +727,7 @@ local function OpenMuloKeyUI()
     InputBox.ClearTextOnFocus = false
     InputBox.Text = loadKeyLocal()
     InputBox.Parent = MainFrame
-
-    local InputCorner = Instance.new("UICorner")
-    InputCorner.CornerRadius = UDim.new(0, 12)
-    InputCorner.Parent = InputBox
-
-    local InputStroke = Instance.new("UIStroke")
-    InputStroke.Thickness = 1.2
-    InputStroke.Color = Color3.fromRGB(82, 196, 255)
-    InputStroke.Transparency = 0.45
-    InputStroke.Parent = InputBox
+    Instance.new("UICorner", InputBox).CornerRadius = UDim.new(0, 12)
 
     local StatusLabel = Instance.new("TextLabel")
     StatusLabel.Name = "StatusLabel"
@@ -2052,10 +758,7 @@ local function OpenMuloKeyUI()
     GetKeyBtn.Text = "GET KEY"
     GetKeyBtn.AutoButtonColor = false
     GetKeyBtn.Parent = MainFrame
-
-    local GetKeyCorner = Instance.new("UICorner")
-    GetKeyCorner.CornerRadius = UDim.new(0, 12)
-    GetKeyCorner.Parent = GetKeyBtn
+    Instance.new("UICorner", GetKeyBtn).CornerRadius = UDim.new(0, 12)
 
     local SubmitBtn = Instance.new("TextButton")
     SubmitBtn.Name = "SubmitKeyButton"
@@ -2068,10 +771,7 @@ local function OpenMuloKeyUI()
     SubmitBtn.Text = "KÍCH HOẠT"
     SubmitBtn.AutoButtonColor = false
     SubmitBtn.Parent = MainFrame
-
-    local SubmitCorner = Instance.new("UICorner")
-    SubmitCorner.CornerRadius = UDim.new(0, 12)
-    SubmitCorner.Parent = SubmitBtn
+    Instance.new("UICorner", SubmitBtn).CornerRadius = UDim.new(0, 12)
 
     local FooterHint = Instance.new("TextLabel")
     FooterHint.Position = UDim2.new(0, 18, 1, -28)
@@ -2084,9 +784,7 @@ local function OpenMuloKeyUI()
     FooterHint.Text = "Device ID: " .. getDeviceId():sub(1, 12) .. "..."
     FooterHint.Parent = MainFrame
 
-    local dragging = false
-    local dragStart = nil
-    local frameStart = nil
+    local dragging, dragStart, frameStart = false, nil, nil
     TitleLabel.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
@@ -2123,14 +821,9 @@ local function OpenMuloKeyUI()
     local function launchKaitunAfterSuccess(infoText)
         StatusLabel.TextColor3 = Color3.fromRGB(72, 235, 168)
         StatusLabel.Text = infoText or "Key hợp lệ! Đang khởi chạy Mulo Kaitun..."
-        task.wait(0.45)
-        local fade = TweenService:Create(Backdrop, TweenInfo.new(0.25), { BackgroundTransparency = 1 })
-        fade:Play()
-        fade.Completed:Wait()
+        task.wait(0.35)
         ScreenGui:Destroy()
-        if type(StartMuloKaitun) == "function" then
-            StartMuloKaitun(Config)
-        end
+        StartMuloKaitun(__env.Config)
     end
 
     GetKeyBtn.MouseButton1Click:Connect(function()
