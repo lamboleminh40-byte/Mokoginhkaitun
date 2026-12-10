@@ -1,65 +1,3 @@
--- =========================================================================
--- HIỆU ỨNG GÕ CHỮ CHÀO MỪNG KHI VÀO GAME (WELCOM MULO HUB)
--- =========================================================================
-task.spawn(function()
-    local TweenService = game:GetService("TweenService")
-    local CoreGui = game:GetService("CoreGui")
-    local Players = game:GetService("Players")
-    local LocalPlayer = Players.LocalPlayer
-    while not LocalPlayer do
-        task.wait()
-        LocalPlayer = Players.LocalPlayer
-    end
-
-    local parentGui = (type(gethui) == "function" and gethui())
-        or (pcall(function() return CoreGui.Name end) and CoreGui)
-        or LocalPlayer:WaitForChild("PlayerGui")
-
-    if parentGui:FindFirstChild("MuloWelcomeUI") then
-        parentGui.MuloWelcomeUI:Destroy()
-    end
-
-    local ScreenGui = Instance.new("ScreenGui")
-    ScreenGui.Name = "MuloWelcomeUI"
-    ScreenGui.DisplayOrder = 1000000
-    ScreenGui.IgnoreGuiInset = true
-    ScreenGui.ResetOnSpawn = false
-    ScreenGui.Parent = parentGui
-
-    local TextLabel = Instance.new("TextLabel")
-    TextLabel.Size = UDim2.new(0.85, 0, 0.15, 0)
-    TextLabel.Position = UDim2.new(0.5, 0, 0.45, 0)
-    TextLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-    TextLabel.BackgroundTransparency = 1
-    TextLabel.Font = Enum.Font.GothamBlack
-    TextLabel.TextSize = 40
-    TextLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    TextLabel.Text = ""
-    TextLabel.ZIndex = 10
-    TextLabel.Parent = ScreenGui
-
-    local UIStroke = Instance.new("UIStroke")
-    UIStroke.Thickness = 2.5
-    UIStroke.Color = Color3.fromRGB(0, 0, 0)
-    UIStroke.Parent = TextLabel
-
-    local targetText = "WELCOM MULO HUB"
-    for i = 1, #targetText do
-        TextLabel.Text = string.sub(targetText, 1, i)
-        task.wait(0.06)
-    end
-
-    task.wait(1.5)
-    local fadeText = TweenService:Create(TextLabel, TweenInfo.new(0.8), {TextTransparency = 1})
-    local fadeStroke = TweenService:Create(UIStroke, TweenInfo.new(0.8), {Transparency = 1})
-    
-    fadeText:Play()
-    fadeStroke:Play()
-    fadeText.Completed:Wait()
-
-    ScreenGui:Destroy()
-end)
-
 local __ksEnv = (type(getgenv) == "function" and getgenv()) or _G
 local PrevConfigRef = __ksEnv.__ConfigRef
 local ConfigCandidates = {
@@ -110,7 +48,8 @@ local DefaultConfig = {
   },
   WebhookEnabled = false,
   WebhookUrl = "",
-  WebhookIntervalMinutes = 5
+  WebhookIntervalMinutes = 5,
+  ScriptUrl = ""
 }
 
 local MergedConfig = {}
@@ -168,6 +107,87 @@ local readfile = readfile or function() return "" end
 local writefile = writefile or function() end
 local setfpscap = setfpscap or function() end
 
+-- =========================================================================
+-- AUTO RE-EXECUTE KHI HOP SERVER / REJOIN (MULO KAITUN)
+-- =========================================================================
+do
+  local env = (type(getgenv) == "function" and getgenv()) or _G
+  if not env.__MuloKaitunAutoHopHooked then
+    env.__MuloKaitunAutoHopHooked = true
+
+    -- Tự động khôi phục Config đã lưu trước khi hop server (nếu có)
+    pcall(function()
+      if type(isfile) == "function" and type(readfile) == "function" and isfile("KsHub/MuloKaitun_SavedConfig.json") then
+        local http = game:GetService("HttpService")
+        local saved = http:JSONDecode(readfile("KsHub/MuloKaitun_SavedConfig.json"))
+        if type(saved) == "table" and type(env.Config) == "table" then
+          for k, v in pairs(saved) do
+            if env.Config[k] == nil then
+              env.Config[k] = v
+            end
+          end
+        end
+      end
+    end)
+
+    local queueTeleport = (syn and syn.queue_on_teleport)
+      or queue_on_teleport
+      or (fluxus and fluxus.queue_on_teleport)
+
+    local function buildReloadPayload()
+      local cfg = env.Config or _G.Config or {}
+      local url = tostring(cfg.ScriptUrl or env.MuloScriptUrl or "")
+      if url ~= "" then
+        return string.format([[
+          repeat task.wait() until game:IsLoaded()
+          loadstring(game:HttpGet(%q))()
+        ]], url)
+      end
+
+      local localFiles = {
+        "MuloKaitun_Full.lua",
+        "MuloKaitun.lua",
+        "MuloKaitun.txt",
+        "Mokoginhkaitun_MuloHub_MoloUI_3.txt"
+      }
+      if type(isfile) == "function" then
+        for _, fname in ipairs(localFiles) do
+          if isfile(fname) then
+            return string.format([[
+              repeat task.wait() until game:IsLoaded()
+              loadstring(readfile(%q))()
+            ]], fname)
+          end
+        end
+      end
+      return nil
+    end
+
+    Players.LocalPlayer.OnTeleport:Connect(function(teleportState)
+      if teleportState == Enum.TeleportState.Started
+        or teleportState == Enum.TeleportState.InProgress then
+        pcall(function()
+          if type(writefile) == "function" and type(makefolder) == "function" then
+            if type(isfolder) == "function" and not isfolder("KsHub") then
+              makefolder("KsHub")
+            end
+            local http = game:GetService("HttpService")
+            writefile("KsHub/MuloKaitun_SavedConfig.json", http:JSONEncode(env.Config or {}))
+          end
+        end)
+
+        if queueTeleport then
+          local payload = buildReloadPayload()
+          if payload then
+            pcall(queueTeleport, payload)
+          end
+        end
+      end
+    end)
+  end
+end
+
+
 
 -- Death effects may arrive after the game has removed the enemy's Humanoid.
 local function installDeathEffectGuard()
@@ -217,7 +237,7 @@ end
       local tbl5 = Config
 
       if not tbl5 then
-        tbl5 = {Team = "Pirates", FastTween = true, AutoHop = true, HopWhenIdle = true, FpsBoost = true, FpsCap = 25, RemoveSFX = true, BlockAcc = false, BlackScreen = false, ["Buy Haki"] = {Skyjump = true, Buso = true, Soru = true, Observation = true}, CursedDualKatana = true, SoulGuitar = true, FarmBoneForx2EXP = false, ["Auto Hop API"] = {RipIndra = true, DoughKing = true, FullMoon = true, Darkbeard = true, SoulReaper = true, CakePrince = true, PirateRaid = true}, WebhookEnabled = false, WebhookUrl = "", WebhookIntervalMinutes = 5}
+        tbl5 = {Team = "Pirates", FastTween = true, AutoHop = true, HopWhenIdle = true, FpsBoost = true, FpsCap = 25, RemoveSFX = true, BlockAcc = false, BlackScreen = false, ["Buy Haki"] = {Skyjump = true, Buso = true, Soru = true, Observation = true}, CursedDualKatana = true, SoulGuitar = true, FarmBoneForx2EXP = false, ["Auto Hop API"] = {RipIndra = true, DoughKing = true, FullMoon = true, Darkbeard = true, SoulReaper = true, CakePrince = true, PirateRaid = true}, WebhookEnabled = false, WebhookUrl = "", WebhookIntervalMinutes = 5, ScriptUrl = ""}
       end
       do
         if __ksEnv.__KsHubSfxConn then
@@ -775,7 +795,7 @@ end
               return inst
             end
 
-            for _, name in ipairs({"MoloHub_HUD", "KsHub_HUD", "SkidHub_HUD"}) do
+            for _, name in ipairs({"MuloKaitun_HUD", "KsHub_HUD", "SkidHub_HUD"}) do
               pcall(function()
                 local g1 = game:GetService("CoreGui"):FindFirstChild(name)
                 if g1 then g1:Destroy() end
@@ -786,13 +806,13 @@ end
               end)
             end
 
-            for _, blurName in ipairs({"MoloHubBlur", "KsHubBlur", "SkidHubBlur"}) do
+            for _, blurName in ipairs({"MuloKaitunBlur", "KsHubBlur", "SkidHubBlur"}) do
               local b = Lighting_:FindFirstChild(blurName)
               if b then b:Destroy() end
             end
 
             local ScreenGui = create("ScreenGui", {
-              Name = "MoloHub_HUD",
+              Name = "MuloKaitun_HUD",
               Parent = playerGui,
               DisplayOrder = 999999,
               IgnoreGuiInset = true,
@@ -800,14 +820,14 @@ end
               ZIndexBehavior = Enum.ZIndexBehavior.Sibling
             })
             if genv2 and type(genv2) == "table" then
-              genv2.MoloHub = {executed = true, at = os.time(), HUD = ScreenGui}
+              genv2.MuloKaitun = {executed = true, at = os.time(), HUD = ScreenGui}
               if genv2.KsHub then
                 genv2.KsHub.HUD = ScreenGui
               end
             end
 
             local BlurEffect = create("BlurEffect", {
-              Name = "MoloHubBlur",
+              Name = "MuloKaitunBlur",
               Parent = Lighting_,
               Size = 0
             })
@@ -854,7 +874,7 @@ end
               return rim
             end
 
-            -- DYNAMIC ISLAND (MOLO HUB)
+            -- DYNAMIC ISLAND (MULO KAITUN)
             local islandW = isMobile and 312 or 360
             local islandH = isMobile and 34 or 36
             local islandSize = UDim2.fromOffset(islandW, islandH)
@@ -958,7 +978,7 @@ end
               Size = UDim2.new(0, 86, 0, 22),
               BackgroundTransparency = 1,
               Font = Theme.FontTitle,
-              Text = "MOLO HUB",
+              Text = "MULO KAITUN",
               TextColor3 = Color3.new(1, 1, 1),
               TextSize = isMobile and 11 or 12,
               TextXAlignment = Enum.TextXAlignment.Left,
@@ -1084,7 +1104,7 @@ end
               end
             end
 
-            -- DASHBOARD CHÍNH (MOLO HUB)
+            -- DASHBOARD CHÍNH (MULO KAITUN)
             local anchorOffsetY = isMobile and 24 or 28
             local collapsedPos = UDim2.new(0.5, 0, 0, anchorOffsetY)
             local openPos = UDim2.new(0.5, 0, 0.5, 0)
@@ -1240,7 +1260,7 @@ end
               Size = UDim2.new(0, 130, 1, 0),
               BackgroundTransparency = 1,
               Font = Theme.FontTitle,
-              Text = "MOLO HUB",
+              Text = "MULO KAITUN",
               TextColor3 = Color3.new(1, 1, 1),
               TextSize = 17.5,
               TextXAlignment = Enum.TextXAlignment.Left,
@@ -1458,7 +1478,7 @@ end
               Size = UDim2.new(1, -24, 0, 96),
               BackgroundTransparency = 1,
               Font = Theme.FontBody,
-              Text = "Initializing Molo Hub...",
+              Text = "Initializing Mulo Kaitun...",
               TextColor3 = Theme.TextPure,
               TextSize = 13.5,
               LineHeight = 1.25,
@@ -20374,7 +20394,7 @@ end
                 if not pg then
                   return nil
                 end
-                hudGui = (pg:FindFirstChild("MoloHub_HUD") or pg:FindFirstChild("KsHub_HUD"))
+                hudGui = (pg:FindFirstChild("MuloKaitun_HUD") or pg:FindFirstChild("KsHub_HUD"))
                 if not hudGui then
                   hudGui = Instance.new("ScreenGui")
                   hudGui.Name = "KsHub_HopGui"
@@ -22075,7 +22095,7 @@ end
                   local str13 = name2 .. ("||" .. ("\nLevel : " .. (str10 .. ("\nRace : " .. (str11 .. (" [" .. (str6 .. ("]" .. ("\nFruits : " .. str12)))))))))
                   local tbl15 = {username = "Duck Hub", avatar_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg", allowed_mentions = {parse = {}}}
                   local embeds = {}
-                  local tbl16 = {author = {name = "MOLO HUB  •  PLAYER PROFILE", icon_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg"}, title = "Account Overview", description = "Username : ||" .. str13, color = 16776960}
+                  local tbl16 = {author = {name = "MULO KAITUN  •  PLAYER PROFILE", icon_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg"}, title = "Account Overview", description = "Username : ||" .. str13, color = 16776960}
                   local fields = {}
                   local tbl17 = {name = "Melee", value = fn39(tbl10), inline = false}
                   local tbl18 = {name = "Inventory Fruit", value = fn39(tbl11), inline = false}
@@ -22084,7 +22104,7 @@ end
                   fields[2] = tbl18
                   fields[3] = tbl19
                   tbl16.fields = fields
-                  tbl16.footer = {text = "MOLO HUB  •  Player Stats", icon_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg"}
+                  tbl16.footer = {text = "MULO KAITUN  •  Player Stats", icon_url = "https://i.pinimg.com/736x/5c/56/b1/5c56b155aa6c7736f192b47787d4052a.jpg"}
                   tbl16.timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
                   embeds[1] = tbl16
                   tbl15.embeds = embeds
