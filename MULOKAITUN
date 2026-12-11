@@ -1,4 +1,4 @@
--- Mulo Kaitun - Key UI & Key System Only
+-- Mulo Kaitun + Key System Merged Script (With Raw Execution)
 -- Endpoint: https://mulo-keys.lamboleminh40.workers.dev
 
 local Players = game:GetService("Players")
@@ -6,243 +6,269 @@ local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
 local KEY_ENDPOINT = "https://mulo-keys.lamboleminh40.workers.dev"
-local CALLBACK_URL = KEY_ENDPOINT .. "/callback"
-local GET_KEY_LINK = "https://link4m.co/st?api=6aca13db89aa46472851e044&url=" .. HttpService:UrlEncode(CALLBACK_URL)
 local KEY_SAVE_FILE = "mulo_kaitun_key.txt"
+local TARGET_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MuloKaitun_Fixed_Full.lua.txt.obf.lua.txt"
 
 -- Hỗ trợ hàm HTTP request đa executor
 local function httpRequest(options)
-	local req = (syn and syn.request)
-		or (http and http.request)
-		or http_request
-		or (fluxus and fluxus.request)
-		or request
-	if req then
-		return req(options)
-	end
-	error("Executor hiện tại không hỗ trợ HTTP request.")
+    local req = (syn and syn.request)
+        or (http and http.request)
+        or http_request
+        or (fluxus and fluxus.request)
+        or request
+    if req then
+        return req(options)
+    end
+    error("Executor hiện tại không hỗ trợ HTTP request.")
 end
 
--- Đọc / lưu / xóa key đã xác thực cục bộ
+-- Đọc / lưu key đã xác thực cục bộ nếu có
 local function loadSavedKey()
-	if typeof(isfile) == "function" and typeof(readfile) == "function" then
-		if isfile(KEY_SAVE_FILE) then
-			local ok, content = pcall(readfile, KEY_SAVE_FILE)
-			if ok and type(content) == "string" then
-				return content:gsub("^%s+", ""):gsub("%s+$", "")
-			end
-		end
-	end
-	return nil
+    if typeof(isfile) == "function" and typeof(readfile) == "function" then
+        if isfile(KEY_SAVE_FILE) then
+            local ok, content = pcall(readfile, KEY_SAVE_FILE)
+            if ok and type(content) == "string" then
+                return content:gsub("^%s+", ""):gsub("%s+$", "")
+            end
+        end
+    end
+    return nil
 end
 
 local function saveKey(key)
-	if typeof(writefile) == "function" then
-		pcall(writefile, KEY_SAVE_FILE, key)
-	end
-end
-
-local function clearSavedKey()
-	if typeof(isfile) == "function" and typeof(delfile) == "function" then
-		pcall(function()
-			if isfile(KEY_SAVE_FILE) then
-				delfile(KEY_SAVE_FILE)
-			end
-		end)
-	elseif typeof(writefile) == "function" then
-		pcall(writefile, KEY_SAVE_FILE, "")
-	end
+    if typeof(writefile) == "function" then
+        pcall(writefile, KEY_SAVE_FILE, key)
+    end
 end
 
 -- Gửi yêu cầu xác thực key tới Cloudflare Worker
 local function verifyKeyWithServer(key)
-	if not key or key == "" then
-		return false, "Key trống."
-	end
+    if not key or key == "" then
+        return false, "Key trống."
+    end
 
-	local url = KEY_ENDPOINT .. "?key=" .. HttpService:UrlEncode(key)
-	local ok, response = pcall(function()
-		return httpRequest({
-			Url = url,
-			Method = "GET",
-			Headers = {
-				["Accept"] = "application/json, text/plain, */*",
-				["User-Agent"] = "MuloKaitunClient/1.0"
-			}
-		})
-	end)
+    local url = KEY_ENDPOINT .. "?key=" .. HttpService:UrlEncode(key)
+    local ok, response = pcall(function()
+        return httpRequest({
+            Url = url,
+            Method = "GET",
+            Headers = {
+                ["Accept"] = "application/json, text/plain, */*",
+                ["User-Agent"] = "MuloKaitunClient/1.0"
+            }
+        })
+    end)
 
-	if not ok or not response then
-		return false, "Không thể kết nối tới máy chủ xác thực key."
-	end
+    if not ok or not response then
+        return false, "Không thể kết nối tới máy chủ xác thực key."
+    end
 
-	local status = tonumber(response.StatusCode) or 0
-	local body = tostring(response.Body or "")
+    local status = tonumber(response.StatusCode) or 0
+    local body = tostring(response.Body or "")
 
-	if status < 200 or status >= 300 then
-		return false, ("Máy chủ trả về mã lỗi HTTP %d."):format(status)
-	end
+    if status < 200 or status >= 300 then
+        return false, ("Máy chủ trả về mã lỗi HTTP %d."):format(status)
+    end
 
-	local decodedOk, decoded = pcall(function()
-		return HttpService:JSONDecode(body)
-	end)
+    -- Thử parse JSON trước (vd: {"valid":true,"message":"..."})
+    local decodedOk, decoded = pcall(function()
+        return HttpService:JSONDecode(body)
+    end)
 
-	if decodedOk and type(decoded) == "table" then
-		local valid = decoded.valid or decoded.success or (decoded.status == "valid")
-		if valid then
-			return true, decoded.message or "Xác thực key thành công!"
-		else
-			return false, decoded.message or "Key không hợp lệ hoặc đã hết hạn."
-		end
-	end
+    if decodedOk and type(decoded) == "table" then
+        local valid = decoded.valid or decoded.success or (decoded.status == "valid")
+        if valid then
+            return true, decoded.message or "Xác thực key thành công!"
+        else
+            return false, decoded.message or "Key không hợp lệ hoặc đã hết hạn."
+        end
+    end
 
-	local normalized = body:lower():gsub("^%s+", ""):gsub("%s+$", "")
-	if normalized == "valid" or normalized == "true" or normalized == "ok" or normalized == "success" then
-		return true, "Xác thực key thành công!"
-	end
+    -- Fallback nếu Worker trả về plain text như "VALID" / "OK"
+    local normalized = body:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if normalized == "valid" or normalized == "true" or normalized == "ok" or normalized == "success" then
+        return true, "Xác thực key thành công!"
+    end
 
-	return false, (body ~= "" and body or "Key không hợp lệ.")
+    return false, (body ~= "" and body or "Key không hợp lệ.")
 end
 
--- Giao diện nhập Key trên Roblox
+-- Giao diện nhập Key đơn giản trên Roblox
 local function promptForKey(onSuccess)
-	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
-	local existing = playerGui:FindFirstChild("MuloKeySystemGui")
-	if existing then
-		existing:Destroy()
-	end
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local existing = playerGui:FindFirstChild("MuloKeySystemGui")
+    if existing then
+        existing:Destroy()
+    end
 
-	local screenGui = Instance.new("ScreenGui")
-	screenGui.Name = "MuloKeySystemGui"
-	screenGui.ResetOnSpawn = false
-	screenGui.Parent = playerGui
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "MuloKeySystemGui"
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = playerGui
 
-	local frame = Instance.new("Frame")
-	frame.Size = UDim2.new(0, 340, 0, 195)
-	frame.Position = UDim2.new(0.5, -170, 0.5, -97)
-	frame.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
-	frame.BorderSizePixel = 0
-	frame.Parent = screenGui
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 340, 0, 195)
+    frame.Position = UDim2.new(0.5, -170, 0.5, -97)
+    frame.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
+    frame.BorderSizePixel = 0
+    frame.Parent = screenGui
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
-	corner.Parent = frame
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 10)
+    corner.Parent = frame
 
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -24, 0, 32)
-	title.Position = UDim2.new(0, 12, 0, 10)
-	title.BackgroundTransparency = 1
-	title.Text = "MULO KAITUN - KEY SYSTEM"
-	title.TextColor3 = Color3.fromRGB(255, 255, 255)
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 15
-	title.Parent = frame
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -24, 0, 32)
+    title.Position = UDim2.new(0, 12, 0, 10)
+    title.BackgroundTransparency = 1
+    title.Text = "MULO KAITUN - KEY SYSTEM"
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 15
+    title.Parent = frame
 
-	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Size = UDim2.new(1, -24, 0, 24)
-	statusLabel.Position = UDim2.new(0, 12, 0, 42)
-	statusLabel.BackgroundTransparency = 1
-	statusLabel.Text = "Nhập key để kích hoạt"
-	statusLabel.TextColor3 = Color3.fromRGB(185, 192, 210)
-	statusLabel.Font = Enum.Font.Gotham
-	statusLabel.TextSize = 12
-	statusLabel.Parent = frame
+    local statusLabel = Instance.new("TextLabel")
+    statusLabel.Size = UDim2.new(1, -24, 0, 24)
+    statusLabel.Position = UDim2.new(0, 12, 0, 42)
+    statusLabel.BackgroundTransparency = 1
+    statusLabel.Text = "Nhập key để khởi chạy Kaitun"
+    statusLabel.TextColor3 = Color3.fromRGB(185, 192, 210)
+    statusLabel.Font = Enum.Font.Gotham
+    statusLabel.TextSize = 12
+    statusLabel.Parent = frame
 
-	local keyBox = Instance.new("TextBox")
-	keyBox.Size = UDim2.new(1, -24, 0, 36)
-	keyBox.Position = UDim2.new(0, 12, 0, 74)
-	keyBox.BackgroundColor3 = Color3.fromRGB(36, 40, 50)
-	keyBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-	keyBox.PlaceholderText = "Dán key của bạn vào đây..."
-	keyBox.PlaceholderColor3 = Color3.fromRGB(130, 138, 158)
-	keyBox.Text = loadSavedKey() or ""
-	keyBox.ClearTextOnFocus = false
-	keyBox.Font = Enum.Font.Gotham
-	keyBox.TextSize = 13
-	keyBox.Parent = frame
+    local keyBox = Instance.new("TextBox")
+    keyBox.Size = UDim2.new(1, -24, 0, 36)
+    keyBox.Position = UDim2.new(0, 12, 0, 74)
+    keyBox.BackgroundColor3 = Color3.fromRGB(36, 40, 50)
+    keyBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    keyBox.PlaceholderText = "Dán key của bạn vào đây..."
+    keyBox.PlaceholderColor3 = Color3.fromRGB(130, 138, 158)
+    keyBox.Text = loadSavedKey() or ""
+    keyBox.ClearTextOnFocus = false
+    keyBox.Font = Enum.Font.Gotham
+    keyBox.TextSize = 13
+    keyBox.Parent = frame
 
-	local boxCorner = Instance.new("UICorner")
-	boxCorner.CornerRadius = UDim.new(0, 6)
-	boxCorner.Parent = keyBox
+    local boxCorner = Instance.new("UICorner")
+    boxCorner.CornerRadius = UDim.new(0, 6)
+    boxCorner.Parent = keyBox
 
-	local verifyBtn = Instance.new("TextButton")
-	verifyBtn.Size = UDim2.new(0.48, -14, 0, 38)
-	verifyBtn.Position = UDim2.new(0, 12, 0, 126)
-	verifyBtn.BackgroundColor3 = Color3.fromRGB(58, 134, 255)
-	verifyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	verifyBtn.Text = "Xác thực Key"
-	verifyBtn.Font = Enum.Font.GothamBold
-	verifyBtn.TextSize = 13
-	verifyBtn.Parent = frame
+    local verifyBtn = Instance.new("TextButton")
+    verifyBtn.Size = UDim2.new(0.48, -14, 0, 38)
+    verifyBtn.Position = UDim2.new(0, 12, 0, 126)
+    verifyBtn.BackgroundColor3 = Color3.fromRGB(58, 134, 255)
+    verifyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    verifyBtn.Text = "Xác thực Key"
+    verifyBtn.Font = Enum.Font.GothamBold
+    verifyBtn.TextSize = 13
+    verifyBtn.Parent = frame
 
-	local verifyCorner = Instance.new("UICorner")
-	verifyCorner.CornerRadius = UDim.new(0, 6)
-	verifyCorner.Parent = verifyBtn
+    local verifyCorner = Instance.new("UICorner")
+    verifyCorner.CornerRadius = UDim.new(0, 6)
+    verifyCorner.Parent = verifyBtn
 
-	local copyLinkBtn = Instance.new("TextButton")
-	copyLinkBtn.Size = UDim2.new(0.48, -14, 0, 38)
-	copyLinkBtn.Position = UDim2.new(0.52, 2, 0, 126)
-	copyLinkBtn.BackgroundColor3 = Color3.fromRGB(52, 58, 74)
-	copyLinkBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	copyLinkBtn.Text = "Copy Link Key"
-	copyLinkBtn.Font = Enum.Font.GothamBold
-	copyLinkBtn.TextSize = 13
-	copyLinkBtn.Parent = frame
+    local copyLinkBtn = Instance.new("TextButton")
+    copyLinkBtn.Size = UDim2.new(0.48, -14, 0, 38)
+    copyLinkBtn.Position = UDim2.new(0.52, 2, 0, 126)
+    copyLinkBtn.BackgroundColor3 = Color3.fromRGB(52, 58, 74)
+    copyLinkBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    copyLinkBtn.Text = "Copy Link Key"
+    copyLinkBtn.Font = Enum.Font.GothamBold
+    copyLinkBtn.TextSize = 13
+    copyLinkBtn.Parent = frame
 
-	local copyCorner = Instance.new("UICorner")
-	copyCorner.CornerRadius = UDim.new(0, 6)
-	copyCorner.Parent = copyLinkBtn
+    local copyCorner = Instance.new("UICorner")
+    copyCorner.CornerRadius = UDim.new(0, 6)
+    copyCorner.Parent = copyLinkBtn
 
-	copyLinkBtn.MouseButton1Click:Connect(function()
-		if typeof(setclipboard) == "function" then
-			setclipboard(GET_KEY_LINK)
-			statusLabel.Text = "Đã copy link lấy key vào clipboard!"
-			statusLabel.TextColor3 = Color3.fromRGB(110, 231, 183)
-		else
-			statusLabel.Text = "Link: " .. GET_KEY_LINK
-		end
-	end)
+    copyLinkBtn.MouseButton1Click:Connect(function()
+        if typeof(setclipboard) == "function" then
+            setclipboard(KEY_ENDPOINT)
+            statusLabel.Text = "Đã copy link lấy key vào clipboard!"
+            statusLabel.TextColor3 = Color3.fromRGB(110, 231, 183)
+        else
+            statusLabel.Text = "Link: " .. KEY_ENDPOINT
+        end
+    end)
 
-	local busy = false
-	verifyBtn.MouseButton1Click:Connect(function()
-		if busy then return end
-		busy = true
-		verifyBtn.Text = "Đang kiểm tra..."
-		statusLabel.Text = "Đang xác thực với máy chủ..."
-		statusLabel.TextColor3 = Color3.fromRGB(250, 204, 21)
+    local busy = false
+    verifyBtn.MouseButton1Click:Connect(function()
+        if busy then return end
+        busy = true
+        verifyBtn.Text = "Đang kiểm tra..."
+        statusLabel.Text = "Đang xác thực với máy chủ..."
+        statusLabel.TextColor3 = Color3.fromRGB(250, 204, 21)
 
-		local enteredKey = keyBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
-		task.spawn(function()
-			local isValid, msg = verifyKeyWithServer(enteredKey)
-			busy = false
-			verifyBtn.Text = "Xác thực Key"
+        local enteredKey = keyBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
+        task.spawn(function()
+            local isValid, msg = verifyKeyWithServer(enteredKey)
+            busy = false
+            verifyBtn.Text = "Xác thực Key"
 
-			if isValid then
-				saveKey(enteredKey)
-				statusLabel.Text = msg
-				statusLabel.TextColor3 = Color3.fromRGB(74, 222, 128)
-				task.wait(0.6)
-				screenGui:Destroy()
-				if type(onSuccess) == "function" then
-					onSuccess()
-				end
-			else
-				statusLabel.Text = msg
-				statusLabel.TextColor3 = Color3.fromRGB(248, 113, 113)
-			end
-		end)
-	end)
+            if isValid then
+                saveKey(enteredKey)
+                statusLabel.Text = msg
+                statusLabel.TextColor3 = Color3.fromRGB(74, 222, 128)
+                task.wait(0.6)
+                screenGui:Destroy()
+                onSuccess()
+            else
+                statusLabel.Text = msg
+                statusLabel.TextColor3 = Color3.fromRGB(248, 113, 113)
+            end
+        end)
+    end)
 end
 
--- Luồng khởi chạy hệ thống key
+local hasExecutedTarget = false
+
+-- Phần logic chính của Kaitun (chỉ chạy sau khi key hợp lệ)
+local function startMuloKaitun()
+    if hasExecutedTarget then
+        return
+    end
+    hasExecutedTarget = true
+
+    local cfg = (type(getgenv) == "function" and getgenv().MuloKaitunConfig) or {}
+    local team = cfg.Team or "Pirates"
+    local fpsCap = tonumber(cfg.FPSCap) or 30
+
+    if typeof(setfpscap) == "function" then
+        pcall(setfpscap, fpsCap)
+    end
+
+    warn(("[Mulo Kaitun] Đã kích hoạt thành công | Team: %s | FPS Cap: %d"):format(tostring(team), fpsCap))
+
+    local ok, err = pcall(function()
+        local rawContent = game:HttpGet(TARGET_RAW_URL)
+        if type(rawContent) ~= "string" or rawContent == "" then
+            error("Không tải được nội dung từ link raw.")
+        end
+
+        local fn = loadstring(rawContent)
+        if type(fn) ~= "function" then
+            error("Không thể biên dịch script từ link raw.")
+        end
+
+        fn()
+    end)
+
+    if not ok then
+        hasExecutedTarget = false
+        warn("[Mulo Kaitun] Lỗi khi chạy script raw: " .. tostring(err))
+    end
+end
+
+-- Luồng khởi chạy: kiểm tra key lưu sẵn trước, nếu chưa hợp lệ thì mở UI nhập key
 task.spawn(function()
-	local saved = loadSavedKey()
-	if saved and saved ~= "" then
-		local ok = verifyKeyWithServer(saved)
-		if ok then
-			return
-		end
-		clearSavedKey()
-	end
-	promptForKey()
+    local saved = loadSavedKey()
+    if saved and saved ~= "" then
+        local ok = verifyKeyWithServer(saved)
+        if ok then
+            startMuloKaitun()
+            return
+        end
+    end
+    promptForKey(startMuloKaitun)
 end)
