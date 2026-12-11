@@ -1,4 +1,4 @@
--- Mulo Kaitun - Key UI + Run Raw Script After Key Verified
+-- Mulo Kaitun - Key System (Save/Load + Verify + Run Raw After Auth)
 -- Endpoint: https://mulo-keys.lamboleminh40.workers.dev
 
 local Players = game:GetService("Players")
@@ -36,6 +36,18 @@ end
 local function saveKey(key)
 	if typeof(writefile) == "function" then
 		pcall(writefile, KEY_SAVE_FILE, key)
+	end
+end
+
+local function clearSavedKey()
+	if typeof(isfile) == "function" and typeof(delfile) == "function" then
+		pcall(function()
+			if isfile(KEY_SAVE_FILE) then
+				delfile(KEY_SAVE_FILE)
+			end
+		end)
+	elseif typeof(writefile) == "function" then
+		pcall(writefile, KEY_SAVE_FILE, "")
 	end
 end
 
@@ -86,6 +98,34 @@ local function verifyKeyWithServer(key)
 	end
 
 	return false, (body ~= "" and body or "Key không hợp lệ.")
+end
+
+local hasExecutedTarget = false
+
+local function runAfterVerified()
+	if hasExecutedTarget then
+		return
+	end
+	hasExecutedTarget = true
+
+	local ok, err = pcall(function()
+		local rawContent = game:HttpGet(TARGET_RAW_URL)
+		if type(rawContent) ~= "string" or rawContent == "" then
+			error("Không tải được nội dung từ link raw.")
+		end
+
+		local fn = loadstring(rawContent)
+		if type(fn) ~= "function" then
+			error("Không thể biên dịch script từ link raw.")
+		end
+
+		fn()
+	end)
+
+	if not ok then
+		hasExecutedTarget = false
+		warn("[KeySystem] Lỗi khi chạy script raw: " .. tostring(err))
+	end
 end
 
 local function promptForKey(onSuccess)
@@ -215,42 +255,16 @@ local function promptForKey(onSuccess)
 	end)
 end
 
-local hasExecutedTarget = false
-
-local function onKeyVerified()
-	if hasExecutedTarget then
-		return
-	end
-	hasExecutedTarget = true
-
-	local ok, err = pcall(function()
-		local rawContent = game:HttpGet(TARGET_RAW_URL)
-		if type(rawContent) ~= "string" or rawContent == "" then
-			error("Không tải được nội dung từ link raw.")
-		end
-
-		local fn = loadstring(rawContent)
-		if type(fn) ~= "function" then
-			error("Không thể biên dịch script từ link raw.")
-		end
-
-		fn()
-	end)
-
-	if not ok then
-		hasExecutedTarget = false
-		warn("[KeySystem] Lỗi khi chạy script raw: " .. tostring(err))
-	end
-end
-
+-- Luồng khởi chạy: kiểm tra key lưu sẵn trước, hết hạn/sai thì xóa key lưu và mở UI nhập key
 task.spawn(function()
 	local saved = loadSavedKey()
 	if saved and saved ~= "" then
 		local ok = verifyKeyWithServer(saved)
 		if ok then
-			onKeyVerified()
+			runAfterVerified()
 			return
 		end
+		clearSavedKey()
 	end
-	promptForKey(onKeyVerified)
+	promptForKey(runAfterVerified)
 end)
