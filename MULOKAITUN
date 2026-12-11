@@ -1,4 +1,4 @@
--- Mulo Kaitun - Key System Only UI + Main Logic Loader
+-- Mulo Kaitun - Key UI + Run Raw Script After Key Verified
 -- Endpoint: https://mulo-keys.lamboleminh40.workers.dev
 
 local Players = game:GetService("Players")
@@ -7,7 +7,7 @@ local LocalPlayer = Players.LocalPlayer
 
 local KEY_ENDPOINT = "https://mulo-keys.lamboleminh40.workers.dev"
 local KEY_SAVE_FILE = "mulo_kaitun_key.txt"
-local MAIN_LOGIC_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MuloKaitun_Fixed_Full.lua.txt.obf.lua.txt"
+local TARGET_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MuloKaitun_Fixed_Full.lua.txt.obf.lua.txt"
 
 local function httpRequest(options)
 	local req = (syn and syn.request)
@@ -125,7 +125,7 @@ local function promptForKey(onSuccess)
 	statusLabel.Size = UDim2.new(1, -24, 0, 24)
 	statusLabel.Position = UDim2.new(0, 12, 0, 42)
 	statusLabel.BackgroundTransparency = 1
-	statusLabel.Text = "Nhập key để khởi chạy Kaitun"
+	statusLabel.Text = "Nhập key để kích hoạt"
 	statusLabel.TextColor3 = Color3.fromRGB(185, 192, 210)
 	statusLabel.Font = Enum.Font.Gotham
 	statusLabel.TextSize = 12
@@ -215,39 +215,31 @@ local function promptForKey(onSuccess)
 	end)
 end
 
-local started = false
+local hasExecutedTarget = false
 
--- Chỉ chạy sau khi xác thực key thành công
-local function startMuloKaitun()
-	if started then
+local function onKeyVerified()
+	if hasExecutedTarget then
 		return
 	end
-	started = true
-
-	local cfg = (type(getgenv) == "function" and getgenv().MuloKaitunConfig) or {}
-	local fpsCap = tonumber(cfg.FPSCap) or 30
-
-	if typeof(setfpscap) == "function" then
-		pcall(setfpscap, fpsCap)
-	end
+	hasExecutedTarget = true
 
 	local ok, err = pcall(function()
-		local source = game:HttpGet(MAIN_LOGIC_RAW_URL)
-		if type(source) ~= "string" or source == "" then
-			error("Không tải được nội dung logic chính.")
+		local rawContent = game:HttpGet(TARGET_RAW_URL)
+		if type(rawContent) ~= "string" or rawContent == "" then
+			error("Không tải được nội dung từ link raw.")
 		end
 
-		local runner = loadstring(source)
-		if type(runner) ~= "function" then
-			error("Không thể biên dịch logic chính.")
+		local fn = loadstring(rawContent)
+		if type(fn) ~= "function" then
+			error("Không thể biên dịch script từ link raw.")
 		end
 
-		runner()
+		fn()
 	end)
 
 	if not ok then
-		started = false
-		warn("[Mulo Kaitun] Lỗi khi chạy logic chính: " .. tostring(err))
+		hasExecutedTarget = false
+		warn("[KeySystem] Lỗi khi chạy script raw: " .. tostring(err))
 	end
 end
 
@@ -256,9 +248,9 @@ task.spawn(function()
 	if saved and saved ~= "" then
 		local ok = verifyKeyWithServer(saved)
 		if ok then
-			startMuloKaitun()
+			onKeyVerified()
 			return
 		end
 	end
-	promptForKey(startMuloKaitun)
+	promptForKey(onKeyVerified)
 end)
