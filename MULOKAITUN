@@ -8,7 +8,7 @@ local LocalPlayer = Players.LocalPlayer
 local KEY_ENDPOINT = "https://mulo-keys.lamboleminh40.workers.dev"
 local KEY_SAVE_FILE = "mulo_kaitun_key.txt"
 local DEVICE_SAVE_FILE = "mulo_kaitun_device_id.txt"
-local TARGET_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MuloKaitun_Fixed_Full.lua.txt.obf.lua.txt"
+local TARGET_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MuloKaitun_Fixed_Full.lua.txt"
 
 local function httpRequest(options)
 	local req = (syn and syn.request)
@@ -183,14 +183,16 @@ local function runTargetRaw()
 	hasExecutedTarget = true
 
 	local ok, err = pcall(function()
-		local rawContent = game:HttpGet(TARGET_RAW_URL)
-		if type(rawContent) ~= "string" or rawContent == "" then
-			error("Không tải được nội dung từ link raw.")
+		local fetchOk, rawContent = pcall(function()
+			return game:HttpGet(TARGET_RAW_URL)
+		end)
+		if not fetchOk or type(rawContent) ~= "string" or rawContent == "" then
+			error("Không tải được nội dung từ link raw: " .. tostring(rawContent))
 		end
 
-		local fn = loadstring(rawContent)
+		local fn, compileErr = loadstring(rawContent)
 		if type(fn) ~= "function" then
-			error("Không thể biên dịch script từ link raw.")
+			error("Không thể biên dịch script từ link raw: " .. tostring(compileErr))
 		end
 
 		fn()
