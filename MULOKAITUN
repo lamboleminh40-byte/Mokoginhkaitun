@@ -1,899 +1,264 @@
-local __env = (type(getgenv) == "function" and getgenv()) or _G
+-- Mulo Kaitun - Key System Only UI + Main Logic Loader
+-- Endpoint: https://mulo-keys.lamboleminh40.workers.dev
 
-Config = Config or __env.Config or {
-    Team = "Pirates",
-    FastTween = true,
-    AutoHop = false,
-    HopWhenIdle = false,
-    FpsBoost = true,
-    FpsCap = 60,
-    RemoveSFX = true,
-    BlockAcc = true,
-    BlackScreen = false,
-    DisableIslandLOD = false,
-    ["Buy Haki"] = {
-        Skyjump = true,
-        Buso = true,
-        Soru = true,
-        Observation = true
-    },
-    CursedDualKatana = true,
-    SoulGuitar = true,
-    FarmBoneForx2EXP = false,
-    ["Auto Hop API"] = {
-        RipIndra = true,
-        DoughKing = true,
-        FullMoon = true,
-        Darkbeard = true,
-        SoulReaper = true,
-        CakePrince = true,
-        PirateRaid = true
-    },
-    WebhookEnabled = false,
-    WebhookUrl = "",
-    WebhookIntervalMinutes = 5,
-    ScriptUrl = "",
-    DiscordLink = "https://discord.gg/mulokaitun"
-}
-__env.Config = Config
-_G.Config = Config
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local LocalPlayer = Players.LocalPlayer
 
-local function getParentGui()
-    local Players = game:GetService("Players")
-    local lp = Players.LocalPlayer
-    while not lp do
-        task.wait()
-        lp = Players.LocalPlayer
-    end
-    if type(gethui) == "function" then
-        local ok, ui = pcall(gethui)
-        if ok and ui then return ui end
-    end
-    local okCore, core = pcall(function() return game:GetService("CoreGui") end)
-    if okCore and core then
-        local okTest = pcall(function()
-            local f = Instance.new("Folder")
-            f.Parent = core
-            f:Destroy()
-        end)
-        if okTest then return core end
-    end
-    return lp:WaitForChild("PlayerGui")
+local KEY_ENDPOINT = "https://mulo-keys.lamboleminh40.workers.dev"
+local KEY_SAVE_FILE = "mulo_kaitun_key.txt"
+local MAIN_LOGIC_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MuloKaitun_Fixed_Full.lua.txt.obf.lua.txt"
+
+local function httpRequest(options)
+	local req = (syn and syn.request)
+		or (http and http.request)
+		or http_request
+		or (fluxus and fluxus.request)
+		or request
+	if req then
+		return req(options)
+	end
+	error("Executor hiện tại không hỗ trợ HTTP request.")
 end
 
--- =========================================================================
--- HIỆU ỨNG GÕ CHỮ CHÀO MỪNG KHI VÀO GAME (WELCOM MULO KAITUN)
--- =========================================================================
+local function loadSavedKey()
+	if typeof(isfile) == "function" and typeof(readfile) == "function" then
+		if isfile(KEY_SAVE_FILE) then
+			local ok, content = pcall(readfile, KEY_SAVE_FILE)
+			if ok and type(content) == "string" then
+				return content:gsub("^%s+", ""):gsub("%s+$", "")
+			end
+		end
+	end
+	return nil
+end
+
+local function saveKey(key)
+	if typeof(writefile) == "function" then
+		pcall(writefile, KEY_SAVE_FILE, key)
+	end
+end
+
+local function verifyKeyWithServer(key)
+	if not key or key == "" then
+		return false, "Key trống."
+	end
+
+	local url = KEY_ENDPOINT .. "?key=" .. HttpService:UrlEncode(key)
+	local ok, response = pcall(function()
+		return httpRequest({
+			Url = url,
+			Method = "GET",
+			Headers = {
+				["Accept"] = "application/json, text/plain, */*",
+				["User-Agent"] = "MuloKaitunClient/1.0"
+			}
+		})
+	end)
+
+	if not ok or not response then
+		return false, "Không thể kết nối tới máy chủ xác thực key."
+	end
+
+	local status = tonumber(response.StatusCode) or 0
+	local body = tostring(response.Body or "")
+
+	if status < 200 or status >= 300 then
+		return false, ("Máy chủ trả về mã lỗi HTTP %d."):format(status)
+	end
+
+	local decodedOk, decoded = pcall(function()
+		return HttpService:JSONDecode(body)
+	end)
+
+	if decodedOk and type(decoded) == "table" then
+		local valid = decoded.valid or decoded.success or (decoded.status == "valid")
+		if valid then
+			return true, decoded.message or "Xác thực key thành công!"
+		else
+			return false, decoded.message or "Key không hợp lệ hoặc đã hết hạn."
+		end
+	end
+
+	local normalized = body:lower():gsub("^%s+", ""):gsub("%s+$", "")
+	if normalized == "valid" or normalized == "true" or normalized == "ok" or normalized == "success" then
+		return true, "Xác thực key thành công!"
+	end
+
+	return false, (body ~= "" and body or "Key không hợp lệ.")
+end
+
+local function promptForKey(onSuccess)
+	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+	local existing = playerGui:FindFirstChild("MuloKeySystemGui")
+	if existing then
+		existing:Destroy()
+	end
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "MuloKeySystemGui"
+	screenGui.ResetOnSpawn = false
+	screenGui.Parent = playerGui
+
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(0, 340, 0, 195)
+	frame.Position = UDim2.new(0.5, -170, 0.5, -97)
+	frame.BackgroundColor3 = Color3.fromRGB(24, 26, 33)
+	frame.BorderSizePixel = 0
+	frame.Parent = screenGui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = frame
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -24, 0, 32)
+	title.Position = UDim2.new(0, 12, 0, 10)
+	title.BackgroundTransparency = 1
+	title.Text = "MULO KAITUN - KEY SYSTEM"
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 15
+	title.Parent = frame
+
+	local statusLabel = Instance.new("TextLabel")
+	statusLabel.Size = UDim2.new(1, -24, 0, 24)
+	statusLabel.Position = UDim2.new(0, 12, 0, 42)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Text = "Nhập key để khởi chạy Kaitun"
+	statusLabel.TextColor3 = Color3.fromRGB(185, 192, 210)
+	statusLabel.Font = Enum.Font.Gotham
+	statusLabel.TextSize = 12
+	statusLabel.Parent = frame
+
+	local keyBox = Instance.new("TextBox")
+	keyBox.Size = UDim2.new(1, -24, 0, 36)
+	keyBox.Position = UDim2.new(0, 12, 0, 74)
+	keyBox.BackgroundColor3 = Color3.fromRGB(36, 40, 50)
+	keyBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	keyBox.PlaceholderText = "Dán key của bạn vào đây..."
+	keyBox.PlaceholderColor3 = Color3.fromRGB(130, 138, 158)
+	keyBox.Text = loadSavedKey() or ""
+	keyBox.ClearTextOnFocus = false
+	keyBox.Font = Enum.Font.Gotham
+	keyBox.TextSize = 13
+	keyBox.Parent = frame
+
+	local boxCorner = Instance.new("UICorner")
+	boxCorner.CornerRadius = UDim.new(0, 6)
+	boxCorner.Parent = keyBox
+
+	local verifyBtn = Instance.new("TextButton")
+	verifyBtn.Size = UDim2.new(0.48, -14, 0, 38)
+	verifyBtn.Position = UDim2.new(0, 12, 0, 126)
+	verifyBtn.BackgroundColor3 = Color3.fromRGB(58, 134, 255)
+	verifyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	verifyBtn.Text = "Xác thực Key"
+	verifyBtn.Font = Enum.Font.GothamBold
+	verifyBtn.TextSize = 13
+	verifyBtn.Parent = frame
+
+	local verifyCorner = Instance.new("UICorner")
+	verifyCorner.CornerRadius = UDim.new(0, 6)
+	verifyCorner.Parent = verifyBtn
+
+	local copyLinkBtn = Instance.new("TextButton")
+	copyLinkBtn.Size = UDim2.new(0.48, -14, 0, 38)
+	copyLinkBtn.Position = UDim2.new(0.52, 2, 0, 126)
+	copyLinkBtn.BackgroundColor3 = Color3.fromRGB(52, 58, 74)
+	copyLinkBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	copyLinkBtn.Text = "Copy Link Key"
+	copyLinkBtn.Font = Enum.Font.GothamBold
+	copyLinkBtn.TextSize = 13
+	copyLinkBtn.Parent = frame
+
+	local copyCorner = Instance.new("UICorner")
+	copyCorner.CornerRadius = UDim.new(0, 6)
+	copyCorner.Parent = copyLinkBtn
+
+	copyLinkBtn.MouseButton1Click:Connect(function()
+		if typeof(setclipboard) == "function" then
+			setclipboard(KEY_ENDPOINT)
+			statusLabel.Text = "Đã copy link lấy key vào clipboard!"
+			statusLabel.TextColor3 = Color3.fromRGB(110, 231, 183)
+		else
+			statusLabel.Text = "Link: " .. KEY_ENDPOINT
+		end
+	end)
+
+	local busy = false
+	verifyBtn.MouseButton1Click:Connect(function()
+		if busy then return end
+		busy = true
+		verifyBtn.Text = "Đang kiểm tra..."
+		statusLabel.Text = "Đang xác thực với máy chủ..."
+		statusLabel.TextColor3 = Color3.fromRGB(250, 204, 21)
+
+		local enteredKey = keyBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
+		task.spawn(function()
+			local isValid, msg = verifyKeyWithServer(enteredKey)
+			busy = false
+			verifyBtn.Text = "Xác thực Key"
+
+			if isValid then
+				saveKey(enteredKey)
+				statusLabel.Text = msg
+				statusLabel.TextColor3 = Color3.fromRGB(74, 222, 128)
+				task.wait(0.6)
+				screenGui:Destroy()
+				onSuccess()
+			else
+				statusLabel.Text = msg
+				statusLabel.TextColor3 = Color3.fromRGB(248, 113, 113)
+			end
+		end)
+	end)
+end
+
+local started = false
+
+-- Chỉ chạy sau khi xác thực key thành công
+local function startMuloKaitun()
+	if started then
+		return
+	end
+	started = true
+
+	local cfg = (type(getgenv) == "function" and getgenv().MuloKaitunConfig) or {}
+	local fpsCap = tonumber(cfg.FPSCap) or 30
+
+	if typeof(setfpscap) == "function" then
+		pcall(setfpscap, fpsCap)
+	end
+
+	local ok, err = pcall(function()
+		local source = game:HttpGet(MAIN_LOGIC_RAW_URL)
+		if type(source) ~= "string" or source == "" then
+			error("Không tải được nội dung logic chính.")
+		end
+
+		local runner = loadstring(source)
+		if type(runner) ~= "function" then
+			error("Không thể biên dịch logic chính.")
+		end
+
+		runner()
+	end)
+
+	if not ok then
+		started = false
+		warn("[Mulo Kaitun] Lỗi khi chạy logic chính: " .. tostring(err))
+	end
+end
+
 task.spawn(function()
-    local TweenService = game:GetService("TweenService")
-    local parentGui = getParentGui()
-
-    if parentGui:FindFirstChild("MuloWelcomeUI") then
-        parentGui.MuloWelcomeUI:Destroy()
-    end
-
-    local ScreenGui = Instance.new("ScreenGui")
-    ScreenGui.Name = "MuloWelcomeUI"
-    ScreenGui.DisplayOrder = 1000000
-    ScreenGui.IgnoreGuiInset = true
-    ScreenGui.ResetOnSpawn = false
-    ScreenGui.Parent = parentGui
-
-    local TextLabel = Instance.new("TextLabel")
-    TextLabel.Size = UDim2.new(0.85, 0, 0.15, 0)
-    TextLabel.Position = UDim2.new(0.5, 0, 0.45, 0)
-    TextLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-    TextLabel.BackgroundTransparency = 1
-    TextLabel.Font = Enum.Font.GothamBlack
-    TextLabel.TextSize = 40
-    TextLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    TextLabel.Text = ""
-    TextLabel.ZIndex = 10
-    TextLabel.Parent = ScreenGui
-
-    local UIStroke = Instance.new("UIStroke")
-    UIStroke.Thickness = 2.5
-    UIStroke.Color = Color3.fromRGB(0, 0, 0)
-    UIStroke.Parent = TextLabel
-
-    local targetText = "WELCOM MULO KAITUN"
-    for i = 1, #targetText do
-        TextLabel.Text = string.sub(targetText, 1, i)
-        task.wait(0.06)
-    end
-
-    task.wait(1.5)
-    local fadeText = TweenService:Create(TextLabel, TweenInfo.new(0.8), {TextTransparency = 1})
-    local fadeStroke = TweenService:Create(UIStroke, TweenInfo.new(0.8), {Transparency = 1})
-    fadeText:Play()
-    fadeStroke:Play()
-    fadeText.Completed:Wait()
-    ScreenGui:Destroy()
+	local saved = loadSavedKey()
+	if saved and saved ~= "" then
+		local ok = verifyKeyWithServer(saved)
+		if ok then
+			startMuloKaitun()
+			return
+		end
+	end
+	promptForKey(startMuloKaitun)
 end)
-
--- =========================================================================
--- HÀM KHỞI CHẠY LÕI MULO KAITUN (GỌI SAU KHI CÓ KEY HỢP LỆ)
--- =========================================================================
-function StartMuloKaitun(overrideConfig)
-    local __ksEnv = (type(getgenv) == "function" and getgenv()) or _G
-    local activeCfg = (type(overrideConfig) == "table" and overrideConfig)
-        or (type(__ksEnv.Config) == "table" and __ksEnv.Config)
-        or (type(Config) == "table" and Config)
-        or {}
-
-    Config = activeCfg
-    __ksEnv.Config = activeCfg
-    _G.Config = activeCfg
-
-    if __ksEnv.__MuloKaitunCoreStarted then
-        return __ksEnv.MuloKaitun
-    end
-    __ksEnv.__MuloKaitunCoreStarted = true
-
-    repeat task.wait() until game:IsLoaded() and game:GetService("Players").LocalPlayer
-    local Players = game:GetService("Players")
-    local LocalPlayer = Players.LocalPlayer
-    repeat task.wait() until LocalPlayer:FindFirstChild("PlayerGui")
-
-    local isfolder = isfolder or function() return false end
-    local makefolder = makefolder or function() end
-    local isfile = isfile or function() return false end
-    local readfile = readfile or function() return "" end
-    local writefile = writefile or function() end
-    local setfpscap = setfpscap or function() end
-
-    do
-        if not __ksEnv.__MuloKaitunAutoHopHooked then
-            __ksEnv.__MuloKaitunAutoHopHooked = true
-
-            pcall(function()
-                if isfile("KsHub/MuloKaitun_SavedConfig.json") then
-                    local http = game:GetService("HttpService")
-                    local saved = http:JSONDecode(readfile("KsHub/MuloKaitun_SavedConfig.json"))
-                    if type(saved) == "table" then
-                        for k, v in pairs(saved) do
-                            if activeCfg[k] == nil then
-                                activeCfg[k] = v
-                            end
-                        end
-                    end
-                end
-            end)
-
-            local queueTeleport = (syn and syn.queue_on_teleport)
-                or queue_on_teleport
-                or (fluxus and fluxus.queue_on_teleport)
-
-            local function buildReloadPayload()
-                local url = tostring(activeCfg.ScriptUrl or __ksEnv.MuloScriptUrl or "")
-                if url ~= "" then
-                    return string.format([[
-                        repeat task.wait() until game:IsLoaded()
-                        loadstring(game:HttpGet(%q))()
-                    ]], url)
-                end
-
-                local localFiles = {
-                    "MuloKaitun_Full.lua",
-                    "MuloKaitun.lua",
-                    "MuloKaitun.txt",
-                    "Mokoginhkaitun_MuloHub_MoloUI_3.txt"
-                }
-                for _, fname in ipairs(localFiles) do
-                    if isfile(fname) then
-                        return string.format([[
-                            repeat task.wait() until game:IsLoaded()
-                            loadstring(readfile(%q))()
-                        ]], fname)
-                    end
-                end
-                return nil
-            end
-
-            LocalPlayer.OnTeleport:Connect(function(teleportState)
-                if teleportState == Enum.TeleportState.Started
-                    or teleportState == Enum.TeleportState.InProgress then
-                    pcall(function()
-                        if not isfolder("KsHub") then
-                            makefolder("KsHub")
-                        end
-                        local http = game:GetService("HttpService")
-                        writefile("KsHub/MuloKaitun_SavedConfig.json", http:JSONEncode(activeCfg))
-                    end)
-
-                    if queueTeleport then
-                        local payload = buildReloadPayload()
-                        if payload then
-                            pcall(queueTeleport, payload)
-                        end
-                    end
-                end
-            end)
-        end
-    end
-
-    pcall(function()
-        if type(hookfunction) ~= "function" then return end
-        local effects = game:GetService("ReplicatedStorage"):FindFirstChild("EffectContainer")
-        local deathModule = effects and effects:FindFirstChild("Death")
-        if not deathModule then return end
-        local handler = require(deathModule)
-        if type(handler) ~= "function" or __ksEnv.__KsHubDeathEffectGuard then return end
-        local original
-        original = hookfunction(handler, function(payload, ...)
-            local character = type(payload) == "table" and payload.Character
-            if typeof(character) ~= "Instance" or not character:IsA("Model")
-                or not character:FindFirstChild("Humanoid")
-                or not character:FindFirstChild("HumanoidRootPart")
-                or not character:FindFirstChild("Head") then
-                return
-            end
-            return original(payload, ...)
-        end)
-        __ksEnv.__KsHubDeathEffectGuard = true
-    end)
-
-    if activeCfg.RemoveSFX == true then
-        if __ksEnv.__KsHubSfxConn then
-            pcall(function() __ksEnv.__KsHubSfxConn:Disconnect() end)
-        end
-        local function muteSound(inst)
-            if activeCfg.RemoveSFX and inst:IsA("Sound") then
-                task.defer(function()
-                    if inst and inst.Parent then
-                        inst.Volume = 0
-                    end
-                end)
-            end
-        end
-        __ksEnv.__KsHubSfxConn = workspace.DescendantAdded:Connect(muteSound)
-        for _, d in ipairs(workspace:GetDescendants()) do
-            muteSound(d)
-        end
-    end
-
-    local function createHUD(startTime, oldSessionTime)
-        local UserInputService = game:GetService("UserInputService")
-        local currentCamera = workspace.CurrentCamera or workspace:FindFirstChildOfClass("Camera")
-        local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-        local currentRunId = tonumber(__ksEnv.__KsHubRunId) or 1
-        local parentGui = getParentGui()
-
-        local Theme = {
-            DashboardBg = Color3.fromRGB(11, 13, 22),
-            CardBg = Color3.fromRGB(22, 26, 44),
-            TextPure = Color3.fromRGB(250, 252, 255),
-            TextSub = Color3.fromRGB(214, 222, 242),
-            EmeraldMint = Color3.fromRGB(72, 235, 168),
-            AmberGold = Color3.fromRGB(255, 208, 86),
-            CrystalCyan = Color3.fromRGB(96, 224, 255),
-            ChampagneGold = Color3.fromRGB(255, 222, 122),
-            FontTitle = Enum.Font.GothamBold,
-            FontBody = Enum.Font.GothamMedium,
-            FontNumbers = Enum.Font.GothamBold
-        }
-
-        for _, name in ipairs({"MuloKaitun_HUD", "KsHub_HUD"}) do
-            pcall(function()
-                local old = parentGui:FindFirstChild(name)
-                if old then old:Destroy() end
-            end)
-        end
-
-        local ScreenGui = Instance.new("ScreenGui")
-        ScreenGui.Name = "MuloKaitun_HUD"
-        ScreenGui.DisplayOrder = 999999
-        ScreenGui.IgnoreGuiInset = true
-        ScreenGui.ResetOnSpawn = false
-        ScreenGui.Parent = parentGui
-
-        __ksEnv.MuloKaitun = {
-            executed = true,
-            at = os.time(),
-            JobId = game.JobId,
-            runId = currentRunId,
-            HUD = ScreenGui
-        }
-
-        local Dashboard = Instance.new("Frame")
-        Dashboard.Name = "Dashboard"
-        Dashboard.AnchorPoint = Vector2.new(0.5, 0.5)
-        Dashboard.Position = UDim2.new(0.5, 0, 0.5, 0)
-        Dashboard.Size = UDim2.fromOffset(560, 320)
-        Dashboard.BackgroundColor3 = Theme.DashboardBg
-        Dashboard.BackgroundTransparency = 0.14
-        Dashboard.BorderSizePixel = 0
-        Dashboard.Parent = ScreenGui
-
-        Instance.new("UICorner", Dashboard).CornerRadius = UDim.new(0, 20)
-        local stroke = Instance.new("UIStroke", Dashboard)
-        stroke.Thickness = 1.6
-        stroke.Color = Theme.CrystalCyan
-
-        local scale = Instance.new("UIScale", Dashboard)
-        local function updateScale()
-            if not ScreenGui.Parent then return end
-            local vp = (currentCamera and currentCamera.ViewportSize) or Vector2.new(1280, 720)
-            if isMobile or vp.X < 720 or vp.Y < 480 then
-                scale.Scale = math.clamp(math.min(vp.X / 660, vp.Y / 420), 0.58, 0.85)
-            else
-                scale.Scale = 1
-            end
-        end
-        updateScale()
-        if currentCamera then
-            currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-        end
-
-        local Header = Instance.new("TextLabel")
-        Header.Position = UDim2.new(0, 18, 0, 12)
-        Header.Size = UDim2.new(1, -130, 0, 28)
-        Header.BackgroundTransparency = 1
-        Header.Font = Theme.FontTitle
-        Header.TextSize = 17
-        Header.TextXAlignment = Enum.TextXAlignment.Left
-        Header.TextColor3 = Theme.EmeraldMint
-        Header.Text = "MULO KAITUN • ACTIVE"
-        Header.Parent = Dashboard
-
-        local ToggleBtn = Instance.new("TextButton")
-        ToggleBtn.AnchorPoint = Vector2.new(1, 0)
-        ToggleBtn.Position = UDim2.new(1, -16, 0, 12)
-        ToggleBtn.Size = UDim2.fromOffset(92, 28)
-        ToggleBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 74)
-        ToggleBtn.Font = Theme.FontTitle
-        ToggleBtn.TextSize = 11
-        ToggleBtn.TextColor3 = Theme.TextPure
-        ToggleBtn.Text = "THU GỌN"
-        ToggleBtn.Parent = Dashboard
-        Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 8)
-
-        local isOpen = true
-        ToggleBtn.MouseButton1Click:Connect(function()
-            isOpen = not isOpen
-            if isOpen then
-                Dashboard.Size = UDim2.fromOffset(560, 320)
-                ToggleBtn.Text = "THU GỌN"
-            else
-                Dashboard.Size = UDim2.fromOffset(220, 50)
-                ToggleBtn.Text = "MỞ"
-            end
-        end)
-
-        local PlayerLabel = Instance.new("TextLabel")
-        PlayerLabel.Position = UDim2.new(0, 18, 0, 48)
-        PlayerLabel.Size = UDim2.new(1, -36, 0, 22)
-        PlayerLabel.BackgroundTransparency = 1
-        PlayerLabel.Font = Theme.FontBody
-        PlayerLabel.TextSize = 13
-        PlayerLabel.TextXAlignment = Enum.TextXAlignment.Left
-        PlayerLabel.TextColor3 = Theme.ChampagneGold
-        PlayerLabel.Text = "Player: " .. LocalPlayer.DisplayName .. " (@" .. LocalPlayer.Name .. ")"
-        PlayerLabel.Parent = Dashboard
-
-        local MainTaskLabel = Instance.new("TextLabel")
-        MainTaskLabel.Position = UDim2.new(0, 18, 0, 80)
-        MainTaskLabel.Size = UDim2.new(1, -36, 0, 70)
-        MainTaskLabel.BackgroundColor3 = Theme.CardBg
-        MainTaskLabel.Font = Theme.FontBody
-        MainTaskLabel.TextSize = 13
-        MainTaskLabel.TextWrapped = true
-        MainTaskLabel.TextColor3 = Theme.TextPure
-        MainTaskLabel.Text = "Mission: Mulo Kaitun đã khởi chạy thành công!"
-        MainTaskLabel.Parent = Dashboard
-        Instance.new("UICorner", MainTaskLabel).CornerRadius = UDim.new(0, 12)
-
-        local StatsLabel = Instance.new("TextLabel")
-        StatsLabel.Position = UDim2.new(0, 18, 0, 162)
-        StatsLabel.Size = UDim2.new(1, -36, 0, 50)
-        StatsLabel.BackgroundColor3 = Theme.CardBg
-        StatsLabel.Font = Theme.FontNumbers
-        StatsLabel.TextSize = 14
-        StatsLabel.TextColor3 = Theme.AmberGold
-        StatsLabel.Text = "Level: 0 | Beli: $ 0 | Fragments: 0"
-        StatsLabel.Parent = Dashboard
-        Instance.new("UICorner", StatsLabel).CornerRadius = UDim.new(0, 12)
-
-        local TimeLabel = Instance.new("TextLabel")
-        TimeLabel.Position = UDim2.new(0, 18, 0, 224)
-        TimeLabel.Size = UDim2.new(1, -36, 0, 36)
-        TimeLabel.BackgroundTransparency = 1
-        TimeLabel.Font = Theme.FontBody
-        TimeLabel.TextSize = 12
-        TimeLabel.TextXAlignment = Enum.TextXAlignment.Left
-        TimeLabel.TextColor3 = Theme.TextSub
-        TimeLabel.Text = "Session: 0s | Total: 0s"
-        TimeLabel.Parent = Dashboard
-
-        local function getDataVal(name)
-            local ok, v = pcall(function()
-                local d = LocalPlayer:FindFirstChild("Data")
-                local item = d and d:FindFirstChild(name)
-                return item and item.Value
-            end)
-            return ok and v or 0
-        end
-
-        local lastSave = 0
-        local function syncUI()
-            local sec = math.max(0, os.time() - startTime)
-            local tot = sec + oldSessionTime
-            if os.time() - lastSave >= 10 then
-                lastSave = os.time()
-                pcall(function()
-                    if not isfolder("KsHub") then makefolder("KsHub") end
-                    writefile("KsHub/.tdif-" .. LocalPlayer.Name, tostring(tot))
-                end)
-            end
-            TimeLabel.Text = string.format("Session: %ds | Total: %ds", sec, tot)
-            StatsLabel.Text = string.format(
-                "Level: %s | Beli: $ %s | Fragments: %s",
-                tostring(getDataVal("Level")),
-                tostring(getDataVal("Beli")),
-                tostring(getDataVal("Fragments"))
-            )
-        end
-
-        task.spawn(function()
-            while ScreenGui.Parent and (__ksEnv.__KsHubRunId == currentRunId) and task.wait(0.5) do
-                pcall(syncUI)
-            end
-        end)
-
-        return {
-            GUI = ScreenGui,
-            SetText = function(_, txt)
-                MainTaskLabel.Text = tostring(txt or "")
-            end,
-            SyncRuntimeUI = syncUI
-        }
-    end
-
-    if not isfolder("KsHub") then
-        pcall(makefolder, "KsHub")
-    end
-    local now3 = os.time()
-    local oldTime = 0
-    pcall(function()
-        local f = "KsHub/.tdif-" .. LocalPlayer.Name
-        if isfile(f) then
-            oldTime = tonumber(readfile(f)) or 0
-        end
-    end)
-
-    __ksEnv.__KsHubRunId = (tonumber(__ksEnv.__KsHubRunId) or 0) + 1
-    local ui = createHUD(now3, oldTime)
-
-    pcall(function()
-        local teamTarget = ((activeCfg.Team ~= "Marines") and "Pirates") or "Marines"
-        local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
-        local commF = remotes and remotes:FindFirstChild("CommF_")
-        if commF then
-            commF:InvokeServer("SetTeam", teamTarget)
-        end
-    end)
-
-    pcall(function()
-        _G.NR = activeCfg.BlackScreen == true
-        game:GetService("RunService"):Set3dRenderingEnabled(not _G.NR)
-    end)
-
-    if type(setfpscap) == "function" then
-        local cap = tonumber(activeCfg.FpsCap)
-        if cap and cap > 0 then
-            pcall(setfpscap, cap)
-        end
-    end
-
-    return ui
-end
-
--- =========================================================================
--- UI NHẬP KEY + GET KEY LINK4M (https://mulo-keys.lamboleminh40.workers.dev)
--- =========================================================================
-local function OpenMuloKeyUI()
-    local UserInputService = game:GetService("UserInputService")
-    local HttpService = game:GetService("HttpService")
-    local parentGui = getParentGui()
-
-    if parentGui:FindFirstChild("MuloKaitun_KeyUI") then
-        parentGui.MuloKaitun_KeyUI:Destroy()
-    end
-
-    local API_BASE = "https://mulo-keys.lamboleminh40.workers.dev"
-    local KEY_FILE = "mulohub_saved_key.txt"
-    local DEVICE_FILE = "mulohub_device_id.txt"
-
-    local isfile = isfile or function() return false end
-    local readfile = readfile or function() return "" end
-    local writefile = writefile or function() end
-    local setclipboard = setclipboard or toclipboard or function() end
-
-    local function getDeviceId()
-        if isfile and readfile and writefile then
-            local okRead, saved = pcall(readfile, DEVICE_FILE)
-            if okRead and type(saved) == "string" and #saved >= 16 then
-                return saved
-            end
-            local generated = HttpService:GenerateGUID(false):gsub("%-", "")
-            pcall(writefile, DEVICE_FILE, generated)
-            return generated
-        end
-        return HttpService:GenerateGUID(false):gsub("%-", "")
-    end
-
-    local function saveKeyLocal(keyStr)
-        if type(keyStr) == "string" and keyStr ~= "" then
-            pcall(writefile, KEY_FILE, keyStr:gsub("%s+", ""))
-        end
-    end
-
-    local function loadKeyLocal()
-        if isfile and readfile and isfile(KEY_FILE) then
-            local ok, raw = pcall(readfile, KEY_FILE)
-            if ok and type(raw) == "string" then
-                return raw:gsub("%s+", "")
-            end
-        end
-        return ""
-    end
-
-    local function apiPost(path, payload)
-        local req = (syn and syn.request) or request or (http and http.request)
-        if not req then
-            return { ok = false, error = "no_http_request" }
-        end
-
-        local okReq, resp = pcall(function()
-            return req({
-                Url = API_BASE .. path,
-                Method = "POST",
-                Headers = { ["Content-Type"] = "application/json" },
-                Body = HttpService:JSONEncode(payload)
-            })
-        end)
-
-        if not okReq or not resp or not resp.Body then
-            return { ok = false, error = "network_error" }
-        end
-
-        local okDecode, decoded = pcall(function()
-            return HttpService:JSONDecode(resp.Body)
-        end)
-
-        if not okDecode or type(decoded) ~= "table" then
-            return { ok = false, error = "invalid_json" }
-        end
-
-        return decoded
-    end
-
-    local function verifySavedKey()
-        local savedKey = loadKeyLocal()
-        if savedKey == "" then
-            return nil, { ok = false, error = "no_saved_key" }
-        end
-
-        local res = apiPost("/api/keys/verify", {
-            key = savedKey,
-            deviceId = getDeviceId()
-        })
-
-        if res and res.ok == true then
-            return savedKey, res
-        end
-        return nil, res
-    end
-
-    local function activateManualKey(rawKey)
-        local cleanKey = tostring(rawKey or ""):gsub("%s+", ""):upper()
-        if cleanKey == "" then
-            return false, { ok = false, error = "empty_key" }
-        end
-
-        local res = apiPost("/api/keys/activate", {
-            key = cleanKey,
-            deviceId = getDeviceId()
-        })
-
-        if res and res.ok == true then
-            saveKeyLocal(cleanKey)
-            return true, res
-        end
-        return false, res
-    end
-
-    local function startLink4MGetKey(onStatus, onDone)
-        local sess = apiPost("/api/keys/session", {
-            deviceId = getDeviceId()
-        })
-
-        if not sess or sess.ok ~= true or type(sess.shortUrl) ~= "string" then
-            onDone(false, sess)
-            return
-        end
-
-        pcall(setclipboard, sess.shortUrl)
-        if type(open_url) == "function" then
-            pcall(open_url, sess.shortUrl)
-        elseif type(syn) == "table" and type(syn.open_url) == "function" then
-            pcall(syn.open_url, sess.shortUrl)
-        end
-
-        onStatus("Đã copy link Link4M! Mở trình duyệt vượt link, hệ thống sẽ tự cấp key 72h...")
-
-        local deadline = os.clock() + 300
-        while os.clock() < deadline do
-            task.wait(3)
-            local pol = apiPost("/api/keys/poll", {
-                deviceId = getDeviceId(),
-                sessionId = sess.sessionId
-            })
-            if pol and pol.ok == true and pol.status == "ready" and type(pol.key) == "string" then
-                saveKeyLocal(pol.key)
-                pcall(setclipboard, pol.key)
-                onDone(true, pol)
-                return
-            elseif pol and pol.ok == false then
-                onDone(false, pol)
-                return
-            end
-        end
-
-        onDone(false, { ok = false, error = "session_expired" })
-    end
-
-    local function formatError(errCode)
-        local map = {
-            empty_key = "Vui lòng nhập key trước khi xác nhận.",
-            invalid_or_expired_key = "Key không tồn tại hoặc đã hết hạn 72 giờ.",
-            revoked = "Key đã bị thu hồi.",
-            bound_to_another_device = "Key này đã gắn với thiết bị khác.",
-            not_active = "Key chưa được kích hoạt.",
-            expired = "Key 72 giờ đã hết hạn! Bấm Get Key để vượt link lấy key mới.",
-            already_has_active_key = "Máy này vẫn đang có key còn hạn 72 giờ.",
-            missing_link4m_token = "Chưa cấu hình LINK4M_API_TOKEN trên Worker.",
-            link4m_create_failed = "Không tạo được link Link4M (kiểm tra token/API Link4M).",
-            session_expired = "Hết thời gian chờ vượt link, hãy bấm Get Key lại.",
-            no_http_request = "Executor không hỗ trợ HTTP request.",
-            network_error = "Không kết nối được tới máy chủ key.",
-            invalid_json = "Phản hồi từ máy chủ không hợp lệ."
-        }
-        return map[tostring(errCode or "")] or ("Lỗi xác thực: " .. tostring(errCode or "unknown"))
-    end
-
-    local function formatRemaining(ms)
-        local totalSec = math.max(0, math.floor((tonumber(ms) or 0) / 1000))
-        local hours = math.floor(totalSec / 3600)
-        local mins = math.floor((totalSec % 3600) / 60)
-        return string.format("%dh %dm", hours, mins)
-    end
-
-    local validKey = verifySavedKey()
-    if validKey then
-        StartMuloKaitun(__env.Config)
-        return
-    end
-
-    local ScreenGui = Instance.new("ScreenGui")
-    ScreenGui.Name = "MuloKaitun_KeyUI"
-    ScreenGui.DisplayOrder = 1000001
-    ScreenGui.IgnoreGuiInset = true
-    ScreenGui.ResetOnSpawn = false
-    ScreenGui.Parent = parentGui
-
-    local Backdrop = Instance.new("Frame")
-    Backdrop.Size = UDim2.new(1, 0, 1, 0)
-    Backdrop.BackgroundColor3 = Color3.fromRGB(4, 6, 12)
-    Backdrop.BackgroundTransparency = 0.45
-    Backdrop.BorderSizePixel = 0
-    Backdrop.Parent = ScreenGui
-
-    local MainFrame = Instance.new("Frame")
-    MainFrame.Name = "KeyCard"
-    MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-    MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-    MainFrame.Size = UDim2.fromOffset(390, 252)
-    MainFrame.BackgroundColor3 = Color3.fromRGB(13, 16, 29)
-    MainFrame.BackgroundTransparency = 0.08
-    MainFrame.BorderSizePixel = 0
-    MainFrame.Parent = Backdrop
-
-    Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 18)
-    local MainStroke = Instance.new("UIStroke", MainFrame)
-    MainStroke.Thickness = 1.8
-    MainStroke.Color = Color3.fromRGB(96, 224, 255)
-
-    local scale = Instance.new("UIScale", MainFrame)
-    local function refreshScale()
-        local cam = workspace.CurrentCamera
-        local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-        if vp.X < 520 or vp.Y < 420 then
-            scale.Scale = math.clamp(math.min(vp.X / 440, vp.Y / 310), 0.72, 1)
-        else
-            scale.Scale = 1
-        end
-    end
-    refreshScale()
-
-    local TitleLabel = Instance.new("TextLabel")
-    TitleLabel.Position = UDim2.new(0, 18, 0, 14)
-    TitleLabel.Size = UDim2.new(1, -36, 0, 24)
-    TitleLabel.BackgroundTransparency = 1
-    TitleLabel.Font = Enum.Font.GothamBold
-    TitleLabel.TextSize = 16
-    TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-    TitleLabel.TextColor3 = Color3.fromRGB(72, 235, 168)
-    TitleLabel.Text = "MULO KAITUN • KEY AUTH (72H)"
-    TitleLabel.Parent = MainFrame
-
-    local SubLabel = Instance.new("TextLabel")
-    SubLabel.Position = UDim2.new(0, 18, 0, 38)
-    SubLabel.Size = UDim2.new(1, -36, 0, 18)
-    SubLabel.BackgroundTransparency = 1
-    SubLabel.Font = Enum.Font.GothamMedium
-    SubLabel.TextSize = 11.5
-    SubLabel.TextXAlignment = Enum.TextXAlignment.Left
-    SubLabel.TextColor3 = Color3.fromRGB(165, 178, 210)
-    SubLabel.Text = "Vượt Link4M để nhận key • Hạn dùng 72 giờ cho 1 máy"
-    SubLabel.Parent = MainFrame
-
-    local InputBox = Instance.new("TextBox")
-    InputBox.Name = "KeyInput"
-    InputBox.Position = UDim2.new(0, 18, 0, 68)
-    InputBox.Size = UDim2.new(1, -36, 0, 42)
-    InputBox.BackgroundColor3 = Color3.fromRGB(22, 27, 46)
-    InputBox.TextColor3 = Color3.fromRGB(250, 252, 255)
-    InputBox.PlaceholderText = "Nhập key (VD: MULO-XXXX-XXXX-XXXX-XXXX)..."
-    InputBox.PlaceholderColor3 = Color3.fromRGB(122, 136, 170)
-    InputBox.Font = Enum.Font.GothamBold
-    InputBox.TextSize = 13
-    InputBox.ClearTextOnFocus = false
-    InputBox.Text = loadKeyLocal()
-    InputBox.Parent = MainFrame
-    Instance.new("UICorner", InputBox).CornerRadius = UDim.new(0, 12)
-
-    local StatusLabel = Instance.new("TextLabel")
-    StatusLabel.Name = "StatusLabel"
-    StatusLabel.Position = UDim2.new(0, 18, 0, 116)
-    StatusLabel.Size = UDim2.new(1, -36, 0, 34)
-    StatusLabel.BackgroundTransparency = 1
-    StatusLabel.Font = Enum.Font.GothamMedium
-    StatusLabel.TextSize = 11.5
-    StatusLabel.TextWrapped = true
-    StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
-    StatusLabel.TextYAlignment = Enum.TextYAlignment.Top
-    StatusLabel.TextColor3 = Color3.fromRGB(185, 198, 228)
-    StatusLabel.Text = "Bấm GET KEY để tự tạo link Link4M và nhận key tự động."
-    StatusLabel.Parent = MainFrame
-
-    local GetKeyBtn = Instance.new("TextButton")
-    GetKeyBtn.Name = "GetKeyButton"
-    GetKeyBtn.Position = UDim2.new(0, 18, 0, 162)
-    GetKeyBtn.Size = UDim2.new(0.48, -22, 0, 40)
-    GetKeyBtn.BackgroundColor3 = Color3.fromRGB(48, 92, 220)
-    GetKeyBtn.Font = Enum.Font.GothamBold
-    GetKeyBtn.TextSize = 13
-    GetKeyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    GetKeyBtn.Text = "GET KEY"
-    GetKeyBtn.AutoButtonColor = false
-    GetKeyBtn.Parent = MainFrame
-    Instance.new("UICorner", GetKeyBtn).CornerRadius = UDim.new(0, 12)
-
-    local SubmitBtn = Instance.new("TextButton")
-    SubmitBtn.Name = "SubmitKeyButton"
-    SubmitBtn.Position = UDim2.new(0.52, 4, 0, 162)
-    SubmitBtn.Size = UDim2.new(0.48, -22, 0, 40)
-    SubmitBtn.BackgroundColor3 = Color3.fromRGB(36, 175, 125)
-    SubmitBtn.Font = Enum.Font.GothamBold
-    SubmitBtn.TextSize = 13
-    SubmitBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    SubmitBtn.Text = "KÍCH HOẠT"
-    SubmitBtn.AutoButtonColor = false
-    SubmitBtn.Parent = MainFrame
-    Instance.new("UICorner", SubmitBtn).CornerRadius = UDim.new(0, 12)
-
-    local FooterHint = Instance.new("TextLabel")
-    FooterHint.Position = UDim2.new(0, 18, 1, -28)
-    FooterHint.Size = UDim2.new(1, -36, 0, 18)
-    FooterHint.BackgroundTransparency = 1
-    FooterHint.Font = Enum.Font.GothamMedium
-    FooterHint.TextSize = 10.5
-    FooterHint.TextXAlignment = Enum.TextXAlignment.Left
-    FooterHint.TextColor3 = Color3.fromRGB(125, 138, 172)
-    FooterHint.Text = "Device ID: " .. getDeviceId():sub(1, 12) .. "..."
-    FooterHint.Parent = MainFrame
-
-    local dragging, dragStart, frameStart = false, nil, nil
-    TitleLabel.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            frameStart = MainFrame.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                end
-            end)
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            MainFrame.Position = UDim2.new(
-                frameStart.X.Scale,
-                frameStart.X.Offset + delta.X,
-                frameStart.Y.Scale,
-                frameStart.Y.Offset + delta.Y
-            )
-        end
-    end)
-
-    local busy = false
-    local function setBusy(state)
-        busy = state
-        GetKeyBtn.Active = not state
-        SubmitBtn.Active = not state
-        GetKeyBtn.BackgroundTransparency = state and 0.45 or 0
-        SubmitBtn.BackgroundTransparency = state and 0.45 or 0
-    end
-
-    local function launchKaitunAfterSuccess(infoText)
-        StatusLabel.TextColor3 = Color3.fromRGB(72, 235, 168)
-        StatusLabel.Text = infoText or "Key hợp lệ! Đang khởi chạy Mulo Kaitun..."
-        task.wait(0.35)
-        ScreenGui:Destroy()
-        StartMuloKaitun(__env.Config)
-    end
-
-    GetKeyBtn.MouseButton1Click:Connect(function()
-        if busy then return end
-        setBusy(true)
-        GetKeyBtn.Text = "ĐANG CHỜ..."
-        StatusLabel.TextColor3 = Color3.fromRGB(96, 224, 255)
-        StatusLabel.Text = "Đang tạo link Link4M..."
-
-        task.spawn(function()
-            startLink4MGetKey(function(msg)
-                StatusLabel.TextColor3 = Color3.fromRGB(255, 208, 86)
-                StatusLabel.Text = msg
-            end, function(ok, res)
-                GetKeyBtn.Text = "GET KEY"
-                setBusy(false)
-
-                if ok and res and type(res.key) == "string" then
-                    InputBox.Text = res.key
-                    local remText = res.remainingMs and (" • Còn " .. formatRemaining(res.remainingMs)) or ""
-                    launchKaitunAfterSuccess("Vượt link thành công! Key đã copy" .. remText)
-                else
-                    StatusLabel.TextColor3 = Color3.fromRGB(255, 92, 122)
-                    StatusLabel.Text = formatError(res and res.error)
-                end
-            end)
-        end)
-    end)
-
-    SubmitBtn.MouseButton1Click:Connect(function()
-        if busy then return end
-        setBusy(true)
-        SubmitBtn.Text = "ĐANG CHECK..."
-        StatusLabel.TextColor3 = Color3.fromRGB(96, 224, 255)
-        StatusLabel.Text = "Đang xác thực key với thiết bị..."
-
-        task.spawn(function()
-            local ok, res = activateManualKey(InputBox.Text)
-            SubmitBtn.Text = "KÍCH HOẠT"
-            setBusy(false)
-
-            if ok then
-                local remText = res and res.remainingMs and (" • Còn " .. formatRemaining(res.remainingMs)) or ""
-                launchKaitunAfterSuccess("Xác thực thành công" .. remText .. ". Đang khởi chạy...")
-            else
-                StatusLabel.TextColor3 = Color3.fromRGB(255, 92, 122)
-                StatusLabel.Text = formatError(res and res.error)
-            end
-        end)
-    end)
-end
-
-OpenMuloKeyUI()
