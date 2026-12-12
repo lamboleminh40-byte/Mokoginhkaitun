@@ -109,7 +109,7 @@ local DefaultConfig = {
   WebhookEnabled = false,
   WebhookUrl = "",
   WebhookIntervalMinutes = 5,
-  ScriptUrl = "",
+  ScriptUrl = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MULOKAITUN",
   DiscordLink = "https://discord.gg/mulokaitun"
 }
 
@@ -173,8 +173,8 @@ local setfpscap = setfpscap or function() end
 -- =========================================================================
 do
   local env = (type(getgenv) == "function" and getgenv()) or _G
-  local DEFAULT_KEY_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/Main%20MOLU"
   local MAIN_SCRIPT_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MULOKAITUN"
+  local DEFAULT_KEY_RAW_URL = MAIN_SCRIPT_RAW_URL
 
   local function muloGetQueueTeleport()
     return (type(queue_on_teleport) == "function" and queue_on_teleport)
@@ -189,18 +189,18 @@ do
       or (type(Config) == "table" and Config)
       or (type(_G.Config) == "table" and _G.Config)
       or {}
-    local raw = tostring(env.MuloKeyScriptUrl or cfg.KeyScriptUrl or cfg.ScriptUrl or DEFAULT_KEY_RAW_URL or "")
+    local raw = tostring(env.MuloKeyScriptUrl or cfg.KeyScriptUrl or cfg.ScriptUrl or MAIN_SCRIPT_RAW_URL or "")
     raw = raw:match("^%s*(.-)%s*$")
 
-    -- Nếu đang trỏ thẳng về MULOKAITUN thì chuyển về script key để vẫn kiểm soát key khi hop
-    if raw == "" or raw == MAIN_SCRIPT_RAW_URL or raw:match("/MULOKAITUN$") then
-      raw = DEFAULT_KEY_RAW_URL
+    -- Luôn trỏ thẳng về bản MULOKAITUN khi hop / rejoin / chuyển sea
+    if raw == "" or raw:find("Main%%20MOLU", 1, true) or raw:find("Main MOLU", 1, true) then
+      raw = MAIN_SCRIPT_RAW_URL
     end
     return raw
   end
 
   local function muloBuildReloadPayload()
-    local url = muloResolveKeyScriptUrl()
+    local url = MAIN_SCRIPT_RAW_URL
     if url ~= "" then
       return string.format([[
         if not game:IsLoaded() then game.Loaded:Wait() end
@@ -320,7 +320,8 @@ do
       end
     end
 
-    -- Nạp sẵn hàng đợi ngay khi script chạy xong
+    -- Reset payload cũ để ép nạp lại bản MULOKAITUN khi hop/rejoin
+    env.__MuloKaitunQueuedPayload = nil
     task.defer(muloArmAutoReexecute)
 
     if Players.LocalPlayer and Players.LocalPlayer.OnTeleport then
@@ -391,7 +392,7 @@ end
       local tbl5 = Config
 
       if not tbl5 then
-        tbl5 = {Team = "Pirates", FastTween = true, AutoHop = true, HopWhenIdle = true, FpsBoost = true, FpsCap = 25, RemoveSFX = true, BlockAcc = false, BlackScreen = false, ["Buy Haki"] = {Skyjump = true, Buso = true, Soru = true, Observation = true}, CursedDualKatana = true, SoulGuitar = true, FarmBoneForx2EXP = false, ["Auto Hop API"] = {RipIndra = true, DoughKing = true, FullMoon = true, Darkbeard = true, SoulReaper = true, CakePrince = true, PirateRaid = true}, WebhookEnabled = false, WebhookUrl = "", WebhookIntervalMinutes = 5, ScriptUrl = ""}
+        tbl5 = {Team = "Pirates", FastTween = true, AutoHop = true, HopWhenIdle = true, FpsBoost = true, FpsCap = 25, RemoveSFX = true, BlockAcc = false, BlackScreen = false, ["Buy Haki"] = {Skyjump = true, Buso = true, Soru = true, Observation = true}, CursedDualKatana = true, SoulGuitar = true, FarmBoneForx2EXP = false, ["Auto Hop API"] = {RipIndra = true, DoughKing = true, FullMoon = true, Darkbeard = true, SoulReaper = true, CakePrince = true, PirateRaid = true}, WebhookEnabled = false, WebhookUrl = "", WebhookIntervalMinutes = 5, ScriptUrl = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MULOKAITUN"}
       end
       do
         if __ksEnv.__MuloKaitunSfxConn then
