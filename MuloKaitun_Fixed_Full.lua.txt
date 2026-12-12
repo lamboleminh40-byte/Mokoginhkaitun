@@ -169,85 +169,171 @@ local writefile = writefile or function() end
 local setfpscap = setfpscap or function() end
 
 -- =========================================================================
--- AUTO RE-EXECUTE KHI HOP SERVER / REJOIN (MULO KAITUN)
+-- AUTO RE-EXECUTE KHI HOP SERVER / REJOIN / CHUYỂN SEA (MULO KAITUN)
 -- =========================================================================
 do
   local env = (type(getgenv) == "function" and getgenv()) or _G
+  local DEFAULT_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MULOKAITUN"
+
+  local function muloGetQueueTeleport()
+    return (type(queue_on_teleport) == "function" and queue_on_teleport)
+      or (syn and type(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
+      or (fluxus and type(fluxus.queue_on_teleport) == "function" and fluxus.queue_on_teleport)
+      or (type(env.queue_on_teleport) == "function" and env.queue_on_teleport)
+      or nil
+  end
+
+  local function muloResolveScriptUrl()
+    local cfg = (type(env.Config) == "table" and env.Config) or (type(Config) == "table" and Config) or (type(_G.Config) == "table" and _G.Config) or {}
+    local raw = tostring(cfg.ScriptUrl or env.MuloScriptUrl or DEFAULT_RAW_URL or "")
+    raw = raw:match("^%s*(.-)%s*$")
+    if raw == "" then
+      raw = DEFAULT_RAW_URL
+    end
+    return raw
+  end
+
+  local function muloBuildReloadPayload()
+    local url = muloResolveScriptUrl()
+    if url ~= "" then
+      return string.format([[
+        if not game:IsLoaded() then game.Loaded:Wait() end
+        local Players = game:GetService("Players")
+        repeat task.wait(0.2) until Players.LocalPlayer and Players.LocalPlayer:FindFirstChild("PlayerGui")
+        task.wait(1)
+        local ok, src = pcall(function() return game:HttpGet(%q) end)
+        if ok and type(src) == "string" and #src > 0 then
+          local fn = loadstring(src)
+          if type(fn) == "function" then
+            fn()
+          end
+        end
+      ]], url)
+    end
+
+    local localFiles = {
+      "MuloKaitun_Fixed_Full.lua.txt",
+      "MuloKaitun_Fixed_Full.lua",
+      "MuloKaitun_Full.lua",
+      "MuloKaitun.lua",
+      "MuloKaitun.txt",
+      "Mokoginhkaitun_MuloHub_MoloUI_3.txt"
+    }
+    if type(isfile) == "function" and type(readfile) == "function" then
+      for _, fname in ipairs(localFiles) do
+        local okExists, exists = pcall(isfile, fname)
+        if okExists and exists then
+          return string.format([[
+            if not game:IsLoaded() then game.Loaded:Wait() end
+            local Players = game:GetService("Players")
+            repeat task.wait(0.2) until Players.LocalPlayer and Players.LocalPlayer:FindFirstChild("PlayerGui")
+            task.wait(1)
+            local ok, content = pcall(readfile, %q)
+            if ok and type(content) == "string" and #content > 0 then
+              local fn = loadstring(content)
+              if type(fn) == "function" then
+                fn()
+              end
+            end
+          ]], fname)
+        end
+      end
+    end
+    return nil
+  end
+
+  local function muloSaveConfigNow()
+    pcall(function()
+      if type(writefile) == "function" and type(makefolder) == "function" then
+        if type(isfolder) == "function" and not isfolder("MuloKaitun") then
+          makefolder("MuloKaitun")
+        end
+        local http = game:GetService("HttpService")
+        local cfgToSave = (type(env.Config) == "table" and env.Config) or (type(Config) == "table" and Config) or {}
+        writefile("MuloKaitun/MuloKaitun_SavedConfig.json", http:JSONEncode(cfgToSave))
+      end
+    end)
+  end
+
+  local function muloArmAutoReexecute()
+    local qFunc = muloGetQueueTeleport()
+    if not qFunc then
+      return false
+    end
+    local payload = muloBuildReloadPayload()
+    if not payload or payload == "" then
+      return false
+    end
+    if env.__MuloKaitunQueuedPayload == payload then
+      return true
+    end
+    local ok = pcall(qFunc, payload)
+    if ok then
+      env.__MuloKaitunQueuedPayload = payload
+    end
+    return ok
+  end
+
+  env.MuloSaveConfigAndArm = function()
+    env.__MuloKaitunTeleportSuppressUntil = os.clock() + 15
+    muloSaveConfigNow()
+    return muloArmAutoReexecute()
+  end
+
   if not env.__MuloKaitunAutoHopHooked then
     env.__MuloKaitunAutoHopHooked = true
 
-    -- Tự động khôi phục Config đã lưu trước khi hop server (nếu có)
+    -- Tự động khôi phục Config đã lưu từ lần trước (ghi đè đúng các khóa có lưu)
     pcall(function()
       if type(isfile) == "function" and type(readfile) == "function" and isfile("MuloKaitun/MuloKaitun_SavedConfig.json") then
         local http = game:GetService("HttpService")
         local saved = http:JSONDecode(readfile("MuloKaitun/MuloKaitun_SavedConfig.json"))
-        if type(saved) == "table" and type(env.Config) == "table" then
+        if type(saved) == "table" then
+          env.Config = env.Config or {}
           for k, v in pairs(saved) do
-            if env.Config[k] == nil then
+            if type(v) == "table" and type(env.Config[k]) == "table" then
+              for sk, sv in pairs(v) do
+                env.Config[k][sk] = sv
+              end
+            else
               env.Config[k] = v
             end
           end
+          Config = env.Config
+          _G.Config = env.Config
         end
       end
     end)
 
-    local queueTeleport = (syn and syn.queue_on_teleport)
-      or queue_on_teleport
-      or (fluxus and fluxus.queue_on_teleport)
-
-    local function buildReloadPayload()
-      local cfg = env.Config or _G.Config or {}
-      local url = tostring(cfg.ScriptUrl or env.MuloScriptUrl or "")
-      if url ~= "" then
-        return string.format([[
-          repeat task.wait() until game:IsLoaded()
-          loadstring(game:HttpGet(%q))()
-        ]], url)
+    -- Đảm bảo ScriptUrl mặc định luôn có sẵn nếu chưa cấu hình
+    do
+      local activeCfg = (type(env.Config) == "table" and env.Config) or (type(Config) == "table" and Config)
+      if type(activeCfg) == "table" and (not activeCfg.ScriptUrl or tostring(activeCfg.ScriptUrl):match("^%s*$")) then
+        activeCfg.ScriptUrl = DEFAULT_RAW_URL
       end
-
-      local localFiles = {
-        "MuloKaitun_Full.lua",
-        "MuloKaitun.lua",
-        "MuloKaitun.txt",
-        "Mokoginhkaitun_MuloHub_MoloUI_3.txt"
-      }
-      if type(isfile) == "function" then
-        for _, fname in ipairs(localFiles) do
-          if isfile(fname) then
-            return string.format([[
-              repeat task.wait() until game:IsLoaded()
-              loadstring(readfile(%q))()
-            ]], fname)
-          end
-        end
-      end
-      return nil
     end
 
-    Players.LocalPlayer.OnTeleport:Connect(function(teleportState)
-      if teleportState == Enum.TeleportState.Started
-        or teleportState == Enum.TeleportState.InProgress then
-        pcall(function()
-          if type(writefile) == "function" and type(makefolder) == "function" then
-            if type(isfolder) == "function" and not isfolder("MuloKaitun") then
-              makefolder("MuloKaitun")
-            end
-            local http = game:GetService("HttpService")
-            writefile("MuloKaitun/MuloKaitun_SavedConfig.json", http:JSONEncode(env.Config or {}))
-          end
-        end)
+    -- Nạp sẵn hàng đợi ngay khi script chạy xong
+    task.defer(muloArmAutoReexecute)
 
-        if queueTeleport then
-          local payload = buildReloadPayload()
-          if payload then
-            pcall(queueTeleport, payload)
-          end
+    if Players.LocalPlayer and Players.LocalPlayer.OnTeleport then
+      Players.LocalPlayer.OnTeleport:Connect(function(teleportState)
+        if teleportState == Enum.TeleportState.Started
+          or teleportState == Enum.TeleportState.InProgress
+          or teleportState == Enum.TeleportState.WaitingForServer then
+          env.MuloSaveConfigAndArm()
         end
-      end
+      end)
+    end
+
+    pcall(function()
+      game:GetService("TeleportService").TeleportInitFailed:Connect(function()
+        env.__MuloKaitunTeleportSuppressUntil = 0
+        task.defer(muloArmAutoReexecute)
+      end)
     end)
   end
 end
-
 
 
 -- Death effects may arrive after the game has removed the enemy's Humanoid.
