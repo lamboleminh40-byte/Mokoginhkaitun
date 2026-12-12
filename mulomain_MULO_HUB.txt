@@ -15,173 +15,185 @@ local TTL_72H_SEC = 72 * 60 * 60
 local CFG = {
 	HubName = "MULO HUB",
 	SavedKeyFile = "mulohub_saved_key.txt",
-	DeviceIdFile = "mulohub_device_id.txt",
+	DeviceIdFile = "mulo_kaitun_device_id.txt",
+	KeyEndpoint = "https://mulo-keys.lamboleminh40.workers.dev",
 	GetKeyUrl = "https://getkeymulo.lamboleminh40.workers.dev/",
-	ApiBase = "https://getkeymulo.lamboleminh40.workers.dev",
-	VerifyEndpoint = "/api/keys/verify",
 }
 
-local function SanitizeDeviceId(raw)
-	if type(raw) ~= "string" then
-		return nil
-	end
-	local cleaned = raw:gsub("[^A-Za-z0-9_-]", "")
-	if #cleaned >= 8 and #cleaned <= 128 then
-		return cleaned
+local function httpRequest(options)
+	local req = (syn and syn.request)
+		or (http and http.request)
+		or http_request
+		or (fluxus and fluxus.request)
+		or request
+	if req then
+		return req(options)
 	end
 	return nil
 end
 
-local function GetDeviceId()
+local function writeTextFile(path, content)
+	if typeof(writefile) == "function" then
+		pcall(writefile, path, tostring(content or ""))
+	end
+end
+
+local function readTextFile(path)
 	if typeof(isfile) == "function" and typeof(readfile) == "function" then
-		local ok, data = pcall(function()
-			if isfile(CFG.DeviceIdFile) then
-				return readfile(CFG.DeviceIdFile)
-			end
-		end)
-		if ok then
-			local valid = SanitizeDeviceId(data)
-			if valid then
-				return valid
+		if isfile(path) then
+			local ok, raw = pcall(readfile, path)
+			if ok and type(raw) == "string" then
+				return raw:gsub("^%s+", ""):gsub("%s+$", "")
 			end
 		end
 	end
-
-	local hwid = nil
-	if typeof(gethwid) == "function" then
-		pcall(function()
-			hwid = SanitizeDeviceId(tostring(gethwid()))
-		end)
-	end
-
-	local id = hwid or ("MULO_" .. tostring(LocalPlayer.UserId) .. "_" .. tostring(os.time()))
-	id = SanitizeDeviceId(id) or "MULO_DEVICE_01"
-
-	if typeof(writefile) == "function" then
-		pcall(function()
-			writefile(CFG.DeviceIdFile, id)
-		end)
-	end
-	return id
+	return nil
 end
 
-local DEVICE_ID = GetDeviceId()
+local function clearSavedKeyFile()
+	if typeof(isfile) == "function" and typeof(delfile) == "function" then
+		pcall(function()
+			if isfile(CFG.SavedKeyFile) then
+				delfile(CFG.SavedKeyFile)
+			end
+		end)
+	elseif typeof(writefile) == "function" then
+		writeTextFile(CFG.SavedKeyFile, "")
+	end
+end
 
-local function SaveKeyToFile(keyStr, expiresAtMs)
-	local clean = tostring(keyStr or ""):gsub("^%s*(.-)%s*$", "%1"):upper()
-	if clean == "" or typeof(writefile) ~= "function" then
+local function sanitizeDeviceId(value)
+	if type(value) ~= "string" then
+		return nil
+	end
+	local trimmed = value:gsub("^%s+", ""):gsub("%s+$", "")
+	if #trimmed >= 16 and #trimmed <= 128 and trimmed:match("^[A-Za-z0-9_%-]+$") then
+		return trimmed
+	end
+	return nil
+end
+
+local function getDeviceId()
+	local saved = readTextFile(CFG.DeviceIdFile)
+	local validSaved = sanitizeDeviceId(saved)
+	if validSaved then
+		return validSaved
+	end
+
+	local guid = HttpService:GenerateGUID(false):gsub("[^A-Za-z0-9]", "")
+	local generated = ("MULO%d%s1234567890ABCDEF"):format(tonumber(LocalPlayer.UserId) or 0, guid):sub(1, 64)
+	writeTextFile(CFG.DeviceIdFile, generated)
+	return generated
+end
+
+local DEVICE_ID = getDeviceId()
+
+local function saveKey72h(keyStr, expiresAtMs)
+	local clean = tostring(keyStr or ""):gsub("^%s+", ""):gsub("%s+$", ""):upper()
+	if clean == "" then
 		return
 	end
 	local nowSec = os.time()
 	local expSec = (type(expiresAtMs) == "number" and math.floor(expiresAtMs / 1000)) or (nowSec + TTL_72H_SEC)
-	pcall(function()
-		writefile(CFG.SavedKeyFile, HttpService:JSONEncode({
-			key = clean,
-			savedAt = nowSec,
-			expiresAtSec = expSec,
-		}))
-	end)
+	writeTextFile(CFG.SavedKeyFile, HttpService:JSONEncode({
+		key = clean,
+		savedAt = nowSec,
+		expiresAtSec = expSec,
+	}))
 end
 
-local function ReadKeyFromFile()
-	if typeof(isfile) ~= "function" or typeof(readfile) ~= "function" then
-		return nil, "Không đọc được file lưu key"
-	end
-	local ok, raw = pcall(function()
-		if isfile(CFG.SavedKeyFile) then
-			return readfile(CFG.SavedKeyFile)
-		end
-		return nil
-	end)
-	if not ok or type(raw) ~= "string" then
-		return nil, "Chưa tìm thấy key trong file"
-	end
-
-	local trimmed = raw:gsub("^%s*(.-)%s*$", "%1")
-	if trimmed == "" then
-		return nil, "File key đang trống"
+local function loadSavedKey72h()
+	local raw = readTextFile(CFG.SavedKeyFile)
+	if not raw or raw == "" then
+		return nil, "Chưa có key trong " .. CFG.SavedKeyFile
 	end
 
 	local nowSec = os.time()
-	local okJson, decoded = pcall(HttpService.JSONDecode, HttpService, trimmed)
+	local okJson, decoded = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+
 	if okJson and type(decoded) == "table" and type(decoded.key) == "string" then
-		local k = decoded.key:gsub("^%s*(.-)%s*$", "%1"):upper()
+		local k = decoded.key:gsub("^%s+", ""):gsub("%s+$", ""):upper()
 		if k == "" then
-			return nil, "Key trong file không hợp lệ"
+			return nil, "Key trong file rỗng"
 		end
 		local expSec = tonumber(decoded.expiresAtSec) or ((tonumber(decoded.savedAt) or nowSec) + TTL_72H_SEC)
 		if nowSec >= expSec then
-			return nil, "Key trong file đã hết hạn 72 giờ"
+			return nil, "Key đã hết hạn 72 giờ"
 		end
-		return k, "Key còn hạn 72h"
+		return k, "Key còn hiệu lực 72h"
 	end
 
-	-- Nếu file chỉ chứa key thuần: gắn mốc 72h từ lúc đọc để dùng tiếp
-	local plain = trimmed:upper()
-	SaveKeyToFile(plain)
-	return plain, "Đã gắn mốc 72h cho key"
+	-- Nếu file lưu key dạng text thuần: gắn mốc 72h từ lúc đọc
+	local plainKey = raw:upper()
+	saveKey72h(plainKey)
+	return plainKey, "Đã gắn mốc 72h cho key"
 end
 
-local function HttpPostJson(url, payload)
-	local body = HttpService:JSONEncode(payload)
-	local headers = { ["Content-Type"] = "application/json" }
-
-	local reqFn = (typeof(request) == "function" and request)
-		or (typeof(http_request) == "function" and http_request)
-		or (syn and typeof(syn.request) == "function" and syn.request)
-
-	if reqFn then
-		local ok, res = pcall(function()
-			return reqFn({
-				Url = url,
-				Method = "POST",
-				Headers = headers,
-				Body = body,
-			})
-		end)
-		if ok and type(res) == "table" and type(res.Body) == "string" then
-			return true, res.Body
-		end
+local function verifyKeyWithServer(rawKey)
+	local cleanKey = tostring(rawKey or ""):gsub("^%s+", ""):gsub("%s+$", ""):upper()
+	if cleanKey == "" then
+		return false, "Vui lòng nhập key.", nil
 	end
 
-	local okAsync, resAsync = pcall(function()
-		return HttpService:PostAsync(url, body, Enum.HttpContentType.ApplicationJson, false, headers)
+	local okReq, response = pcall(function()
+		return httpRequest({
+			Url = CFG.KeyEndpoint .. "/api/keys/activate",
+			Method = "POST",
+			Headers = {
+				["Content-Type"] = "application/json",
+				["Accept"] = "application/json",
+				["User-Agent"] = "MuloKaitunClient/1.0",
+			},
+			Body = HttpService:JSONEncode({
+				key = cleanKey,
+				deviceId = DEVICE_ID,
+			}),
+		})
 	end)
-	if okAsync and type(resAsync) == "string" then
-		return true, resAsync
+
+	if not okReq or not response then
+		return false, "Không kết nối được server check key.", nil
 	end
 
-	return false, "Lỗi kết nối tới server check key"
+	local statusCode = tonumber(response.StatusCode) or 0
+	local bodyText = tostring(response.Body or ""):gsub("^%s+", ""):gsub("%s+$", "")
+
+	if bodyText == "" then
+		return false, ("Server trả về rỗng (HTTP %d)."):format(statusCode), nil
+	end
+
+	if bodyText:sub(1, 1) == "<" then
+		return false, ("Server trả về HTML (HTTP %d)."):format(statusCode), nil
+	end
+
+	local okJson, decoded = pcall(function()
+		return HttpService:JSONDecode(bodyText)
+	end)
+
+	if okJson and type(decoded) == "table" then
+		if decoded.ok == true or decoded.status == "valid" then
+			saveKey72h(cleanKey, decoded.expiresAt)
+			return true, "Xác thực key thành công!", nil
+		end
+
+		local errCode = tostring(decoded.error or "")
+		if errCode == "bound_to_another_device" then
+			return false, "Key đã dùng trên thiết bị khác!", errCode
+		elseif errCode == "expired" or errCode == "invalid_or_expired_key" then
+			return false, "Key không hợp lệ hoặc đã hết hạn!", errCode
+		elseif errCode == "revoked" then
+			return false, "Key đã bị thu hồi!", errCode
+		end
+
+		return false, tostring(decoded.message or (errCode ~= "" and errCode) or ("Lỗi HTTP %d"):format(statusCode)), errCode
+	end
+
+	return false, ("Phản hồi server không hợp lệ (HTTP %d)."):format(statusCode), nil
 end
 
-local function VerifyKeyOnline(rawKey)
-	local clean = tostring(rawKey or ""):gsub("^%s*(.-)%s*$", "%1"):upper()
-	if clean == "" then
-		return false, "Vui lòng nhập key"
-	end
-
-	local okHttp, rawRes = HttpPostJson(CFG.ApiBase .. CFG.VerifyEndpoint, {
-		key = clean,
-		deviceId = DEVICE_ID,
-	})
-	if not okHttp then
-		return false, tostring(rawRes)
-	end
-
-	local okJson, data = pcall(HttpService.JSONDecode, HttpService, rawRes)
-	if not okJson or type(data) ~= "table" then
-		return false, "Phản hồi server không hợp lệ"
-	end
-
-	if data.ok == true then
-		SaveKeyToFile(clean, data.expiresAt)
-		return true, "Xác thực key thành công!"
-	end
-
-	return false, tostring(data.error or "Key không hợp lệ hoặc đã hết hạn")
-end
-
-local function TriggerGetKey()
+local function triggerGetKey()
 	local opened = false
 	if typeof(openUrl) == "function" then
 		pcall(function()
@@ -199,19 +211,22 @@ local function TriggerGetKey()
 	return opened, copied
 end
 
-local function RunKeyUI()
+local function openKeyUI()
 	local done = false
-	local allowScript = false
+	local allowLaunch = false
 
 	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
-	local oldGui = playerGui:FindFirstChild("MuloKeyGateUI")
-	if oldGui then
-		oldGui:Destroy()
+	local old = playerGui:FindFirstChild("MuloKeyGateUI")
+	if old then
+		old:Destroy()
 	end
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MuloKeyGateUI"
 	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 999
+	gui.IgnoreGuiInset = true
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = playerGui
 
 	local main = Instance.new("Frame")
@@ -220,6 +235,7 @@ local function RunKeyUI()
 	main.AnchorPoint = Vector2.new(0.5, 0.5)
 	main.BackgroundColor3 = Color3.fromRGB(17, 21, 31)
 	main.BorderSizePixel = 0
+	main.ZIndex = 10
 	main.Parent = gui
 	Instance.new("UICorner", main).CornerRadius = UDim.new(0, 14)
 
@@ -232,6 +248,7 @@ local function RunKeyUI()
 	header.Font = Enum.Font.GothamBold
 	header.TextSize = 15
 	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.ZIndex = 11
 	header.Parent = main
 
 	local statusLbl = Instance.new("TextLabel")
@@ -243,6 +260,7 @@ local function RunKeyUI()
 	statusLbl.Font = Enum.Font.Gotham
 	statusLbl.TextSize = 12
 	statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+	statusLbl.ZIndex = 11
 	statusLbl.Parent = main
 
 	-- BẢNG NHẬP KEY
@@ -251,6 +269,7 @@ local function RunKeyUI()
 	inputPanel.Position = UDim2.fromOffset(12, 62)
 	inputPanel.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
 	inputPanel.BorderSizePixel = 0
+	inputPanel.ZIndex = 11
 	inputPanel.Parent = main
 	Instance.new("UICorner", inputPanel).CornerRadius = UDim.new(0, 10)
 
@@ -263,6 +282,7 @@ local function RunKeyUI()
 	inputLabel.Font = Enum.Font.GothamBold
 	inputLabel.TextSize = 11
 	inputLabel.TextXAlignment = Enum.TextXAlignment.Left
+	inputLabel.ZIndex = 12
 	inputLabel.Parent = inputPanel
 
 	local keyBox = Instance.new("TextBox")
@@ -276,6 +296,7 @@ local function RunKeyUI()
 	keyBox.Font = Enum.Font.GothamMedium
 	keyBox.TextSize = 13
 	keyBox.ClearTextOnFocus = false
+	keyBox.ZIndex = 12
 	keyBox.Parent = inputPanel
 	Instance.new("UICorner", keyBox).CornerRadius = UDim.new(0, 8)
 
@@ -287,6 +308,7 @@ local function RunKeyUI()
 	verifyBtn.Text = "Xác nhận"
 	verifyBtn.Font = Enum.Font.GothamBold
 	verifyBtn.TextSize = 13
+	verifyBtn.ZIndex = 12
 	verifyBtn.Parent = inputPanel
 	Instance.new("UICorner", verifyBtn).CornerRadius = UDim.new(0, 8)
 
@@ -296,6 +318,7 @@ local function RunKeyUI()
 	getPanel.Position = UDim2.fromOffset(12, 154)
 	getPanel.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
 	getPanel.BorderSizePixel = 0
+	getPanel.ZIndex = 11
 	getPanel.Parent = main
 	Instance.new("UICorner", getPanel).CornerRadius = UDim.new(0, 10)
 
@@ -308,6 +331,7 @@ local function RunKeyUI()
 	getLabel.Font = Enum.Font.GothamBold
 	getLabel.TextSize = 11
 	getLabel.TextXAlignment = Enum.TextXAlignment.Left
+	getLabel.ZIndex = 12
 	getLabel.Parent = getPanel
 
 	local linkBox = Instance.new("TextBox")
@@ -320,6 +344,7 @@ local function RunKeyUI()
 	linkBox.TextSize = 11
 	linkBox.TextEditable = false
 	linkBox.ClearTextOnFocus = false
+	linkBox.ZIndex = 12
 	linkBox.Parent = getPanel
 	Instance.new("UICorner", linkBox).CornerRadius = UDim.new(0, 6)
 
@@ -331,6 +356,7 @@ local function RunKeyUI()
 	getKeyBtn.Text = "LẤY KEY →"
 	getKeyBtn.Font = Enum.Font.GothamBold
 	getKeyBtn.TextSize = 13
+	getKeyBtn.ZIndex = 12
 	getKeyBtn.Parent = getPanel
 	Instance.new("UICorner", getKeyBtn).CornerRadius = UDim.new(0, 8)
 
@@ -340,32 +366,36 @@ local function RunKeyUI()
 		statusLbl.TextColor3 = Color3.fromRGB(74, 222, 128)
 		statusLbl.Text = msg or "Thành công!"
 		task.wait(0.25)
-		allowScript = true
+		allowLaunch = true
 		done = true
 		gui:Destroy()
 	end
 
-	local function attemptVerify(inputStr, fromAutoFile)
+	local function attemptVerify(inputStr, isAutoFromFile)
 		if checking or done then
 			return
 		end
 		checking = true
 		verifyBtn.Text = "Đang check..."
 		statusLbl.TextColor3 = Color3.fromRGB(250, 204, 21)
-		statusLbl.Text = fromAutoFile and "Đang kiểm tra key đã lưu..." or "Đang kiểm tra key..."
+		statusLbl.Text = isAutoFromFile and "Đang kiểm tra key lưu (72h)..." or "Đang xác thực key..."
 
 		task.spawn(function()
-			local ok, msg = VerifyKeyOnline(inputStr)
+			local ok, msg, errCode = verifyKeyWithServer(inputStr)
 			checking = false
 			if done then
 				return
 			end
+
 			if ok then
 				passAndStart(msg)
 			else
+				if isAutoFromFile and (errCode == "expired" or errCode == "invalid_or_expired_key" or errCode == "revoked" or errCode == "bound_to_another_device") then
+					clearSavedKeyFile()
+				end
 				verifyBtn.Text = "Xác nhận"
 				statusLbl.TextColor3 = Color3.fromRGB(248, 113, 113)
-				statusLbl.Text = fromAutoFile and ("Key lưu không hợp lệ: " .. msg) or msg
+				statusLbl.Text = msg
 			end
 		end)
 	end
@@ -375,35 +405,34 @@ local function RunKeyUI()
 	end)
 
 	getKeyBtn.MouseButton1Click:Connect(function()
-		local opened, copied = TriggerGetKey()
+		local opened, copied = triggerGetKey()
 		statusLbl.TextColor3 = Color3.fromRGB(56, 189, 248)
 		if opened and copied then
 			statusLbl.Text = "Đã mở trang lấy key & copy link!"
 		elseif copied then
 			statusLbl.Text = "Đã copy link: " .. CFG.GetKeyUrl
 		else
-			statusLbl.Text = "Vào link ở bảng Lấy Key để lấy key."
+			statusLbl.Text = "Dùng link ở bảng Lấy Key để mở trang."
 		end
 	end)
 
-	-- Bước 1: Kiểm tra key trong file trước. Không có key hợp lệ -> KHÔNG tự bật script
-	local savedKey, fileReason = ReadKeyFromFile()
+	-- Kiểm tra key trong mulohub_saved_key.txt (còn trong 72h mới tự check/bật script)
+	local savedKey, fileMsg = loadSavedKey72h()
 	if savedKey then
 		keyBox.Text = savedKey
 		attemptVerify(savedKey, true)
 	else
 		statusLbl.TextColor3 = Color3.fromRGB(248, 113, 113)
-		statusLbl.Text = fileReason .. " — Nhập key hoặc bấm Lấy Key"
+		statusLbl.Text = fileMsg .. " — Nhập key hoặc bấm Lấy Key"
 	end
 
 	while not done do
 		task.wait(0.1)
 	end
 
-	return allowScript
+	return allowLaunch
 end
 
--- Chỉ khi RunKeyUI() trả về true mới chạy script chính
-if RunKeyUI() then
+if openKeyUI() then
 	-- Dán toàn bộ script chính của bạn vào đây
 end
