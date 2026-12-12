@@ -169,11 +169,12 @@ local writefile = writefile or function() end
 local setfpscap = setfpscap or function() end
 
 -- =========================================================================
--- AUTO RE-EXECUTE KHI HOP SERVER / REJOIN / CHUYỂN SEA (MULO KAITUN)
+-- AUTO RE-EXECUTE QUA SCRIPT KEY KHI HOP SERVER / REJOIN / CHUYỂN SEA
 -- =========================================================================
 do
   local env = (type(getgenv) == "function" and getgenv()) or _G
-  local DEFAULT_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MULOKAITUN"
+  local DEFAULT_KEY_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/Main%20MOLU"
+  local MAIN_SCRIPT_RAW_URL = "https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/MULOKAITUN"
 
   local function muloGetQueueTeleport()
     return (type(queue_on_teleport) == "function" and queue_on_teleport)
@@ -183,18 +184,23 @@ do
       or nil
   end
 
-  local function muloResolveScriptUrl()
-    local cfg = (type(env.Config) == "table" and env.Config) or (type(Config) == "table" and Config) or (type(_G.Config) == "table" and _G.Config) or {}
-    local raw = tostring(cfg.ScriptUrl or env.MuloScriptUrl or DEFAULT_RAW_URL or "")
+  local function muloResolveKeyScriptUrl()
+    local cfg = (type(env.Config) == "table" and env.Config)
+      or (type(Config) == "table" and Config)
+      or (type(_G.Config) == "table" and _G.Config)
+      or {}
+    local raw = tostring(env.MuloKeyScriptUrl or cfg.KeyScriptUrl or cfg.ScriptUrl or DEFAULT_KEY_RAW_URL or "")
     raw = raw:match("^%s*(.-)%s*$")
-    if raw == "" then
-      raw = DEFAULT_RAW_URL
+
+    -- Nếu đang trỏ thẳng về MULOKAITUN thì chuyển về script key để vẫn kiểm soát key khi hop
+    if raw == "" or raw == MAIN_SCRIPT_RAW_URL or raw:match("/MULOKAITUN$") then
+      raw = DEFAULT_KEY_RAW_URL
     end
     return raw
   end
 
   local function muloBuildReloadPayload()
-    local url = muloResolveScriptUrl()
+    local url = muloResolveKeyScriptUrl()
     if url ~= "" then
       return string.format([[
         if not game:IsLoaded() then game.Loaded:Wait() end
@@ -212,12 +218,10 @@ do
     end
 
     local localFiles = {
-      "MuloKaitun_Fixed_Full.lua.txt",
-      "MuloKaitun_Fixed_Full.lua",
-      "MuloKaitun_Full.lua",
-      "MuloKaitun.lua",
-      "MuloKaitun.txt",
-      "Mokoginhkaitun_MuloHub_MoloUI_3.txt"
+      "MuloKey.lua",
+      "MuloKey.txt",
+      "MuloHub_Key.lua",
+      "MuloHub_Key.txt",
     }
     if type(isfile) == "function" and type(readfile) == "function" then
       for _, fname in ipairs(localFiles) do
@@ -305,11 +309,14 @@ do
       end
     end)
 
-    -- Đảm bảo ScriptUrl mặc định luôn có sẵn nếu chưa cấu hình
+    -- Đảm bảo ScriptUrl / KeyScriptUrl mặc định luôn có sẵn nếu chưa cấu hình
     do
       local activeCfg = (type(env.Config) == "table" and env.Config) or (type(Config) == "table" and Config)
-      if type(activeCfg) == "table" and (not activeCfg.ScriptUrl or tostring(activeCfg.ScriptUrl):match("^%s*$")) then
-        activeCfg.ScriptUrl = DEFAULT_RAW_URL
+      if type(activeCfg) == "table" then
+        activeCfg.KeyScriptUrl = muloResolveKeyScriptUrl()
+        if not activeCfg.ScriptUrl or tostring(activeCfg.ScriptUrl):match("^%s*$") then
+          activeCfg.ScriptUrl = MAIN_SCRIPT_RAW_URL
+        end
       end
     end
 
