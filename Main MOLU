@@ -1,0 +1,189 @@
+--// MULO HUB - KEY SYSTEM UI & RUNNER
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+
+local HUB_NAME = "MULO hub"
+local SUCCESS_TEXT = "WELCOM MULO HUB"
+local VALID_KEYS = {
+	["MULO-VIP"] = true,
+	["MULO-2026"] = true,
+	["MULOHUB"] = true,
+}
+
+pcall(function()
+	game:GetService("StarterGui"):SetCore("SendNotification", {
+		Title = HUB_NAME,
+		Text = "Đang tải giao diện key " .. HUB_NAME .. "...",
+		Duration = 4,
+	})
+end)
+
+local function getUiParent()
+	local ok, gui = pcall(function()
+		return gethui and gethui() or CoreGui
+	end)
+	if ok and gui then
+		return gui
+	end
+	return Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Hàm chạy script chính của bạn sau khi nhập key đúng
+local function runMainScript()
+	-- Xóa UI key cũ nếu còn
+	local parent = getUiParent()
+	local oldGui = parent:FindFirstChild("MuloHubKeyUI")
+	if oldGui then
+		oldGui:Destroy()
+	end
+
+	-- Hiển thị chữ WELCOM MULO HUB
+	local welcomeGui = Instance.new("ScreenGui")
+	welcomeGui.Name = "MuloHubWelcomeUI"
+	welcomeGui.ResetOnSpawn = false
+	welcomeGui.Parent = parent
+
+	local banner = Instance.new("TextLabel")
+	banner.Size = UDim2.new(0, 360, 0, 64)
+	banner.Position = UDim2.new(0.5, -180, 0.14, 0)
+	banner.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+	banner.TextColor3 = Color3.fromRGB(80, 255, 160)
+	banner.Font = Enum.Font.GothamBlack
+	banner.TextSize = 24
+	banner.Text = SUCCESS_TEXT
+	banner.Parent = welcomeGui
+
+	local bannerCorner = Instance.new("UICorner")
+	bannerCorner.CornerRadius = UDim.new(0, 12)
+	bannerCorner.Parent = banner
+
+	local bannerStroke = Instance.new("UIStroke")
+	bannerStroke.Color = Color3.fromRGB(80, 255, 160)
+	bannerStroke.Thickness = 1.5
+	bannerStroke.Parent = banner
+
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = HUB_NAME,
+			Text = SUCCESS_TEXT,
+			Duration = 5,
+		})
+	end)
+
+	task.delay(2.5, function()
+		if welcomeGui and welcomeGui.Parent then
+			welcomeGui:Destroy()
+		end
+	end)
+
+	--==================================================--
+	-- DÁN CODE CHÍNH CỦA BẠN (TỪ mulomain.txt) VÀO ĐÂY --
+	--==================================================--
+	-- Ví dụ:
+	-- loadstring(game:HttpGet("LINK_RAW_SCRIPT_CUA_BAN"))()
+end
+
+local function createKeyUI()
+	local parent = getUiParent()
+	if parent:FindFirstChild("MuloHubKeyUI") then
+		parent.MuloHubKeyUI:Destroy()
+	end
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "MuloHubKeyUI"
+	screenGui.ResetOnSpawn = false
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screenGui.Parent = parent
+
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Size = UDim2.new(0, 340, 0, 200)
+	mainFrame.Position = UDim2.new(0.5, -170, 0.5, -100)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Active = true
+	mainFrame.Draggable = true
+	mainFrame.Parent = screenGui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 14)
+	corner.Parent = mainFrame
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(110, 120, 255)
+	stroke.Thickness = 1.5
+	stroke.Parent = mainFrame
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -24, 0, 36)
+	title.Position = UDim2.new(0, 12, 0, 10)
+	title.BackgroundTransparency = 1
+	title.Text = HUB_NAME .. " - KEY SYSTEM"
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 18
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Parent = mainFrame
+
+	local statusLabel = Instance.new("TextLabel")
+	statusLabel.Size = UDim2.new(1, -24, 0, 22)
+	statusLabel.Position = UDim2.new(0, 12, 0, 44)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Text = "Nhập key để mở khóa " .. HUB_NAME
+	statusLabel.TextColor3 = Color3.fromRGB(180, 185, 205)
+	statusLabel.Font = Enum.Font.Gotham
+	statusLabel.TextSize = 13
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.Parent = mainFrame
+
+	local textBox = Instance.new("TextBox")
+	textBox.Size = UDim2.new(1, -24, 0, 40)
+	textBox.Position = UDim2.new(0, 12, 0, 76)
+	textBox.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
+	textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	textBox.PlaceholderText = "Nhập key tại đây..."
+	textBox.PlaceholderColor3 = Color3.fromRGB(125, 130, 150)
+	textBox.Text = ""
+	textBox.ClearTextOnFocus = false
+	textBox.Font = Enum.Font.GothamMedium
+	textBox.TextSize = 14
+	textBox.Parent = mainFrame
+
+	local boxCorner = Instance.new("UICorner")
+	boxCorner.CornerRadius = UDim.new(0, 8)
+	boxCorner.Parent = textBox
+
+	local submitBtn = Instance.new("TextButton")
+	submitBtn.Size = UDim2.new(1, -24, 0, 42)
+	submitBtn.Position = UDim2.new(0, 12, 0, 132)
+	submitBtn.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+	submitBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	submitBtn.Text = "XÁC NHẬN KEY"
+	submitBtn.Font = Enum.Font.GothamBold
+	submitBtn.TextSize = 14
+	submitBtn.Parent = mainFrame
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 8)
+	btnCorner.Parent = submitBtn
+
+	submitBtn.MouseButton1Click:Connect(function()
+		local entered = tostring(textBox.Text):gsub("^%s*(.-)%s*$", "%1")
+		if VALID_KEYS[entered] then
+			statusLabel.TextColor3 = Color3.fromRGB(80, 255, 160)
+			statusLabel.Text = SUCCESS_TEXT
+			submitBtn.BackgroundColor3 = Color3.fromRGB(45, 180, 110)
+			submitBtn.Text = SUCCESS_TEXT
+			task.wait(0.6)
+			runMainScript()
+		else
+			statusLabel.TextColor3 = Color3.fromRGB(255, 95, 95)
+			statusLabel.Text = "Key không đúng! Thử lại nhé."
+			TweenService:Create(mainFrame, TweenInfo.new(0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 3, true), {
+				Position = UDim2.new(0.5, -162, 0.5, -100)
+			}):Play()
+		end
+	end)
+end
+
+createKeyUI()
