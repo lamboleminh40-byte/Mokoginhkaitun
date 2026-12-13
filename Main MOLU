@@ -7093,8 +7093,9 @@ end
 if _G.HopDelay <= tick() - _G.HopTimer then
 _G.HopTimer = tick()
 
-if syn and syn.queue_on_teleport then
-syn.queue_on_teleport("loadstring(game:HttpGet('https://raw.githubusercontent.com/bloxfruitsnokey/Redz/refs/heads/main/Chest'))()")
+local execQueue = (syn and syn.queue_on_teleport) or queue_on_teleport or queueonteleport
+if execQueue then
+execQueue("loadstring(game:HttpGet('https://raw.githubusercontent.com/lamboleminh40-byte/Mokoginhkaitun/refs/heads/main/mulomain_MULO_HUB.txt'))()")
 end
 
 game:GetService("TeleportService"):Teleport(game.PlaceId, game.Players.LocalPlayer)
