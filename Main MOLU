@@ -2280,7 +2280,7 @@ end
 local lib = {}
 do
 	local HUB_NAME = "MULO HUB  •  Noel Edition"
-	local OPEN_IMAGE = "rbxassetid://5009915795"
+	local OPEN_IMAGE = "rbxassetid://125319091930283"
 	local NOEL_EFFECTS_ENABLED = true
 
 	local Players = game:GetService("Players")
@@ -2768,7 +2768,7 @@ end
 local v237 = lib:CreateWindow({
 	Title = "MULO HUB  •  Noel Edition",
 	Subtitle = "Blox Fruits Noel Script",
-	Image = "rbxassetid://5009915795"
+	Image = "rbxassetid://125319091930283"
 })
 local t15 = {
 	Info = v237:AddTab("Info And Status"),
@@ -31958,6 +31958,6 @@ end
 lib:Notify({
 Title = "MULO HUB  •  Noel Edition",
 Description = "MULO HUB  •  Noel Edition loaded!",
-Icon = "rbxassetid://5009915795",
+Icon = "rbxassetid://125319091930283",
 Duration = 5
 })
