@@ -24,9 +24,9 @@ end
 
 ply = game.Players
 plr = ply.LocalPlayer
-Root = plr.Character.HumanoidRootPart
+Root = (plr.Character or plr.CharacterAdded:Wait()):WaitForChild("HumanoidRootPart")
 replicated = game:GetService("ReplicatedStorage")
-Lv = game.Players.LocalPlayer.Data.Level.Value
+Lv = (plr:FindFirstChild("Data") and plr.Data:FindFirstChild("Level") and plr.Data.Level.Value) or 1
 TeleportService = game:GetService("TeleportService")
 TW = game:GetService("TweenService")
 Lighting = game:GetService("Lighting")
@@ -36,7 +36,7 @@ vim2 = game:GetService("VirtualUser")
 TeamSelf = plr.Team
 RunSer = game:GetService("RunService")
 Stats = game:GetService("Stats")
-Energy = plr.Character.Energy.Value
+Energy = (plr.Character and plr.Character:FindFirstChild("Energy") and plr.Character.Energy.Value) or 100
 BringConnections = {}
 BossList = {}
 MaterialList = {}
@@ -255,7 +255,7 @@ end
 end
 
 t9.Pos = function(p4, p5)
-return (Root.Position - mode.Position).Magnitude <= p5
+local mPos = (typeof(mode) == "Instance" and mode:IsA("BasePart") and mode.Position) or (typeof(mode) == "Vector3" and mode) or Root.Position; return (Root.Position - mPos).Magnitude <= p5
 end
 t9.Dist = function(p6, p7)
 return (Root.Position - p6:FindFirstChild("HumanoidRootPart").Position).Magnitude <= p7
@@ -2703,6 +2703,7 @@ do
 				Theme = "Dark",
 			})
 		end
+		pcall(setupNoelEffects)
 
 		pcall(function()
 			window:EditOpenButton({
@@ -10311,7 +10312,7 @@ Text = "Auto Canvendish Sword",
 Default = false,
 Callback = function(p199)
 _G.Auto_Cavender = p199
-ender = v
+-- ender = v
 end
 })
 end
@@ -10965,7 +10966,7 @@ end
 until _G.Bartilo_Quest == false or not v920.Parent or v920.Humanoid.Health <= 0 or Quest.Visible == false or not v920:FindFirstChild("HumanoidRootPart")
 end
 else
-_tp(CFrame.nee(970.369446, 142.653198, 1217.3667, 0.162079468, -4.85452638e-08, -0.986777723, 1.03357589e-08, 1, -4.74980872e-08, 0.986777723, -2.50063148e-09, 0.162079468))
+_tp(CFrame.new(970.369446, 142.653198, 1217.3667, 0.162079468, -4.85452638e-08, -0.986777723, 1.03357589e-08, 1, -4.74980872e-08, 0.986777723, -2.50063148e-09, 0.162079468))
 end
 else
 while true do
@@ -11602,11 +11603,11 @@ if World2 then
 if GetConnectionEnemies("Darkbeard") then
 while true do
 task.wait()
-t9.Kill(black, _G.Snaguine)
+t9.Kill(Darkbeard, _G.Snaguine)
 
 if _G.Snaguine then
 break
-elseif black.Humanoid.Health <= 0 or not black.Parent then
+elseif not Darkbeard or not Darkbeard:FindFirstChild("Humanoid") or Darkbeard.Humanoid.Health <= 0 or not Darkbeard.Parent then
 break
 end
 end
@@ -11761,7 +11762,7 @@ pcall(function()
 if _G.AutoMysticIsland then
 for _, child in pairs(game:GetService("Workspace")._WorldOrigin.Locations:GetChildren()) do
 if child.Name == "Mirage Island" then
-topos(child.CFrame * CFrame.new(0, 333, 0))
+_tp(child.CFrame * CFrame.new(0, 333, 0))
 end
 end
 end
@@ -12069,9 +12070,9 @@ while task.wait(0.1) do
 if LookMV3 then
 MoveCamtoMoon()
 replicated.Remotes.CommE:FireServer("ActivateAbility")
-UIS:SendKeyEvent(true, "T", true, game)
+game:GetService("UserInputService"):SendKeyEvent(true, "T", true, game)
 wait(0.5)
-UIS:SendKeyEvent(false, "T", true, game)
+game:GetService("UserInputService"):SendKeyEvent(false, "T", true, game)
 end
 end
 end)
