@@ -58,13 +58,46 @@ ClickState = 0
 Num_self = 25
 
 do
-local Loading
-
-repeat
-Loading = plr.PlayerGui:WaitForChild("Main"):WaitForChild("Loading") and game:IsLoaded()
-wait()
-until Loading
+if not game:IsLoaded() then
+	game.Loaded:Wait()
 end
+pcall(function()
+	local playerGui = plr:FindFirstChild("PlayerGui") or plr:WaitForChild("PlayerGui", 10)
+	local mainGui = playerGui and (playerGui:FindFirstChild("Main") or playerGui:WaitForChild("Main", 10))
+	local loadingGui = mainGui and mainGui:FindFirstChild("Loading")
+	local tries = 0
+	while loadingGui and loadingGui.Visible and tries < 150 do
+		tries += 1
+		task.wait(0.1)
+		loadingGui = mainGui and mainGui:FindFirstChild("Loading")
+	end
+end)
+end
+Pos = Pos or CFrame.new(0, 10, 0)
+MPos = MPos or CFrame.new(0, 10, 0)
+
+if not UpdateIslandMirageESP then
+	function UpdateIslandMirageESP()
+		pcall(function()
+			local wo = workspace:FindFirstChild("_WorldOrigin")
+			local locs = wo and wo:FindFirstChild("Locations")
+			local mirage = locs and locs:FindFirstChild("Mirage Island")
+			if mirage and MirageIslandESP then
+				if not mirage:FindFirstChild("MuloMirageESP") then
+					local hl = Instance.new("Highlight")
+					hl.Name = "MuloMirageESP"
+					hl.FillColor = Color3.fromRGB(0, 220, 255)
+					hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+					hl.Parent = mirage
+				end
+			elseif mirage then
+				local old = mirage:FindFirstChild("MuloMirageESP")
+				if old then old:Destroy() end
+			end
+		end)
+	end
+end
+
 
 World1 = game.PlaceId == 2753915549 or game.PlaceId == 85211729168715
 World2 = game.PlaceId == 4442272183 or game.PlaceId == 79091703265657
@@ -255,7 +288,9 @@ end
 end
 
 t9.Pos = function(p4, p5)
-local mPos = (typeof(mode) == "Instance" and mode:IsA("BasePart") and mode.Position) or (typeof(mode) == "Vector3" and mode) or Root.Position; return (Root.Position - mPos).Magnitude <= p5
+local radius = tonumber(p5) or 10
+local mPos = (typeof(p4) == "Instance" and p4:IsA("BasePart") and p4.Position) or (typeof(p4) == "Vector3" and p4) or Root.Position
+return (Root.Position - mPos).Magnitude <= radius
 end
 t9.Dist = function(p6, p7)
 return (Root.Position - p6:FindFirstChild("HumanoidRootPart").Position).Magnitude <= p7
@@ -10170,7 +10205,7 @@ t9.Kill(Darkbeard, _G.Auto_Def_DarkCoat)
 
 if _G.Auto_Def_DarkCoat == false then
 break
-elseif not Darkbeard.Parent or Darkbeard.Humanoid.Helath <= 0 then
+elseif not Darkbeard.Parent or Darkbeard.Humanoid.Health <= 0 then
 break
 end
 end
@@ -10630,7 +10665,7 @@ _tp(cFrame)
 end
 end
 elseif plr.PlayerGui.Main.Quest.Visible == true and string.find(plr.PlayerGui.Main.Quest.Container.QuestTitle.Title.Text, "Beautiful Pirate") then
-local v901 = GetConnectionEnemies("Captain Elephant")
+local v901 = GetConnectionEnemies("Beautiful Pirate")
 
 if v901 then
 while true do
