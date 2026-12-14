@@ -58,46 +58,13 @@ ClickState = 0
 Num_self = 25
 
 do
-if not game:IsLoaded() then
-	game.Loaded:Wait()
-end
-pcall(function()
-	local playerGui = plr:FindFirstChild("PlayerGui") or plr:WaitForChild("PlayerGui", 10)
-	local mainGui = playerGui and (playerGui:FindFirstChild("Main") or playerGui:WaitForChild("Main", 10))
-	local loadingGui = mainGui and mainGui:FindFirstChild("Loading")
-	local tries = 0
-	while loadingGui and loadingGui.Visible and tries < 150 do
-		tries += 1
-		task.wait(0.1)
-		loadingGui = mainGui and mainGui:FindFirstChild("Loading")
-	end
-end)
-end
-Pos = Pos or CFrame.new(0, 10, 0)
-MPos = MPos or CFrame.new(0, 10, 0)
+local Loading
 
-if not UpdateIslandMirageESP then
-	function UpdateIslandMirageESP()
-		pcall(function()
-			local wo = workspace:FindFirstChild("_WorldOrigin")
-			local locs = wo and wo:FindFirstChild("Locations")
-			local mirage = locs and locs:FindFirstChild("Mirage Island")
-			if mirage and MirageIslandESP then
-				if not mirage:FindFirstChild("MuloMirageESP") then
-					local hl = Instance.new("Highlight")
-					hl.Name = "MuloMirageESP"
-					hl.FillColor = Color3.fromRGB(0, 220, 255)
-					hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-					hl.Parent = mirage
-				end
-			elseif mirage then
-				local old = mirage:FindFirstChild("MuloMirageESP")
-				if old then old:Destroy() end
-			end
-		end)
-	end
+repeat
+Loading = plr.PlayerGui:WaitForChild("Main"):WaitForChild("Loading") and game:IsLoaded()
+wait()
+until Loading
 end
-
 
 World1 = game.PlaceId == 2753915549 or game.PlaceId == 85211729168715
 World2 = game.PlaceId == 4442272183 or game.PlaceId == 79091703265657
@@ -288,9 +255,7 @@ end
 end
 
 t9.Pos = function(p4, p5)
-local radius = tonumber(p5) or 10
-local mPos = (typeof(p4) == "Instance" and p4:IsA("BasePart") and p4.Position) or (typeof(p4) == "Vector3" and p4) or Root.Position
-return (Root.Position - mPos).Magnitude <= radius
+local mPos = (typeof(mode) == "Instance" and mode:IsA("BasePart") and mode.Position) or (typeof(mode) == "Vector3" and mode) or Root.Position; return (Root.Position - mPos).Magnitude <= p5
 end
 t9.Dist = function(p6, p7)
 return (Root.Position - p6:FindFirstChild("HumanoidRootPart").Position).Magnitude <= p7
@@ -1607,177 +1572,166 @@ ReplicatedStorage.Remotes.CommF_:InvokeServer("RaceV4Progress", "TeleportBack")
 end
 end
 requestentrance = function(p52)
-	local Position = p52
-	if typeof(p52) == "CFrame" then
-		Position = p52.Position
-	elseif typeof(p52) == "Instance" and p52:IsA("BasePart") then
-		Position = p52.Position
-	end
-	if typeof(Position) ~= "Vector3" then
-		return
-	end
+local Position = p52
 
-	local TemplePos = Vector3.new(28286, 14897, 103)
-	local char = plr and plr.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-
-	if hrp and (Position - TemplePos).Magnitude < 2500 and (hrp.Position - TemplePos).Magnitude > 1500 then
-		pcall(function()
-			if _G.TweenCache then
-				_G.TweenCache:Cancel()
-			end
-		end)
-		pcall(function()
-			ReplicatedStorage.Remotes.CommF_:InvokeServer("requestEntrance", TemplePos)
-		end)
-		local startT = tick()
-		repeat
-			task.wait(0.1)
-			char = plr and plr.Character
-			hrp = char and char:FindFirstChild("HumanoidRootPart")
-		until not hrp or (hrp.Position - TemplePos).Magnitude <= 1500 or (tick() - startT) > 4
-		task.wait(0.25)
-		return
-	end
-
-	local t12
-	if sea1 then
-		t12 = {
-			Sky3 = Vector3.new(-7894, 5547, -380),
-			Sky3Exit = Vector3.new(-4607, 874, -1667),
-			UnderWater = Vector3.new(61163, 11, 1819),
-			["Underwater City"] = Vector3.new(61165.19140625, 0.18704631924629211, 1897.379150390625),
-			["Pirate Village"] = Vector3.new(-1242.4625244140625, 4.7870597839355469, 3901.282958984375),
-			UnderwaterExit = Vector3.new(4050, -1, -1814)
-		}
-	elseif sea2 then
-		t12 = {
-			["Swan Mansion"] = Vector3.new(-390, 332, 673),
-			["Swan Room"] = Vector3.new(2285, 15, 905),
-			["Cursed Ship"] = Vector3.new(923, 126, 32852),
-			["Zombie Island"] = Vector3.new(-6509, 83, -133)
-		}
-	else
-		t12 = {
-			["Hydra Island"] = Vector3.new(5657.88623046875, 1013.0790405273438, -335.4996337890625),
-			Mansion = Vector3.new(-12462, 375, -7552),
-			Castle = Vector3.new(-5036, 315, -3179),
-			["Temple of Time"] = Vector3.new(28286, 14897, 103),
-			["Greate Tree"] = Vector3.new(3024.1709, 2280.69434, -7325.12793)
-		}
-	end
-
-	local v194
-	local huge = math.huge
-	for _, v1 in pairs(t12) do
-		local Magnitude = typeof(v1) == "Vector3" and (v1 - Position).Magnitude or (v1.Position - Position).Magnitude
-		if Magnitude < huge then
-			huge = Magnitude
-			v194 = v1
-		end
-	end
-
-	if v194 and huge and huge < getdis(Position) then
-		pcall(function()
-			if _G.TweenCache then
-				_G.TweenCache:Cancel()
-			end
-		end)
-		local ok = not (typeof(v194) == "Vector3" and v194.X == 3024.1709 and v194.Y == 2280.69434 and v194.Z == -7325.12793)
-		if not ok then
-			ok = not (ReplicatedStorage.Remotes.CommF_:InvokeServer("RaceV4Progress", "Check") >= 2)
-		end
-		if ok then
-			if huge < getdis(Position) then
-				ReplicatedStorage.Remotes.CommF_:InvokeServer("requestEntrance", typeof(v194) == "Vector3" and v194 or v194.Position)
-				task.wait(0.8)
-			end
-		else
-			totopofgreattree()
-			task.wait(0.8)
-		end
-	end
+if typeof(p52) == "CFrame" then
+Position = p52.Position
 end
 
+local t12
+
+if sea1 then
+t12 = {
+Sky3 = Vector3.new(-7894, 5547, -380),
+Sky3Exit = Vector3.new(-4607, 874, -1667),
+UnderWater = Vector3.new(61163, 11, 1819),
+["Underwater City"] = Vector3.new(61165.19140625, 0.18704631924629211, 1897.379150390625),
+["Pirate Village"] = Vector3.new(-1242.4625244140625, 4.7870597839355469, 3901.282958984375),
+UnderwaterExit = Vector3.new(4050, -1, -1814)
+}
+elseif sea2 then
+t12 = {
+["Swan Mansion"] = Vector3.new(-390, 332, 673),
+["Swan Room"] = Vector3.new(2285, 15, 905),
+["Cursed Ship"] = Vector3.new(923, 126, 32852),
+["Zombie Island"] = Vector3.new(-6509, 83, -133)
+}
+else
+t12 = {
+["Hydra Island"] = Vector3.new(5657.88623046875, 1013.0790405273438, -335.4996337890625),
+Mansion = Vector3.new(-12462, 375, -7552),
+Castle = Vector3.new(-5036, 315, -3179),
+["Temple of Time"] = Vector3.new(28286, 14897, 103),
+["Greate Tree"] = Vector3.new(3024.1709, 2280.69434, -7325.12793)
+}
+
+if not checkinventory("Valkyrie Helm") then
+return
+end
+end
+
+local v194
+local huge = math.huge
+
+for _, v1 in pairs(t12) do
+local Magnitude = typeof(v1) == "Vector3" and (v1 - Position).Magnitude or (v1.Position - Position).Magnitude
+
+if Magnitude < huge then
+huge = Magnitude
+v194 = v1
+end
+end
+
+if v194 and huge and huge < getdis(p52) then
+pcall(function()
+if _G.TweenCache then
+_G.TweenCache:Cancel()
+end
+end)
+
+local ok = not (typeof(v194) == "Vector3" and v194.X == 3024.1709 and v194.Y == 2280.69434 and v194.Z == -7325.12793)
+
+if not ok then
+ok = not (ReplicatedStorage.Remotes.CommF_:InvokeServer("RaceV4Progress", "Check") >= 2)
+end
+
+if ok then
+if huge < getdis(p52) then
+ReplicatedStorage.Remotes.CommF_:InvokeServer("requestEntrance", typeof(v194) == "Vector3" and v194 or v194.Position)
+wait(1)
+end
+else
+totopofgreattree()
+wait(1)
+end
+end
+end
 _tp = function(p53)
-	local cFrame3
-	if typeof(p53) == "Vector3" then
-		cFrame3 = CFrame.new(p53)
-	elseif typeof(p53) == "CFrame" then
-		cFrame3 = p53
-	else
-		cFrame3 = p53 and p53.CFrame
-	end
-	if not cFrame3 then
-		return
-	end
-	if not plr.Character or not plr.Character:FindFirstChild("HumanoidRootPart") then
-		return
-	end
+local cFrame3
 
-	local HumanoidRootPart = plr.Character.HumanoidRootPart
-	getgenv().OnFarm = false
+if typeof(p53) == "Vector3" then
+cFrame3 = CFrame.new(p53)
+elseif typeof(p53) == "CFrame" then
+cFrame3 = p53
+else
+cFrame3 = p53 and p53.CFrame
+end
 
-	pcall(function()
-		requestentrance(cFrame3)
-	end)
+if not cFrame3 then
+return
+end
 
-	pcall(function()
-		if CanBypassTeleport(cFrame3) then
-			BypassTP(cFrame3)
-			task.wait(0.5)
-		end
-	end)
+if not plr.Character or not plr.Character:FindFirstChild("HumanoidRootPart") then
+return
+end
 
-	if sea3 then
-		if getdis(cFrame3.Position, cFrame.Position) < 2000 then
-			local HumanoidRootPart2 = plr.Character.HumanoidRootPart
-			if math.abs(cFrame.Position.Y - HumanoidRootPart2.CFrame.Y) > 1000 then
-				repeat
-					task.wait()
-					old_tp(cFrame2)
-					if getdis(cFrame2) < 10 then
-						local Net = ReplicatedStorage.Modules.Net
-						Net["RF/SubmarineWorkerSpeak"]:InvokeServer("AskKilledTikiBoss")
-						task.wait(0.5)
-						Net["RF/SubmarineWorkerSpeak"]:InvokeServer("TravelToSubmergedIsland")
-					end
-				until getdis(cFrame3.Position) < 2000
-				task.wait(0.6)
-				pcall(function()
-					if HumanoidRootPart2:FindFirstChild("BodyClip") then
-						HumanoidRootPart2.BodyClip:Destroy()
-					end
-				end)
-			end
-		end
-	end
+local HumanoidRootPart = plr.Character.HumanoidRootPart
 
-	local Magnitude = (cFrame3.Position - HumanoidRootPart.Position).Magnitude
-	local tweenInfo = TweenInfo.new(Magnitude / (Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or getgenv().TweenSpeedFar or 150), Enum.EasingStyle.Linear)
-	local tween = game:GetService("TweenService"):Create(Part, tweenInfo, {
-		CFrame = CFrame.new(cFrame3.Position)
-	})
-	_G.TweenCache = tween
+getgenv().OnFarm = false
+pcall(function()
+if CanBypassTeleport(cFrame3) then
+BypassTP(cFrame3)
+task.wait(0.5)
+end
+end)
+pcall(function()
+requestentrance(p53)
+end)
 
-	if plr.Character.Humanoid.Sit == true then
-		Part.CFrame = CFrame.new(Part.Position.X, cFrame3.Y, Part.Position.Z)
-	end
+if sea3 then
+if getdis(cFrame3.Position, cFrame.Position) < 2000 then
+local HumanoidRootPart2 = plr.Character.HumanoidRootPart
 
-	tween:Play()
-	task.spawn(function()
-		while tween.PlaybackState == Enum.PlaybackState.Playing do
-			if shouldTween then
-				task.wait(0.1)
-			else
-				tween:Cancel()
-				break
-			end
-		end
-		getgenv().OnFarm = true
-	end)
+if math.abs(cFrame.Position.Y - HumanoidRootPart2.CFrame.Y) > 1000 then
+repeat
+task.wait()
+old_tp(cFrame2)
 
-	return tween
+if getdis(cFrame2) < 10 then
+local Net = ReplicatedStorage.Modules.Net
+
+Net["RF/SubmarineWorkerSpeak"]:InvokeServer("AskKilledTikiBoss")
+task.wait(0.5)
+Net["RF/SubmarineWorkerSpeak"]:InvokeServer("TravelToSubmergedIsland")
+end
+until getdis(cFrame3.Position) < 2000
+
+task.wait(0.6)
+pcall(function()
+if HumanoidRootPart2:FindFirstChild("BodyClip") then
+HumanoidRootPart2.BodyClip:Destroy()
+end
+end)
+end
+end
+end
+
+local Magnitude = (cFrame3.Position - HumanoidRootPart.Position).Magnitude
+local tweenInfo = TweenInfo.new(Magnitude / (Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or getgenv().TweenSpeedFar or 150), Enum.EasingStyle.Linear)
+local tween = game:GetService("TweenService"):Create(Part, tweenInfo, {
+CFrame = CFrame.new(cFrame3.Position)
+})
+
+if plr.Character.Humanoid.Sit == true then
+Part.CFrame = CFrame.new(Part.Position.X, cFrame3.Y, Part.Position.Z)
+end
+
+tween:Play()
+task.spawn(function()
+while tween.PlaybackState == Enum.PlaybackState.Playing do
+if shouldTween then
+task.wait(0.1)
+else
+tween:Cancel()
+
+break
+end
+end
+
+getgenv().OnFarm = true
+end)
+
+return tween
 end
 end
 
@@ -7250,50 +7204,27 @@ end)
 end
 
 do
-do
-	RaceV4Aura = GRP_Settings_Settings_Configure:AddToggle("Auto_Turn_on_Race_V4", {
-		Text = "Auto Turn on Race V4",
-		Default = false,
-		Callback = function(p141)
-			_G.RaceClickAutov4 = p141
-		end
-	})
+RaceV4Aura = GRP_Settings_Settings_Configure:AddToggle("Auto_Turn_on_Race_V4", {
+Text = "Auto Turn on Race V4",
+Default = false,
+Callback = function(p141)
+_G.RaceClickAutov4 = p141
 end
-
-local _lastRaceV4Act = 0
-local function _ActivateRaceV4Now()
-	if (tick() - _lastRaceV4Act) < 0.5 then return end
-	local char = plr and plr.Character
-	if not char then return end
-	local energy = char:FindFirstChild("RaceEnergy")
-	local transformed = char:FindFirstChild("RaceTransformed")
-	if energy and tonumber(energy.Value) and energy.Value >= 1 and (not transformed or transformed.Value == false) then
-		_lastRaceV4Act = tick()
-		pcall(function()
-			local commE = (replicated and replicated.Remotes and replicated.Remotes:FindFirstChild("CommE")) or game:GetService("ReplicatedStorage").Remotes.CommE
-			commE:FireServer("ActivateAbility")
-		end)
-		pcall(function()
-			local uis = game:GetService("UserInputService")
-			if vim1 and vim1.SendKeyEvent then
-				vim1:SendKeyEvent(true, Enum.KeyCode.Y, false, game)
-				task.wait(0.05)
-				vim1:SendKeyEvent(false, Enum.KeyCode.Y, false, game)
-			elseif uis then
-				uis.InputBegan:Fire({ KeyCode = Enum.KeyCode.Y, UserInputType = Enum.UserInputType.Keyboard }, false)
-			end
-		end)
-	end
+})
 end
 
 spawn(function()
-	while task.wait(0.15) do
-		pcall(function()
-			if _G.RaceClickAutov4 or _G.AcientOne then
-				_ActivateRaceV4Now()
-			end
-		end)
-	end
+while wait(0.2) do
+pcall(function()
+if _G.RaceClickAutov4 then
+if plr.Character:FindFirstChild("RaceEnergy") then
+if plr.Character:FindFirstChild("RaceEnergy").Value == 1 then
+Useskills("nil", "Y")
+end
+end
+end
+end)
+end
 end)
 RandomAround = GRP_Settings_Settings_Configure:AddToggle("Auto_Turn_on_Spin__xyz", {
 Text = "Auto Turn on Spin  xyz",
@@ -10205,7 +10136,7 @@ t9.Kill(Darkbeard, _G.Auto_Def_DarkCoat)
 
 if _G.Auto_Def_DarkCoat == false then
 break
-elseif not Darkbeard.Parent or Darkbeard.Humanoid.Health <= 0 then
+elseif not Darkbeard.Parent or Darkbeard.Humanoid.Helath <= 0 then
 break
 end
 end
@@ -10665,7 +10596,7 @@ _tp(cFrame)
 end
 end
 elseif plr.PlayerGui.Main.Quest.Visible == true and string.find(plr.PlayerGui.Main.Quest.Container.QuestTitle.Title.Text, "Beautiful Pirate") then
-local v901 = GetConnectionEnemies("Beautiful Pirate")
+local v901 = GetConnectionEnemies("Captain Elephant")
 
 if v901 then
 while true do
@@ -12536,108 +12467,369 @@ end
 end
 end)
 
-_G.AutoBuyGearV4 = (_G.AutoBuyGearV4 == nil) and false or _G.AutoBuyGearV4
-
-local function _BuyRaceGearRemote()
-	pcall(function()
-		local TemplePos = Vector3.new(28286, 14897, 103)
-		local hrp = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-		if hrp and (hrp.Position - TemplePos).Magnitude > 1500 then
-			ReplicatedStorage.Remotes.CommF_:InvokeServer("requestEntrance", TemplePos)
-			task.wait(0.4)
-		end
-		pcall(function()
-			ReplicatedStorage.Remotes.CommF_:InvokeServer("UpgradeRace", "Buy")
-		end)
-		pcall(function()
-			ReplicatedStorage.Remotes.CommF_:InvokeServer("RaceV4Progress", "Buy")
-		end)
-	end)
+do
+Train = GRP_Race_Trials_Quest_V4:AddToggle("Auto_Train_V4", {
+Text = "Auto Train V4",
+Default = false,
+Callback = function(p233)
+_G.AcientOne = p233
+end
+})
 end
 
 do
-	Train = GRP_Race_Trials_Quest_V4:AddToggle("Auto_Train_V4", {
-		Text = "Auto Train V4",
-		Default = false,
-		Callback = function(p233)
-			_G.AcientOne = p233
-		end
-	})
-end
-
-do
-	GRP_Race_Trials_Quest_V4:AddToggle("Auto_Buy_Gear_Remote_10s", {
-		Text = "Auto Buy Gear (Every 10s)",
-		Default = false,
-		Callback = function(v)
-			_G.AutoBuyGearV4 = v
-		end
-	})
-	GRP_Race_Trials_Quest_V4:AddButton({
-		Text = "Buy Race Gear Now (Remote)",
-		Func = function()
-			_BuyRaceGearRemote()
-		end
-	})
-end
-
--- Moi 10 giay thu mua Gear tu xa mot lan khi bat toggle
 spawn(function()
-	while task.wait(10) do
-		if _G.AutoBuyGearV4 then
-			_BuyRaceGearRemote()
-		end
-	end
-end)
+while wait(Sec) do
+pcall(function()
+if _G.AcientOne then
+local t38 = {
+"Reborn Skeleton",
+"Living Zombie",
+"Demonic Soul",
+"Posessed Mummy"
+}
+local v990 = #t38
+local n6 = 1
+local v992 = v990 + 0
+local v993 = 1 - n6
+local exitTo
 
--- Auto Train V4: train lien tuc cho den khi tat toggle _G.AcientOne
-do
-	spawn(function()
-		while wait(Sec) do
-			pcall(function()
-				if _G.AcientOne then
-					local t38 = {
-						"Reborn Skeleton",
-						"Living Zombie",
-						"Demonic Soul",
-						"Posessed Mummy"
-					}
-					local char = plr and plr.Character
-					local energyObj = char and char:FindFirstChild("RaceEnergy")
-					local tfObj = char and char:FindFirstChild("RaceTransformed")
+for i = 1, v990 do
+if plr.Character:FindFirstChild("RaceEnergy").Value ~= 1 then
+if plr.Character:FindFirstChild("RaceTransformed").Value == false then
+local v996 = GetConnectionEnemies(t38)
 
-					if energyObj and tonumber(energyObj.Value) and energyObj.Value >= 1 and (not tfObj or tfObj.Value == false) then
-						_ActivateRaceV4Now()
-						task.wait(0.2)
-					end
+if not v996 then
+_tp(CFrame.new(-9495.6806640625, 453.58624267578125, 5977.3486328125))
 
-					local v996 = GetConnectionEnemies(t38)
-					if not v996 then
-						_tp(CFrame.new(-9495.6806640625, 453.58624267578125, 5977.3486328125))
-						continue
-					end
-
-					while true do
-						wait()
-						if _G.AcientOne == false then
-							break
-						end
-						local cNow = plr and plr.Character
-						local eNow = cNow and cNow:FindFirstChild("RaceEnergy")
-						local tNow = cNow and cNow:FindFirstChild("RaceTransformed")
-						if eNow and tonumber(eNow.Value) and eNow.Value >= 1 and (not tNow or tNow.Value == false) then
-							_ActivateRaceV4Now()
-						end
-						t9.Kill(v996, _G.AcientOne)
-						if not v996.Parent or not v996:FindFirstChild("Humanoid") or v996.Humanoid.Health <= 0 then
-							break
-						end
-					end
-				end
-			end)
-		end
-	end)
+continue
 end
+
+while true do
+wait()
+t9.Kill(v996, _G.AcientOne)
+
+if _G.AcientOne == false then
+break
+elseif v996.Humanoid.Health <= 0 or not v996.Parent then
+break
+end
+end
+end
+
+continue
+end
+
+repeat
+vim1:SendKeyEvent(true, "Y", true, game)
+replicated.Remotes.CommF_:InvokeServer("UpgradeRace", "Buy")
+vim1:SendKeyEvent(false, "Y", true, game)
+_tp(CFrame.new(-8987.041015625, 215.862060546875, 5886.71044921875))
+exitTo = nil
+
+local exitTo2
+local Character, Character2, v1000
+
+while true do
+v993 += n6
+
+if not (n6 <= 0) then
+exitTo2 = 1
+
+break
+end
+
+if not (v993 >= v992) then
+break
+end
+
+Character = plr.Character
+
+if Character:FindFirstChild("RaceEnergy").Value == 1 then
+exitTo2 = 2
+
+break
+end
+
+Character2 = plr.Character
+
+if Character2:FindFirstChild("RaceTransformed").Value ~= false then
+continue
+end
+
+v1000 = GetConnectionEnemies(t38)
+
+if not v1000 then
+exitTo2 = 3
+
+break
+end
+
+while true do
+wait()
+t9.Kill(v1000, _G.AcientOne)
+
+if _G.AcientOne == false then
+break
+elseif v1000.Humanoid.Health <= 0 or not v1000.Parent then
+break
+end
+end
+end
+
+if exitTo2 == 1 then
+if v993 <= v992 then
+while true do
+Character = plr.Character
+
+if Character:FindFirstChild("RaceEnergy").Value == 1 then
+exitTo = 1
+
+break
+end
+
+Character2 = plr.Character
+
+if Character2:FindFirstChild("RaceTransformed").Value == false then
+v1000 = GetConnectionEnemies(t38)
+
+if not v1000 then
+exitTo = 2
+
+break
+end
+
+local exitTo3
+
+while true do
+wait()
+t9.Kill(v1000, _G.AcientOne)
+
+if _G.AcientOne == false then
+break
+elseif v1000.Humanoid.Health <= 0 or not v1000.Parent then
+exitTo3 = 1
+
+break
+end
+end
+
+if exitTo3 == 1 then
+local exitTo4
+
+while true do
+v993 += n6
+
+if not (n6 <= 0) then
+exitTo4 = 1
+
+break
+end
+
+if not (v993 >= v992) then
+break
+end
+
+Character = plr.Character
+
+if Character:FindFirstChild("RaceEnergy").Value == 1 then
+exitTo4 = 2
+
+break
+end
+
+Character2 = plr.Character
+
+if Character2:FindFirstChild("RaceTransformed").Value ~= false then
+continue
+end
+
+v1000 = GetConnectionEnemies(t38)
+
+if not v1000 then
+exitTo4 = 3
+
+break
+end
+
+while true do
+wait()
+t9.Kill(v1000, _G.AcientOne)
+
+if _G.AcientOne == false then
+break
+elseif v1000.Humanoid.Health <= 0 or not v1000.Parent then
+break
+end
+end
+end
+
+if exitTo4 == 1 then
+if v993 <= v992 then
+continue
+end
+else
+if exitTo4 == 2 then
+exitTo = 1
+elseif exitTo4 == 3 then
+exitTo = 2
+end
+
+break
+end
+else
+local exitTo5
+
+while true do
+v993 += n6
+
+if not (n6 <= 0) then
+exitTo5 = 1
+
+break
+end
+
+if not (v993 >= v992) then
+break
+end
+
+Character = plr.Character
+
+if Character:FindFirstChild("RaceEnergy").Value == 1 then
+exitTo5 = 2
+
+break
+end
+
+Character2 = plr.Character
+
+if Character2:FindFirstChild("RaceTransformed").Value ~= false then
+continue
+end
+
+v1000 = GetConnectionEnemies(t38)
+
+if not v1000 then
+exitTo5 = 3
+
+break
+end
+
+while true do
+wait()
+t9.Kill(v1000, _G.AcientOne)
+
+if _G.AcientOne == false then
+break
+elseif v1000.Humanoid.Health <= 0 or not v1000.Parent then
+break
+end
+end
+end
+
+if exitTo5 == 1 then
+if v993 <= v992 then
+continue
+end
+else
+if exitTo5 == 2 then
+exitTo = 1
+elseif exitTo5 == 3 then
+exitTo = 2
+end
+
+break
+end
+end
+else
+local exitTo6
+
+while true do
+v993 += n6
+
+if not (n6 <= 0) then
+exitTo6 = 1
+
+break
+end
+
+if not (v993 >= v992) then
+break
+end
+
+Character = plr.Character
+
+if Character:FindFirstChild("RaceEnergy").Value == 1 then
+exitTo6 = 2
+
+break
+end
+
+Character2 = plr.Character
+
+if Character2:FindFirstChild("RaceTransformed").Value ~= false then
+continue
+end
+
+v1000 = GetConnectionEnemies(t38)
+
+if not v1000 then
+exitTo6 = 3
+
+break
+end
+
+while true do
+wait()
+t9.Kill(v1000, _G.AcientOne)
+
+if _G.AcientOne == false then
+break
+elseif v1000.Humanoid.Health <= 0 or not v1000.Parent then
+break
+end
+end
+end
+
+if exitTo6 == 1 then
+if v993 <= v992 then
+continue
+end
+else
+if exitTo6 == 2 then
+exitTo = 1
+elseif exitTo6 == 3 then
+exitTo = 2
+end
+
+break
+end
+end
+
+break
+end
+end
+elseif exitTo2 == 2 then
+exitTo = 1
+elseif exitTo2 == 3 then
+exitTo = 2
+end
+until exitTo ~= 1
+
+if exitTo == 2 then
+_tp(CFrame.new(-9495.6806640625, 453.58624267578125, 5977.3486328125))
+
+continue
+end
+
+break
+end
+end
+end)
+end
+end)
+end
+
 do
 GRP_Race_Trials_Quest_V4:AddButton({
 Text = "Teleport to Temple of Time",
@@ -12682,40 +12874,37 @@ end
 end
 
 do
-do
-	Doors = GRP_Race_Trials_Quest_V4:AddToggle("Auto_Teleport_to_Race_Doors", {
-		Text = "Auto Teleport to Race Doors",
-		Default = false,
-		Callback = function(p234)
-			_G.TPDoor = p234
-		end
-	})
+Doors = GRP_Race_Trials_Quest_V4:AddToggle("Auto_Teleport_to_Race_Doors", {
+Text = "Auto Teleport to Race Doors",
+Default = false,
+Callback = function(p234)
+_G.TPDoor = p234
+end
+})
 end
 
 do
-	spawn(function()
-		while wait(Sec) do
-			pcall(function()
-				if _G.TPDoor then
-					local raceName = tostring(plr.Data.Race.Value)
-					local doorMap = {
-						Mink = CFrame.new(29020.66015625, 14889.4267578125, -379.26828002929688),
-						Fishman = CFrame.new(28224.056640625, 14889.4267578125, -210.58720397949219),
-						Cyborg = CFrame.new(28492.4140625, 14894.4267578125, -422.11001586914062),
-						Skypiea = CFrame.new(28967.408203125, 14918.0751953125, 234.31198120117188),
-						Ghoul = CFrame.new(28672.720703125, 14889.1279296875, 454.59616088867188),
-						Human = CFrame.new(29237.294921875, 14889.4267578125, -206.94955444335938),
-						Draco = CFrame.new(28150, 14895, -200)
-					}
-					local targetDoor = doorMap[raceName]
-					if targetDoor then
-						requestentrance(targetDoor)
-						_tp(targetDoor)
-					end
-				end
-			end)
-		end
-	end)
+spawn(function()
+while wait(Sec) do
+pcall(function()
+if _G.TPDoor then
+if tostring(plr.Data.Race.Value) == "Mink" then
+_tp(CFrame.new(29020.66015625, 14889.4267578125, -379.26828002929688))
+elseif tostring(plr.Data.Race.Value) == "Fishman" then
+_tp(CFrame.new(28224.056640625, 14889.4267578125, -210.58720397949219))
+elseif tostring(plr.Data.Race.Value) == "Cyborg" then
+_tp(CFrame.new(28492.4140625, 14894.4267578125, -422.11001586914062))
+elseif tostring(plr.Data.Race.Value) == "Skypiea" then
+_tp(CFrame.new(28967.408203125, 14918.0751953125, 234.31198120117188))
+elseif tostring(plr.Data.Race.Value) == "Ghoul" then
+_tp(CFrame.new(28672.720703125, 14889.1279296875, 454.59616088867188))
+elseif tostring(plr.Data.Race.Value) == "Human" then
+_tp(CFrame.new(29237.294921875, 14889.4267578125, -206.94955444335938))
+end
+end
+end)
+end
+end)
 end
 
 Trials = GRP_Race_Trials_Quest_V4:AddToggle("Auto_Complete_Trial_Race", {
