@@ -8,11 +8,8 @@ local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 local CONFIG_FILE = "MuloAutoBounty_Config.json"
-
--- Đặt URL raw script của bạn vào đây nếu muốn queue_on_teleport tự tải lại từ GitHub khi hop server
 local SCRIPT_SOURCE_URL = ""
 
--- 1. Nhận diện Sea hiện tại (Sea 1 / Sea 2 / Sea 3)
 local SeaIds = {
     [2753915549] = 1,
     [4442272183] = 2,
@@ -20,12 +17,13 @@ local SeaIds = {
 }
 local CurrentSea = SeaIds[game.PlaceId] or 0
 
--- 2. Vùng Safe Zone theo từng Sea
+-- Vùng Safe Zone theo từng Sea (bổ sung thêm vùng đảo tuyết / portal)
 local SafeZonesBySea = {
     [1] = {
         { Pos = Vector3.new(1071, 16, 1444), Radius = 120 },
         { Pos = Vector3.new(-2573, 7, 2046), Radius = 120 },
         { Pos = Vector3.new(-655, 7, 1580), Radius = 130 },
+        { Pos = Vector3.new(1385, 87, -1320), Radius = 110 }, -- Frozen Village khu an toàn
     },
     [2] = {
         { Pos = Vector3.new(-380, 73, 290), Radius = 130 },
@@ -38,33 +36,24 @@ local SafeZonesBySea = {
     },
 }
 
--- 3. Cấu hình mặc định
 local Config = {
     Enabled = true,
     AutoSelectTeam = true,
     Faction = "Pirates", -- "Pirates" (đánh cả Hải tặc & Hải quân) | "Marines" (chỉ đánh Hải tặc)
     AutoHopWhenNoTarget = true,
-    TweenSpeed = 320,
-    MaxSearchDistance = 12000,
-    RetreatHPPercent = 0.25,
-    TargetTimeout = 15,
+    TweenSpeed = 340,
+    MaxSearchDistance = 15000,
+    RetreatHPPercent = 0.22,
+    AutoAim = true,
 
-    -- Né chiêu trong phạm vi 300 studs
     DodgeEnabled = true,
     DodgeRadius = 300,
     DodgeCooldown = 0.65,
     DodgeDuration = 0.28,
 
-    -- Combo & kỹ năng
-    AutoCombo = true,
-    SkillCooldown = 0.28,
-    WeaponSwitchDelay = 0.55,
-    Weapons = {
-        Melee = true,
-        Sword = true,
-        Fruit = true,
-        Gun = false,
-    },
+    SkillCastDelay = 0.24,
+    SkillCycleCooldown = 4.2, -- Thời gian hồi lại bộ chiêu của 1 món trước khi dùng lại chiêu
+    BasicAttackDelay = 0.22,
     Skills = {
         Z = true,
         X = true,
@@ -75,47 +64,51 @@ local Config = {
 
 local IgnorePlayers = {}
 
+-- Thứ tự vũ khí: Melee -> Fruit (Trái) -> Gun (Súng) -> Sword (Kiếm)
+-- Khi đến Gun thì quay về Melee
+local ComboWeaponFlow = { "Melee", "Fruit", "Gun", "Sword" }
+local SkillOrder = { "Z", "X", "C", "V" }
+
 local State = {
-    CurrentTarget = nil,
-    TargetStartTime = 0,
+    LockedTarget = nil, -- Chỉ đổi khi mục tiêu chết hoặc không còn tồn tại/bật PvP hợp lệ
     ActiveTween = nil,
+    FlowIndex = 1,
     LastSkillTime = 0,
-    LastWeaponSwitch = 0,
+    LastBasicAttack = 0,
     LastDodgeTime = 0,
     DodgeUntil = 0,
     DodgeOffset = Vector3.zero,
-    SkillIndex = 1,
-    WeaponIndex = 1,
     EmptyScanCount = 0,
     IsHopping = false,
+    -- Theo dõi thời điểm hết chiêu của từng món vũ khí
+    WeaponSkillExhaustedUntil = {
+        Melee = 0,
+        Fruit = 0,
+        Gun = 0,
+        Sword = 0,
+    },
+    -- Theo dõi từng chiêu Z/X/C/V trên từng món để biết khi nào hết chiêu
+    WeaponSkillReadyAt = {
+        Melee = { Z = 0, X = 0, C = 0, V = 0 },
+        Fruit = { Z = 0, X = 0, C = 0, V = 0 },
+        Gun   = { Z = 0, X = 0, C = 0, V = 0 },
+        Sword = { Z = 0, X = 0, C = 0, V = 0 },
+    },
 }
 
-local SkillOrder = { "Z", "X", "C", "V" }
-local WeaponOrder = { "Melee", "Sword", "Fruit", "Gun" }
-
--- Lưu Config xuống file
 local function saveConfig()
     if type(writefile) ~= "function" then return end
     pcall(function()
-        local encoded = HttpService:JSONEncode(Config)
-        writefile(CONFIG_FILE, encoded)
+        writefile(CONFIG_FILE, HttpService:JSONEncode(Config))
     end)
 end
 
--- Nạp Config từ file nếu đã lưu trước đó
 local function loadConfig()
     if type(readfile) ~= "function" then return end
-    local hasFile = true
-    if type(isfile) == "function" then
-        hasFile = isfile(CONFIG_FILE)
-    end
-    if not hasFile then return end
-
+    if type(isfile) == "function" and not isfile(CONFIG_FILE) then return end
     pcall(function()
-        local raw = readfile(CONFIG_FILE)
-        local decoded = HttpService:JSONDecode(raw)
+        local decoded = HttpService:JSONDecode(readfile(CONFIG_FILE))
         if type(decoded) ~= "table" then return end
-
         for k, v in pairs(decoded) do
             if type(v) == "table" and type(Config[k]) == "table" then
                 for subK, subV in pairs(v) do
@@ -132,14 +125,9 @@ end
 
 loadConfig()
 
--- Tự động chọn đội theo Config.Faction (hoạt động cả lúc mới vào server / sau hop server)
 local function autoJoinConfiguredTeam()
     if not Config.AutoSelectTeam then return end
-    local targetTeam = Config.Faction
-    if targetTeam ~= "Pirates" and targetTeam ~= "Marines" then
-        targetTeam = "Pirates"
-    end
-
+    local targetTeam = (Config.Faction == "Marines") and "Marines" or "Pirates"
     if LocalPlayer.Team and LocalPlayer.Team.Name == targetTeam then
         return
     end
@@ -151,51 +139,41 @@ local function autoJoinConfiguredTeam()
         end
     end)
 
-    -- Dự phòng bấm nút chọn đội trên PlayerGui nếu đang ở màn hình chọn phe
     pcall(function()
         local pGui = LocalPlayer:FindFirstChild("PlayerGui")
         local mainGui = pGui and pGui:FindFirstChild("Main")
         local chooseTeam = mainGui and mainGui:FindFirstChild("ChooseTeam")
         if chooseTeam and chooseTeam.Visible then
-            local container = chooseTeam:FindFirstChild("Container")
-            local teamFrame = container and container:FindFirstChild(targetTeam)
-            local frame = teamFrame and teamFrame:FindFirstChild("Frame")
-            local textBtn = frame and frame:FindFirstChild("TextButton")
-            if textBtn and type(firesignal) == "function" then
-                firesignal(textBtn.Activated)
-                firesignal(textBtn.MouseButton1Click)
+            local teamFrame = chooseTeam:FindFirstChild("Container") and chooseTeam.Container:FindFirstChild(targetTeam)
+            local btn = teamFrame and teamFrame:FindFirstChild("Frame") and teamFrame.Frame:FindFirstChild("TextButton")
+            if btn and type(firesignal) == "function" then
+                firesignal(btn.Activated)
+                firesignal(btn.MouseButton1Click)
             end
         end
     end)
 end
 
--- Bật PvP của bản thân nếu đang tắt
 local function ensureSelfPvPEnabled()
-    if LocalPlayer:GetAttribute("PvpDisabled") == true then
-        pcall(function()
-            local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-            if commF then
-                commF:InvokeServer("EnablePvp")
-            end
-        end)
-    end
+    pcall(function()
+        local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
+        if commF and LocalPlayer:GetAttribute("PvpDisabled") == true then
+            commF:InvokeServer("EnablePvp")
+        end
+    end)
 end
 
--- Đăng ký tự chạy lại script sau khi teleport / hop server
 local function queueScriptOnTeleport()
     local qot = queue_on_teleport
         or (syn and syn.queue_on_teleport)
         or (fluxus and fluxus.queue_on_teleport)
-    if type(qot) ~= "function" then return end
-
-    if SCRIPT_SOURCE_URL ~= "" then
+    if type(qot) == "function" and SCRIPT_SOURCE_URL ~= "" then
         pcall(function()
             qot(string.format('loadstring(game:HttpGet("%s"))()', SCRIPT_SOURCE_URL))
         end)
     end
 end
 
--- Hop sang server khác và giữ nguyên config đã lưu
 local function hopToAnotherServer()
     if State.IsHopping then return end
     State.IsHopping = true
@@ -213,8 +191,7 @@ local function hopToAnotherServer()
                 placeId,
                 cursor ~= "" and ("&cursor=" .. cursor) or ""
             )
-            local raw = game:HttpGet(url)
-            local data = HttpService:JSONDecode(raw)
+            local data = HttpService:JSONDecode(game:HttpGet(url))
             if data and type(data.data) == "table" then
                 for _, srv in ipairs(data.data) do
                     if srv.id ~= currentJobId and tonumber(srv.playing) and tonumber(srv.maxPlayers) then
@@ -242,7 +219,6 @@ local function hopToAnotherServer()
     end)
 end
 
--- Kiểm tra vị trí có nằm trong Safe Zone không
 local function isPositionInSafeZone(pos)
     local zones = SafeZonesBySea[CurrentSea]
     if zones then
@@ -267,22 +243,17 @@ local function isPositionInSafeZone(pos)
     return false
 end
 
--- Lọc mục tiêu theo phe, PvP, Safe Zone, ForceField, Level
-local function isValidBountyTarget(plr)
-    if not plr or plr == LocalPlayer then return false end
-    if IgnorePlayers[plr.Name] and tick() < IgnorePlayers[plr.Name] then
+-- Kiểm tra mục tiêu có đang bật PvP và hợp lệ để săn không
+local function isTargetAliveAndPvP(plr)
+    if not plr or not plr.Parent or plr == LocalPlayer then
         return false
     end
 
     local targetTeamName = plr.Team and plr.Team.Name or ""
     if Config.Faction == "Marines" then
-        if targetTeamName ~= "Pirates" then
-            return false
-        end
-    elseif Config.Faction == "Pirates" then
-        if targetTeamName ~= "Pirates" and targetTeamName ~= "Marines" then
-            return false
-        end
+        if targetTeamName ~= "Pirates" then return false end
+    else
+        if targetTeamName ~= "Pirates" and targetTeamName ~= "Marines" then return false end
         if LocalPlayer.Team and LocalPlayer.Team.Name == "Marines" and targetTeamName == "Marines" then
             return false
         end
@@ -291,14 +262,7 @@ local function isValidBountyTarget(plr)
     local char = plr.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     local root = char and char:FindFirstChild("HumanoidRootPart")
-    local myChar = LocalPlayer.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-
-    if not hum or hum.Health <= 0 or not root or not myRoot then
-        return false
-    end
-
-    if (root.Position - myRoot.Position).Magnitude > Config.MaxSearchDistance then
+    if not hum or hum.Health <= 0 or not root then
         return false
     end
 
@@ -322,6 +286,22 @@ local function isValidBountyTarget(plr)
         return false
     end
 
+    return true
+end
+
+-- Chỉ dùng để quét tìm mục tiêu mới khi chưa có mục tiêu hoặc mục tiêu cũ đã chết
+local function canStartHuntingTarget(plr)
+    if not isTargetAliveAndPvP(plr) then return false end
+    if IgnorePlayers[plr.Name] and tick() < IgnorePlayers[plr.Name] then return false end
+
+    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not root then return false end
+
+    if (root.Position - myRoot.Position).Magnitude > Config.MaxSearchDistance then
+        return false
+    end
+
     local myData = LocalPlayer:FindFirstChild("Data")
     local targetData = plr:FindFirstChild("Data")
     if myData and targetData then
@@ -341,7 +321,7 @@ local function getTargetBounty(plr)
     return bh and (tonumber(bh.Value) or 0) or 0
 end
 
-local function selectBestTarget()
+local function findNextPvPTarget()
     local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     if not myRoot then return nil end
 
@@ -349,7 +329,7 @@ local function selectBestTarget()
     local bestScore = -math.huge
 
     for _, plr in ipairs(Players:GetPlayers()) do
-        if isValidBountyTarget(plr) then
+        if canStartHuntingTarget(plr) then
             local tRoot = plr.Character.HumanoidRootPart
             local dist = (tRoot.Position - myRoot.Position).Magnitude
             local bounty = getTargetBounty(plr)
@@ -360,10 +340,10 @@ local function selectBestTarget()
             end
         end
     end
+
     return bestPlr
 end
 
--- Phát hiện mục tiêu đang ra chiêu trong phạm vi 300 studs
 local function isTargetCastingSkillWithinRange(targetPlr)
     if not Config.DodgeEnabled or not targetPlr then return false end
     local tChar = targetPlr.Character
@@ -372,8 +352,7 @@ local function isTargetCastingSkillWithinRange(targetPlr)
     local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     if not tRoot or not tHum or not myRoot then return false end
 
-    local dist = (tRoot.Position - myRoot.Position).Magnitude
-    if dist > Config.DodgeRadius then
+    if (tRoot.Position - myRoot.Position).Magnitude > Config.DodgeRadius then
         return false
     end
 
@@ -408,19 +387,13 @@ end
 
 local function triggerDodge(targetRoot)
     local now = tick()
-    if now - State.LastDodgeTime < Config.DodgeCooldown then
-        return
-    end
+    if now - State.LastDodgeTime < Config.DodgeCooldown then return end
     local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     if not myRoot or not targetRoot then return end
 
-    local toMe = (myRoot.Position - targetRoot.Position)
+    local toMe = myRoot.Position - targetRoot.Position
     local flatDir = Vector3.new(toMe.X, 0, toMe.Z)
-    if flatDir.Magnitude < 0.01 then
-        flatDir = Vector3.new(1, 0, 0)
-    else
-        flatDir = flatDir.Unit
-    end
+    flatDir = (flatDir.Magnitude < 0.01) and Vector3.new(1, 0, 0) or flatDir.Unit
 
     local sideDir = Vector3.new(-flatDir.Z, 0, flatDir.X)
     if math.random(1, 2) == 1 then
@@ -437,7 +410,7 @@ local function tweenTo(targetCFrame)
     if not myRoot then return end
 
     local dist = (myRoot.Position - targetCFrame.Position).Magnitude
-    if dist < 8 then
+    if dist < 7 then
         myRoot.CFrame = targetCFrame
         return
     end
@@ -446,7 +419,7 @@ local function tweenTo(targetCFrame)
         State.ActiveTween:Cancel()
     end
 
-    local duration = math.clamp(dist / math.max(Config.TweenSpeed, 50), 0.05, 15)
+    local duration = math.clamp(dist / math.max(Config.TweenSpeed, 60), 0.04, 15)
     local tween = TweenService:Create(
         myRoot,
         TweenInfo.new(duration, Enum.EasingStyle.Linear),
@@ -454,6 +427,22 @@ local function tweenTo(targetCFrame)
     )
     State.ActiveTween = tween
     tween:Play()
+end
+
+-- Auto Aim camera và hướng nhân vật vào mục tiêu
+local function aimAtTarget(targetRoot)
+    if not Config.AutoAim or not targetRoot then return end
+    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return end
+
+    local targetPos = targetRoot.Position
+    local cam = workspace.CurrentCamera
+    if cam then
+        cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetPos)
+    end
+
+    local lookFlat = Vector3.new(targetPos.X, myRoot.Position.Y, targetPos.Z)
+    myRoot.CFrame = CFrame.lookAt(myRoot.Position, lookFlat)
 end
 
 local function findWeaponByCategory(category)
@@ -470,17 +459,19 @@ local function findWeaponByCategory(category)
             return tType:find("melee") or tType:find("fighting") or name:find("combat")
                 or name:find("leg") or name:find("step") or name:find("claw") or name:find("karate")
                 or name:find("sanguine") or name:find("godhuman") or name:find("dragon") or name:find("electric")
-        elseif category == "Sword" then
-            return tType:find("sword") or name:find("blade") or name:find("katana")
-                or name:find("cutlass") or name:find("anchor") or name:find("ttk") or name:find("cdk")
-                or name:find("yaru") or name:find("buddy") or name:find("spikey")
+                or name:find("quyền") or name:find("hỏa long")
         elseif category == "Fruit" then
             return tType:find("fruit") or tType:find("blox fruit") or name:find("fruit")
                 or name:find("dough") or name:find("leopard") or name:find("kitsune") or name:find("portal")
                 or name:find("buddha") or name:find("mammoth") or name:find("ice") or name:find("flame")
+                or name:find("lightning") or name:find("rumble") or name:find("storm")
         elseif category == "Gun" then
             return tType:find("gun") or name:find("pistol") or name:find("rifle") or name:find("bow")
                 or name:find("kabucha") or name:find("guitar") or name:find("acidum") or name:find("serpent")
+        elseif category == "Sword" then
+            return tType:find("sword") or name:find("blade") or name:find("katana")
+                or name:find("cutlass") or name:find("anchor") or name:find("ttk") or name:find("cdk")
+                or name:find("yaru") or name:find("buddy") or name:find("spikey") or name:find("kiếm")
         end
         return false
     end
@@ -494,30 +485,16 @@ local function findWeaponByCategory(category)
     return nil
 end
 
-local function equipNextEnabledWeapon()
-    local now = tick()
-    if now - State.LastWeaponSwitch < Config.WeaponSwitchDelay then
-        return
+local function equipCategoryTool(category)
+    local tool = findWeaponByCategory(category)
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if tool and hum and tool.Parent ~= LocalPlayer.Character then
+        hum:EquipTool(tool)
     end
-
-    for _ = 1, #WeaponOrder do
-        local cat = WeaponOrder[State.WeaponIndex]
-        State.WeaponIndex = (State.WeaponIndex % #WeaponOrder) + 1
-        if Config.Weapons[cat] then
-            local tool = findWeaponByCategory(cat)
-            local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-            if tool and hum then
-                if tool.Parent ~= LocalPlayer.Character then
-                    hum:EquipTool(tool)
-                end
-                State.LastWeaponSwitch = now
-                return
-            end
-        end
-    end
+    return tool
 end
 
-local function pressKey(keyName)
+local function sendSkillKey(keyName)
     local ok, keyCode = pcall(function()
         return Enum.KeyCode[keyName]
     end)
@@ -530,36 +507,100 @@ local function pressKey(keyName)
     end
 end
 
-local function performComboStep(targetRoot)
-    if not Config.AutoCombo or not targetRoot then return end
-    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-    if not myRoot then return end
-
-    local cam = workspace.CurrentCamera
-    if cam then
-        cam.CFrame = CFrame.lookAt(cam.CFrame.Position, targetRoot.Position)
-    end
-    myRoot.CFrame = CFrame.lookAt(myRoot.Position, Vector3.new(targetRoot.Position.X, myRoot.Position.Y, targetRoot.Position.Z))
-
-    equipNextEnabledWeapon()
-
+-- Đánh thường (M1 / click)
+local function performBasicAttack()
     local now = tick()
-    if now - State.LastSkillTime < Config.SkillCooldown then
-        return
-    end
+    if now - State.LastBasicAttack < Config.BasicAttackDelay then return end
+    State.LastBasicAttack = now
 
-    for _ = 1, #SkillOrder do
-        local key = SkillOrder[State.SkillIndex]
-        State.SkillIndex = (State.SkillIndex % #SkillOrder) + 1
-        if Config.Skills[key] then
-            State.LastSkillTime = now
-            pressKey(key)
-            break
+    pcall(function()
+        local char = LocalPlayer.Character
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if tool and type(tool.Activate) == "function" then
+            tool:Activate()
         end
+    end)
+
+    pcall(function()
+        local cam = workspace.CurrentCamera
+        local vp = cam and cam.ViewportSize or Vector2.new(800, 600)
+        local x, y = vp.X * 0.5, vp.Y * 0.5
+        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+        task.wait(0.03)
+        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+    end)
+end
+
+-- Tìm chiêu khả dụng tiếp theo của món vũ khí hiện tại
+local function findNextReadySkillForCategory(category)
+    local now = tick()
+    local readyMap = State.WeaponSkillReadyAt[category]
+    for _, key in ipairs(SkillOrder) do
+        if Config.Skills[key] and now >= (readyMap[key] or 0) then
+            return key
+        end
+    end
+    return nil
+end
+
+-- Chuyển món tiếp theo theo chuỗi: Melee -> Fruit -> Gun -> Sword; nếu đến Gun thì quay về Melee
+local function advanceComboWeaponFlow()
+    local currentCat = ComboWeaponFlow[State.FlowIndex]
+    if currentCat == "Gun" then
+        State.FlowIndex = 1 -- Quay về Melee khi đến Gun
+    else
+        State.FlowIndex = (State.FlowIndex % #ComboWeaponFlow) + 1
     end
 end
 
--- Menu Config có tự động lưu ngay khi bấm nút
+-- Luồng combo:
+-- Melee (hết chiêu) -> Fruit -> Gun -> Sword -> lặp lại (nếu đến Gun thì về Melee)
+-- Nếu Melee chưa hồi chiêu thì đánh thường, sau đó có chiêu thì lặp lại như trên
+local function runCombatSequence(targetRoot)
+    if not targetRoot then return end
+    aimAtTarget(targetRoot)
+
+    local now = tick()
+    local currentCat = ComboWeaponFlow[State.FlowIndex]
+    local tool = equipCategoryTool(currentCat)
+
+    -- Nếu không có vũ khí thuộc loại này thì chuyển sang loại tiếp theo
+    if not tool then
+        advanceComboWeaponFlow()
+        return
+    end
+
+    -- Nếu đang ở Melee và Melee đang trong thời gian chờ hồi chiêu: đánh thường trước
+    if currentCat == "Melee" and now < State.WeaponSkillExhaustedUntil.Melee then
+        performBasicAttack()
+        -- Nếu đã hồi lại chiêu trên Melee thì tiếp tục dùng chiêu ngay
+        local readySkill = findNextReadySkillForCategory("Melee")
+        if readySkill and (now - State.LastSkillTime >= Config.SkillCastDelay) then
+            State.LastSkillTime = now
+            State.WeaponSkillReadyAt.Melee[readySkill] = now + Config.SkillCycleCooldown
+            sendSkillKey(readySkill)
+        end
+        return
+    end
+
+    -- Tìm chiêu còn sẵn sàng của món hiện tại
+    local nextSkill = findNextReadySkillForCategory(currentCat)
+    if nextSkill then
+        if now - State.LastSkillTime >= Config.SkillCastDelay then
+            State.LastSkillTime = now
+            State.WeaponSkillReadyAt[currentCat][nextSkill] = now + Config.SkillCycleCooldown
+            sendSkillKey(nextSkill)
+        end
+    else
+        -- Món hiện tại đã hết chiêu:
+        if currentCat == "Melee" then
+            -- Đánh dấu Melee hết chiêu để chuyển qua Fruit -> Gun -> Sword
+            State.WeaponSkillExhaustedUntil.Melee = now + Config.SkillCycleCooldown
+        end
+        advanceComboWeaponFlow()
+    end
+end
+
 local function createConfigMenu()
     local parentGui = CoreGui
     pcall(function()
@@ -590,7 +631,7 @@ local function createConfigMenu()
 
     local panel = Instance.new("Frame")
     panel.Name = "ConfigPanel"
-    panel.Size = UDim2.new(0, 240, 0, 425)
+    panel.Size = UDim2.new(0, 240, 0, 410)
     panel.Position = UDim2.new(0, 14, 0.5, -142)
     panel.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
     panel.BorderSizePixel = 0
@@ -646,8 +687,13 @@ local function createConfigMenu()
     makeBtn("Phe: " .. Config.Faction, function(btn)
         Config.Faction = (Config.Faction == "Pirates") and "Marines" or "Pirates"
         btn.Text = "Phe: " .. Config.Faction
-        State.CurrentTarget = nil
+        State.LockedTarget = nil
         autoJoinConfiguredTeam()
+    end)
+
+    makeBtn("Auto Aim: " .. (Config.AutoAim and "ON" or "OFF"), function(btn)
+        Config.AutoAim = not Config.AutoAim
+        btn.Text = "Auto Aim: " .. (Config.AutoAim and "ON" or "OFF")
     end)
 
     makeBtn("Auto Hop Hết Người: " .. (Config.AutoHopWhenNoTarget and "ON" or "OFF"), function(btn)
@@ -667,13 +713,6 @@ local function createConfigMenu()
         end)
     end
 
-    for _, cat in ipairs({ "Melee", "Sword", "Fruit" }) do
-        makeBtn("Vũ khí " .. cat .. ": " .. (Config.Weapons[cat] and "ON" or "OFF"), function(btn)
-            Config.Weapons[cat] = not Config.Weapons[cat]
-            btn.Text = "Vũ khí " .. cat .. ": " .. (Config.Weapons[cat] and "ON" or "OFF")
-        end)
-    end
-
     makeBtn("Hop Server Ngay (Giữ Config)", function()
         hopToAnotherServer()
     end)
@@ -681,7 +720,6 @@ end
 
 createConfigMenu()
 
--- Vòng lặp Auto chọn đội lúc mới vào server / vừa hop server
 task.spawn(function()
     for _ = 1, 20 do
         autoJoinConfiguredTeam()
@@ -692,9 +730,8 @@ task.spawn(function()
     end
 end)
 
--- Vòng lặp Auto Bounty chính
 task.spawn(function()
-    while task.wait(0.12) do
+    while task.wait(0.1) do
         if not Config.Enabled or CurrentSea == 0 then
             continue
         end
@@ -715,16 +752,15 @@ task.spawn(function()
             continue
         end
 
-        local timedOut = State.CurrentTarget and (tick() - State.TargetStartTime > Config.TargetTimeout)
-        if not isValidBountyTarget(State.CurrentTarget) or timedOut then
-            if State.CurrentTarget then
-                IgnorePlayers[State.CurrentTarget.Name] = tick() + 20
+        -- Chỉ đổi mục tiêu khi chưa có mục tiêu hoặc mục tiêu hiện tại đã chết / mất PvP hợp lệ
+        if not State.LockedTarget or not isTargetAliveAndPvP(State.LockedTarget) then
+            if State.LockedTarget then
+                IgnorePlayers[State.LockedTarget.Name] = tick() + 12
             end
-            State.CurrentTarget = selectBestTarget()
-            State.TargetStartTime = tick()
+            State.LockedTarget = findNextPvPTarget()
         end
 
-        local target = State.CurrentTarget
+        local target = State.LockedTarget
         if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
             State.EmptyScanCount = 0
             local tRoot = target.Character.HumanoidRootPart
@@ -741,8 +777,9 @@ task.spawn(function()
             end
 
             tweenTo(CFrame.new(desiredPos))
-            performComboStep(tRoot)
+            runCombatSequence(tRoot)
         else
+            State.LockedTarget = nil
             State.EmptyScanCount += 1
             if Config.AutoHopWhenNoTarget and State.EmptyScanCount >= 25 then
                 State.EmptyScanCount = 0
