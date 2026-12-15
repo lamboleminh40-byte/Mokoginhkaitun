@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
+local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
@@ -17,13 +18,12 @@ local SeaIds = {
 }
 local CurrentSea = SeaIds[game.PlaceId] or 0
 
--- Vùng Safe Zone theo từng Sea (bổ sung thêm vùng đảo tuyết / portal)
 local SafeZonesBySea = {
     [1] = {
         { Pos = Vector3.new(1071, 16, 1444), Radius = 120 },
         { Pos = Vector3.new(-2573, 7, 2046), Radius = 120 },
         { Pos = Vector3.new(-655, 7, 1580), Radius = 130 },
-        { Pos = Vector3.new(1385, 87, -1320), Radius = 110 }, -- Frozen Village khu an toàn
+        { Pos = Vector3.new(1385, 87, -1320), Radius = 110 },
     },
     [2] = {
         { Pos = Vector3.new(-380, 73, 290), Radius = 130 },
@@ -41,8 +41,8 @@ local Config = {
     AutoSelectTeam = true,
     Faction = "Pirates", -- "Pirates" (đánh cả Hải tặc & Hải quân) | "Marines" (chỉ đánh Hải tặc)
     AutoHopWhenNoTarget = true,
-    TweenSpeed = 340,
-    MaxSearchDistance = 15000,
+    TweenSpeed = 350,
+    MaxSearchDistance = 20000,
     RetreatHPPercent = 0.22,
     AutoAim = true,
 
@@ -52,7 +52,7 @@ local Config = {
     DodgeDuration = 0.28,
 
     SkillCastDelay = 0.24,
-    SkillCycleCooldown = 4.2, -- Thời gian hồi lại bộ chiêu của 1 món trước khi dùng lại chiêu
+    SkillCycleCooldown = 4.2,
     BasicAttackDelay = 0.22,
     Skills = {
         Z = true,
@@ -63,14 +63,11 @@ local Config = {
 }
 
 local IgnorePlayers = {}
-
--- Thứ tự vũ khí: Melee -> Fruit (Trái) -> Gun (Súng) -> Sword (Kiếm)
--- Khi đến Gun thì quay về Melee
 local ComboWeaponFlow = { "Melee", "Fruit", "Gun", "Sword" }
 local SkillOrder = { "Z", "X", "C", "V" }
 
 local State = {
-    LockedTarget = nil, -- Chỉ đổi khi mục tiêu chết hoặc không còn tồn tại/bật PvP hợp lệ
+    LockedTarget = nil,
     ActiveTween = nil,
     FlowIndex = 1,
     LastSkillTime = 0,
@@ -80,14 +77,13 @@ local State = {
     DodgeOffset = Vector3.zero,
     EmptyScanCount = 0,
     IsHopping = false,
-    -- Theo dõi thời điểm hết chiêu của từng món vũ khí
+    StatusText = "Đang khởi tạo...",
     WeaponSkillExhaustedUntil = {
         Melee = 0,
         Fruit = 0,
         Gun = 0,
         Sword = 0,
     },
-    -- Theo dõi từng chiêu Z/X/C/V trên từng món để biết khi nào hết chiêu
     WeaponSkillReadyAt = {
         Melee = { Z = 0, X = 0, C = 0, V = 0 },
         Fruit = { Z = 0, X = 0, C = 0, V = 0 },
@@ -177,6 +173,7 @@ end
 local function hopToAnotherServer()
     if State.IsHopping then return end
     State.IsHopping = true
+    State.StatusText = "Đang đổi server..."
     saveConfig()
     queueScriptOnTeleport()
 
@@ -243,7 +240,6 @@ local function isPositionInSafeZone(pos)
     return false
 end
 
--- Kiểm tra mục tiêu có đang bật PvP và hợp lệ để săn không
 local function isTargetAliveAndPvP(plr)
     if not plr or not plr.Parent or plr == LocalPlayer then
         return false
@@ -289,7 +285,6 @@ local function isTargetAliveAndPvP(plr)
     return true
 end
 
--- Chỉ dùng để quét tìm mục tiêu mới khi chưa có mục tiêu hoặc mục tiêu cũ đã chết
 local function canStartHuntingTarget(plr)
     if not isTargetAliveAndPvP(plr) then return false end
     if IgnorePlayers[plr.Name] and tick() < IgnorePlayers[plr.Name] then return false end
@@ -300,16 +295,6 @@ local function canStartHuntingTarget(plr)
 
     if (root.Position - myRoot.Position).Magnitude > Config.MaxSearchDistance then
         return false
-    end
-
-    local myData = LocalPlayer:FindFirstChild("Data")
-    local targetData = plr:FindFirstChild("Data")
-    if myData and targetData then
-        local myLvl = myData:FindFirstChild("Level") and myData.Level.Value or 0
-        local targetLvl = targetData:FindFirstChild("Level") and targetData.Level.Value or 0
-        if myLvl > 0 and targetLvl > 0 and (myLvl - targetLvl) > 600 then
-            return false
-        end
     end
 
     return true
@@ -429,7 +414,6 @@ local function tweenTo(targetCFrame)
     tween:Play()
 end
 
--- Auto Aim camera và hướng nhân vật vào mục tiêu
 local function aimAtTarget(targetRoot)
     if not Config.AutoAim or not targetRoot then return end
     local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -464,7 +448,7 @@ local function findWeaponByCategory(category)
             return tType:find("fruit") or tType:find("blox fruit") or name:find("fruit")
                 or name:find("dough") or name:find("leopard") or name:find("kitsune") or name:find("portal")
                 or name:find("buddha") or name:find("mammoth") or name:find("ice") or name:find("flame")
-                or name:find("lightning") or name:find("rumble") or name:find("storm")
+                or name:find("lightning") or name:find("rumble") or name:find("storm") or name:find("lôi")
         elseif category == "Gun" then
             return tType:find("gun") or name:find("pistol") or name:find("rifle") or name:find("bow")
                 or name:find("kabucha") or name:find("guitar") or name:find("acidum") or name:find("serpent")
@@ -507,7 +491,6 @@ local function sendSkillKey(keyName)
     end
 end
 
--- Đánh thường (M1 / click)
 local function performBasicAttack()
     local now = tick()
     if now - State.LastBasicAttack < Config.BasicAttackDelay then return end
@@ -531,7 +514,6 @@ local function performBasicAttack()
     end)
 end
 
--- Tìm chiêu khả dụng tiếp theo của món vũ khí hiện tại
 local function findNextReadySkillForCategory(category)
     local now = tick()
     local readyMap = State.WeaponSkillReadyAt[category]
@@ -543,19 +525,15 @@ local function findNextReadySkillForCategory(category)
     return nil
 end
 
--- Chuyển món tiếp theo theo chuỗi: Melee -> Fruit -> Gun -> Sword; nếu đến Gun thì quay về Melee
 local function advanceComboWeaponFlow()
     local currentCat = ComboWeaponFlow[State.FlowIndex]
     if currentCat == "Gun" then
-        State.FlowIndex = 1 -- Quay về Melee khi đến Gun
+        State.FlowIndex = 1
     else
         State.FlowIndex = (State.FlowIndex % #ComboWeaponFlow) + 1
     end
 end
 
--- Luồng combo:
--- Melee (hết chiêu) -> Fruit -> Gun -> Sword -> lặp lại (nếu đến Gun thì về Melee)
--- Nếu Melee chưa hồi chiêu thì đánh thường, sau đó có chiêu thì lặp lại như trên
 local function runCombatSequence(targetRoot)
     if not targetRoot then return end
     aimAtTarget(targetRoot)
@@ -564,16 +542,13 @@ local function runCombatSequence(targetRoot)
     local currentCat = ComboWeaponFlow[State.FlowIndex]
     local tool = equipCategoryTool(currentCat)
 
-    -- Nếu không có vũ khí thuộc loại này thì chuyển sang loại tiếp theo
     if not tool then
         advanceComboWeaponFlow()
         return
     end
 
-    -- Nếu đang ở Melee và Melee đang trong thời gian chờ hồi chiêu: đánh thường trước
     if currentCat == "Melee" and now < State.WeaponSkillExhaustedUntil.Melee then
         performBasicAttack()
-        -- Nếu đã hồi lại chiêu trên Melee thì tiếp tục dùng chiêu ngay
         local readySkill = findNextReadySkillForCategory("Melee")
         if readySkill and (now - State.LastSkillTime >= Config.SkillCastDelay) then
             State.LastSkillTime = now
@@ -583,7 +558,6 @@ local function runCombatSequence(targetRoot)
         return
     end
 
-    -- Tìm chiêu còn sẵn sàng của món hiện tại
     local nextSkill = findNextReadySkillForCategory(currentCat)
     if nextSkill then
         if now - State.LastSkillTime >= Config.SkillCastDelay then
@@ -592,16 +566,59 @@ local function runCombatSequence(targetRoot)
             sendSkillKey(nextSkill)
         end
     else
-        -- Món hiện tại đã hết chiêu:
         if currentCat == "Melee" then
-            -- Đánh dấu Melee hết chiêu để chuyển qua Fruit -> Gun -> Sword
             State.WeaponSkillExhaustedUntil.Melee = now + Config.SkillCycleCooldown
         end
         advanceComboWeaponFlow()
     end
 end
 
-local function createConfigMenu()
+-- Helper kéo thả mượt cho Frame trên cả Touch & Mouse
+local function makeDraggable(dragHandle, targetFrame)
+    local dragging = false
+    local dragInput = nil
+    local dragStart = nil
+    local startPos = nil
+
+    local function update(input)
+        local delta = input.Position - dragStart
+        targetFrame.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end
+
+    dragHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = targetFrame.Position
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    dragHandle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input == dragInput then
+            update(input)
+        end
+    end)
+end
+
+-- UI Mới: Hiện đại, bo góc, có viền gradient/accent, kéo thả tự do, thu gọn mượt
+local function createModernUI()
     local parentGui = CoreGui
     pcall(function()
         if gethui then
@@ -609,116 +626,273 @@ local function createConfigMenu()
         end
     end)
 
-    local old = parentGui:FindFirstChild("MuloBountyConfigGui")
+    local old = parentGui:FindFirstChild("MuloBountyModernUI")
     if old then old:Destroy() end
 
     local gui = Instance.new("ScreenGui")
-    gui.Name = "MuloBountyConfigGui"
+    gui.Name = "MuloBountyModernUI"
     gui.ResetOnSpawn = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     gui.Parent = parentGui
 
-    local toggleBtn = Instance.new("TextButton")
-    toggleBtn.Name = "MenuToggle"
-    toggleBtn.Size = UDim2.new(0, 96, 0, 32)
-    toggleBtn.Position = UDim2.new(0, 14, 0.5, -180)
-    toggleBtn.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
-    toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    toggleBtn.Font = Enum.Font.GothamBold
-    toggleBtn.TextSize = 12
-    toggleBtn.Text = "CONFIG MENU"
-    toggleBtn.Parent = gui
-    Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+    -- Nút thu nhỏ / mở lại dạng pill nổi (kéo thả được)
+    local miniPill = Instance.new("TextButton")
+    miniPill.Name = "MiniPill"
+    miniPill.Size = UDim2.new(0, 134, 0, 36)
+    miniPill.Position = UDim2.new(0.72, 0, 0.04, 0)
+    miniPill.BackgroundColor3 = Color3.fromRGB(18, 22, 34)
+    miniPill.TextColor3 = Color3.fromRGB(238, 245, 255)
+    miniPill.Font = Enum.Font.GothamBold
+    miniPill.TextSize = 12
+    miniPill.Text = "MULO PVP  •  UI"
+    miniPill.Visible = false
+    miniPill.Parent = gui
+    Instance.new("UICorner", miniPill).CornerRadius = UDim.new(1, 0)
+    local pillStroke = Instance.new("UIStroke", miniPill)
+    pillStroke.Color = Color3.fromRGB(56, 189, 248)
+    pillStroke.Thickness = 1.4
 
-    local panel = Instance.new("Frame")
-    panel.Name = "ConfigPanel"
-    panel.Size = UDim2.new(0, 240, 0, 410)
-    panel.Position = UDim2.new(0, 14, 0.5, -142)
-    panel.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
-    panel.BorderSizePixel = 0
-    panel.Visible = true
-    panel.Parent = gui
-    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
+    -- Khung chính
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Size = UDim2.new(0, 272, 0, 356)
+    mainFrame.Position = UDim2.new(0.66, 0, 0.08, 0)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(15, 18, 28)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.ClipsDescendants = true
+    mainFrame.Parent = gui
+    Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 14)
 
-    local layout = Instance.new("UIListLayout")
-    layout.Padding = UDim.new(0, 6)
-    layout.FillDirection = Enum.FillDirection.Vertical
-    layout.Parent = panel
+    local mainStroke = Instance.new("UIStroke", mainFrame)
+    mainStroke.Color = Color3.fromRGB(45, 58, 86)
+    mainStroke.Thickness = 1.2
 
-    local pad = Instance.new("UIPadding")
-    pad.PaddingTop = UDim.new(0, 8)
-    pad.PaddingLeft = UDim.new(0, 8)
-    pad.PaddingRight = UDim.new(0, 8)
-    pad.Parent = panel
+    -- Thanh tiêu đề (kéo thả tại đây)
+    local header = Instance.new("Frame")
+    header.Name = "Header"
+    header.Size = UDim2.new(1, 0, 0, 42)
+    header.BackgroundColor3 = Color3.fromRGB(23, 28, 44)
+    header.BorderSizePixel = 0
+    header.Parent = mainFrame
 
-    toggleBtn.MouseButton1Click:Connect(function()
-        panel.Visible = not panel.Visible
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -84, 1, 0)
+    titleLbl.Position = UDim2.new(0, 12, 0, 0)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 13
+    titleLbl.TextColor3 = Color3.fromRGB(248, 250, 252)
+    titleLbl.Text = "MULO AUTO BOUNTY"
+    titleLbl.Parent = header
+
+    local subLbl = Instance.new("TextLabel")
+    subLbl.Size = UDim2.new(1, -84, 0, 14)
+    subLbl.Position = UDim2.new(0, 12, 0, 24)
+    subLbl.BackgroundTransparency = 1
+    subLbl.TextXAlignment = Enum.TextXAlignment.Left
+    subLbl.Font = Enum.Font.GothamMedium
+    subLbl.TextSize = 10
+    subLbl.TextColor3 = Color3.fromRGB(56, 189, 248)
+    subLbl.Text = "Kéo thanh này để di chuyển"
+    subLbl.Parent = header
+    titleLbl.Size = UDim2.new(1, -84, 0, 18)
+    titleLbl.Position = UDim2.new(0, 12, 0, 5)
+
+    -- Nút thu gọn danh sách (- / +)
+    local collapseBtn = Instance.new("TextButton")
+    collapseBtn.Size = UDim2.new(0, 28, 0, 28)
+    collapseBtn.Position = UDim2.new(1, -66, 0.5, -14)
+    collapseBtn.BackgroundColor3 = Color3.fromRGB(34, 42, 64)
+    collapseBtn.TextColor3 = Color3.fromRGB(226, 232, 240)
+    collapseBtn.Font = Enum.Font.GothamBold
+    collapseBtn.TextSize = 14
+    collapseBtn.Text = "-"
+    collapseBtn.Parent = header
+    Instance.new("UICorner", collapseBtn).CornerRadius = UDim.new(0, 8)
+
+    -- Nút thu nhỏ thành pill
+    local hideBtn = Instance.new("TextButton")
+    hideBtn.Size = UDim2.new(0, 28, 0, 28)
+    hideBtn.Position = UDim2.new(1, -34, 0.5, -14)
+    hideBtn.BackgroundColor3 = Color3.fromRGB(56, 32, 42)
+    hideBtn.TextColor3 = Color3.fromRGB(251, 113, 133)
+    hideBtn.Font = Enum.Font.GothamBold
+    hideBtn.TextSize = 12
+    hideBtn.Text = "×"
+    hideBtn.Parent = header
+    Instance.new("UICorner", hideBtn).CornerRadius = UDim.new(0, 8)
+
+    makeDraggable(header, mainFrame)
+    makeDraggable(miniPill, miniPill)
+
+    -- Thanh trạng thái mục tiêu & hành động
+    local statusBar = Instance.new("TextLabel")
+    statusBar.Name = "StatusBar"
+    statusBar.Size = UDim2.new(1, -16, 0, 26)
+    statusBar.Position = UDim2.new(0, 8, 0, 48)
+    statusBar.BackgroundColor3 = Color3.fromRGB(22, 27, 41)
+    statusBar.TextColor3 = Color3.fromRGB(165, 243, 252)
+    statusBar.Font = Enum.Font.GothamSemibold
+    statusBar.TextSize = 11
+    statusBar.Text = "Trạng thái: Đang quét mục tiêu..."
+    statusBar.Parent = mainFrame
+    Instance.new("UICorner", statusBar).CornerRadius = UDim.new(0, 8)
+
+    -- Khu vực cuộn cài đặt
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Name = "ContentScroll"
+    scroll.Size = UDim2.new(1, -16, 1, -84)
+    scroll.Position = UDim2.new(0, 8, 0, 80)
+    scroll.BackgroundTransparency = 1
+    scroll.ScrollBarThickness = 3
+    scroll.ScrollBarImageColor3 = Color3.fromRGB(56, 189, 248)
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.Parent = mainFrame
+
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Padding = UDim.new(0, 6)
+    listLayout.FillDirection = Enum.FillDirection.Vertical
+    listLayout.Parent = scroll
+
+    local isCollapsed = false
+    collapseBtn.MouseButton1Click:Connect(function()
+        isCollapsed = not isCollapsed
+        collapseBtn.Text = isCollapsed and "+" or "-"
+        scroll.Visible = not isCollapsed
+        statusBar.Visible = not isCollapsed
+        TweenService:Create(
+            mainFrame,
+            TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+            { Size = isCollapsed and UDim2.new(0, 272, 0, 42) or UDim2.new(0, 272, 0, 356) }
+        ):Play()
     end)
 
-    local function makeBtn(text, onClick)
-        local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, 0, 0, 27)
-        b.BackgroundColor3 = Color3.fromRGB(36, 40, 50)
-        b.TextColor3 = Color3.fromRGB(240, 244, 248)
-        b.Font = Enum.Font.GothamSemibold
-        b.TextSize = 12
-        b.Text = text
-        b.Parent = panel
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-        b.MouseButton1Click:Connect(function()
-            onClick(b)
+    hideBtn.MouseButton1Click:Connect(function()
+        mainFrame.Visible = false
+        miniPill.Visible = true
+    end)
+
+    miniPill.MouseButton1Click:Connect(function()
+        miniPill.Visible = false
+        mainFrame.Visible = true
+    end)
+
+    local function createToggleRow(labelText, getState, onToggle)
+        local card = Instance.new("TextButton")
+        card.Size = UDim2.new(1, -4, 0, 32)
+        card.BackgroundColor3 = Color3.fromRGB(24, 29, 44)
+        card.Text = ""
+        card.AutoButtonColor = false
+        card.Parent = scroll
+        Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
+
+        local stroke = Instance.new("UIStroke", card)
+        stroke.Thickness = 1
+
+        local leftLbl = Instance.new("TextLabel")
+        leftLbl.Size = UDim2.new(0.66, -10, 1, 0)
+        leftLbl.Position = UDim2.new(0, 10, 0, 0)
+        leftLbl.BackgroundTransparency = 1
+        leftLbl.TextXAlignment = Enum.TextXAlignment.Left
+        leftLbl.Font = Enum.Font.GothamSemibold
+        leftLbl.TextSize = 12
+        leftLbl.TextColor3 = Color3.fromRGB(226, 232, 240)
+        leftLbl.Text = labelText
+        leftLbl.Parent = card
+
+        local badge = Instance.new("TextLabel")
+        badge.Size = UDim2.new(0, 66, 0, 20)
+        badge.Position = UDim2.new(1, -74, 0.5, -10)
+        badge.Font = Enum.Font.GothamBold
+        badge.TextSize = 10
+        badge.Parent = card
+        Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
+
+        local function refreshVisual()
+            local active = getState()
+            if type(active) == "boolean" then
+                badge.Text = active and "BẬT" or "TẮT"
+                badge.BackgroundColor3 = active and Color3.fromRGB(16, 185, 129) or Color3.fromRGB(51, 65, 85)
+                badge.TextColor3 = Color3.fromRGB(255, 255, 255)
+                stroke.Color = active and Color3.fromRGB(16, 185, 129) or Color3.fromRGB(41, 51, 74)
+            else
+                badge.Text = tostring(active)
+                badge.BackgroundColor3 = Color3.fromRGB(37, 99, 235)
+                badge.TextColor3 = Color3.fromRGB(255, 255, 255)
+                stroke.Color = Color3.fromRGB(59, 130, 246)
+            end
+        end
+
+        refreshVisual()
+
+        card.MouseButton1Click:Connect(function()
+            onToggle()
+            refreshVisual()
             saveConfig()
         end)
-        return b
+
+        return refreshVisual
     end
 
-    makeBtn("Auto Bounty: " .. (Config.Enabled and "ON" or "OFF"), function(btn)
+    createToggleRow("Auto Bounty", function() return Config.Enabled end, function()
         Config.Enabled = not Config.Enabled
-        btn.Text = "Auto Bounty: " .. (Config.Enabled and "ON" or "OFF")
     end)
 
-    makeBtn("Auto Chọn Đội: " .. (Config.AutoSelectTeam and "ON" or "OFF"), function(btn)
+    createToggleRow("Tự Chọn Đội & Lưu", function() return Config.AutoSelectTeam end, function()
         Config.AutoSelectTeam = not Config.AutoSelectTeam
-        btn.Text = "Auto Chọn Đội: " .. (Config.AutoSelectTeam and "ON" or "OFF")
         if Config.AutoSelectTeam then
             autoJoinConfiguredTeam()
         end
     end)
 
-    makeBtn("Phe: " .. Config.Faction, function(btn)
+    createToggleRow("Phe Đang Chọn", function() return Config.Faction end, function()
         Config.Faction = (Config.Faction == "Pirates") and "Marines" or "Pirates"
-        btn.Text = "Phe: " .. Config.Faction
         State.LockedTarget = nil
         autoJoinConfiguredTeam()
     end)
 
-    makeBtn("Auto Aim: " .. (Config.AutoAim and "ON" or "OFF"), function(btn)
+    createToggleRow("Auto Aim Mục Tiêu", function() return Config.AutoAim end, function()
         Config.AutoAim = not Config.AutoAim
-        btn.Text = "Auto Aim: " .. (Config.AutoAim and "ON" or "OFF")
     end)
 
-    makeBtn("Auto Hop Hết Người: " .. (Config.AutoHopWhenNoTarget and "ON" or "OFF"), function(btn)
-        Config.AutoHopWhenNoTarget = not Config.AutoHopWhenNoTarget
-        btn.Text = "Auto Hop Hết Người: " .. (Config.AutoHopWhenNoTarget and "ON" or "OFF")
-    end)
-
-    makeBtn("Né chiêu (300 stud): " .. (Config.DodgeEnabled and "ON" or "OFF"), function(btn)
+    createToggleRow("Né Chiêu (300 Studs)", function() return Config.DodgeEnabled end, function()
         Config.DodgeEnabled = not Config.DodgeEnabled
-        btn.Text = "Né chiêu (300 stud): " .. (Config.DodgeEnabled and "ON" or "OFF")
+    end)
+
+    createToggleRow("Hop Khi Hết Người PvP", function() return Config.AutoHopWhenNoTarget end, function()
+        Config.AutoHopWhenNoTarget = not Config.AutoHopWhenNoTarget
     end)
 
     for _, k in ipairs(SkillOrder) do
-        makeBtn("Chiêu [" .. k .. "]: " .. (Config.Skills[k] and "ON" or "OFF"), function(btn)
+        createToggleRow("Kích Hoạt Chiêu [" .. k .. "]", function() return Config.Skills[k] end, function()
             Config.Skills[k] = not Config.Skills[k]
-            btn.Text = "Chiêu [" .. k .. "]: " .. (Config.Skills[k] and "ON" or "OFF")
         end)
     end
 
-    makeBtn("Hop Server Ngay (Giữ Config)", function()
+    local hopBtn = Instance.new("TextButton")
+    hopBtn.Size = UDim2.new(1, -4, 0, 34)
+    hopBtn.BackgroundColor3 = Color3.fromRGB(29, 78, 216)
+    hopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    hopBtn.Font = Enum.Font.GothamBold
+    hopBtn.TextSize = 12
+    hopBtn.Text = "HOP SERVER NGAY (GIỮ CONFIG)"
+    hopBtn.Parent = scroll
+    Instance.new("UICorner", hopBtn).CornerRadius = UDim.new(0, 9)
+    hopBtn.MouseButton1Click:Connect(function()
         hopToAnotherServer()
+    end)
+
+    task.spawn(function()
+        while gui.Parent do
+            statusBar.Text = "Trạng thái: " .. tostring(State.StatusText)
+            task.wait(0.2)
+        end
     end)
 end
 
-createConfigMenu()
+createModernUI()
 
 task.spawn(function()
     for _ = 1, 20 do
@@ -732,7 +906,13 @@ end)
 
 task.spawn(function()
     while task.wait(0.1) do
-        if not Config.Enabled or CurrentSea == 0 then
+        if not Config.Enabled then
+            State.StatusText = "Đang tạm dừng"
+            continue
+        end
+
+        if CurrentSea == 0 then
+            State.StatusText = "Không nhận diện được Sea"
             continue
         end
 
@@ -742,17 +922,18 @@ task.spawn(function()
         local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
         local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
         if not myHum or myHum.Health <= 0 or not myRoot then
+            State.StatusText = "Đang chờ hồi sinh..."
             continue
         end
 
         ensureSelfPvPEnabled()
 
         if (myHum.Health / myHum.MaxHealth) <= Config.RetreatHPPercent then
+            State.StatusText = "Máu thấp -> Bay lên né"
             tweenTo(myRoot.CFrame + Vector3.new(0, 260, 0))
             continue
         end
 
-        -- Chỉ đổi mục tiêu khi chưa có mục tiêu hoặc mục tiêu hiện tại đã chết / mất PvP hợp lệ
         if not State.LockedTarget or not isTargetAliveAndPvP(State.LockedTarget) then
             if State.LockedTarget then
                 IgnorePlayers[State.LockedTarget.Name] = tick() + 12
@@ -764,6 +945,7 @@ task.spawn(function()
         if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
             State.EmptyScanCount = 0
             local tRoot = target.Character.HumanoidRootPart
+            State.StatusText = "Đang khóa: " .. target.Name .. " [" .. ComboWeaponFlow[State.FlowIndex] .. "]"
 
             if isTargetCastingSkillWithinRange(target) then
                 triggerDodge(tRoot)
@@ -781,6 +963,7 @@ task.spawn(function()
         else
             State.LockedTarget = nil
             State.EmptyScanCount += 1
+            State.StatusText = "Không tìm thấy mục tiêu PvP (" .. State.EmptyScanCount .. "/25)"
             if Config.AutoHopWhenNoTarget and State.EmptyScanCount >= 25 then
                 State.EmptyScanCount = 0
                 hopToAnotherServer()
