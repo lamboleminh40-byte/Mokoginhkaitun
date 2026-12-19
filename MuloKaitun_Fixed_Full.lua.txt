@@ -11843,6 +11843,27 @@ end
                 local flag5 = false
 
                 if SeaIndex == 3 then
+
+local function MuloHasFireEssence()
+  local lp = game:GetService("Players").LocalPlayer
+  if ScriptStorage and ScriptStorage.Tools and ScriptStorage.Tools["Fire Essence"] then
+    return true
+  end
+  if ScriptStorage and ScriptStorage.Backpack and ScriptStorage.Backpack["Fire Essence"] then
+    return true
+  end
+  if lp then
+    local bp = lp:FindFirstChild("Backpack")
+    if bp and bp:FindFirstChild("Fire Essence") then
+      return true
+    end
+    local char = lp.Character
+    if char and char:FindFirstChild("Fire Essence") then
+      return true
+    end
+  end
+  return false
+end
                   local bones = ScriptStorage.Backpack.Bones
 
                   if not bones then
@@ -11850,28 +11871,45 @@ end
                   end
 
                   if bones.Count >= 50 then
-                    local shouldRollBone = ForceToRollBone or ((not ScriptStorage.Tools["Fire Essence"]) and (not IsFireEssenceGave) and (not IsMeleePurchaseComplete("Dragon Talon")))
+                    local shouldRollBone = ForceToRollBone or ((not MuloHasFireEssence()) and (not IsFireEssenceGave) and (not IsMeleePurchaseComplete("Dragon Talon")))
 
                     if shouldRollBone then
                       local now4 = os.time()
                       local n3 = BonesCooldown or 0
 
                       if n3 < now4 then
-                        local okCheck, response, v15, n4, v16 = pcall(function()
+                        local okCheck, checkRes = pcall(function()
                           return Remotes.CommF_:InvokeServer("Bones", "Check")
                         end)
 
                         if okCheck then
-                          local liveBones = tonumber(response)
+                          local liveBones = tonumber(checkRes)
+                          local canRoll = true
+                          local cooldownStr = nil
+
+                          if type(checkRes) == "table" then
+                            liveBones = tonumber(checkRes.Bones or checkRes.Count or checkRes.Amount) or liveBones
+                            if checkRes.TimeLeft or checkRes.Cooldown then
+                              cooldownStr = tostring(checkRes.TimeLeft or checkRes.Cooldown)
+                              canRoll = false
+                            end
+                          elseif type(checkRes) == "string" then
+                            if checkRes:find(":") then
+                              cooldownStr = checkRes
+                              canRoll = false
+                            end
+                          end
+
                           if liveBones then
                             ScriptStorage.Backpack.Bones = {Count = liveBones}
                           end
 
                           if liveBones and (liveBones < 50) then
-                          elseif (n4 ~= nil) and (tonumber(n4) ~= 0) then
+                            -- Not enough bones yet
+                          elseif canRoll then
                             local str5
 
-                            if ScriptStorage.Tools["Fire Essence"] or IsFireEssenceGave or IsMeleePurchaseComplete("Dragon Talon") then
+                            if MuloHasFireEssence() or IsFireEssenceGave or IsMeleePurchaseComplete("Dragon Talon") then
                               str5 = "Bones | Rolling Random Surprise"
                             else
                               str5 = "Bones | Rolling Random Surprise for Fire Essence"
@@ -11890,8 +11928,7 @@ end
                             task.wait(0.3)
                             pcall(RefreshInventory)
                           else
-                            local str4 = v16 or "0:0"
-                            local match, v17 = tostring(str4):match("(%d+):(%d+)")
+                            local match, v17 = tostring(cooldownStr or "0:0"):match("(%d+):(%d+)")
                             local n5 = (tonumber(match) or 0) * 60
                             local n6 = tonumber(v17) or 0
                             BonesCooldown = os.time() + math.max(60, (n5 + n6) * 60)
@@ -11906,12 +11943,17 @@ end
 
                 if SeaIndex == 3 then
                   if DragonTalonNeedsFireEssence then
-                    if not ScriptStorage.Tools["Fire Essence"] then
+                    if not MuloHasFireEssence() then
                       if not IsFireEssenceGave then
                         if flag5 then
                           return
                         end
-                        local count = (ScriptStorage.Backpack.Bones or {Count = 0}).Count
+                        local lp = game:GetService("Players").LocalPlayer
+                        local liveBones = (ScriptStorage.Backpack.Bones and ScriptStorage.Backpack.Bones.Count) or 0
+                        if lp and lp:FindFirstChild("Data") and lp.Data:FindFirstChild("Bones") then
+                          liveBones = math.max(liveBones, tonumber(lp.Data.Bones.Value) or 0)
+                        end
+                        local count = liveBones
 
                         if count < 50 then
                           SetTask("MainTask", "Dragon Talon | Farming Bones for Fire Essence ( " .. (count .. " / 50 )"))
@@ -13618,7 +13660,7 @@ end
                   end
 
                   if arg == "Dragon Talon" then
-                    if not ScriptStorage.Tools["Fire Essence"] then
+                    if not MuloHasFireEssence() and not IsMeleePurchaseComplete("Dragon Talon") then
                       if not IsFireEssenceGave then
                         return false
                       end
@@ -13714,7 +13756,7 @@ end
                           return false
                         end
 
-                        if ScriptStorage.Tools["Fire Essence"] then
+                        if MuloHasFireEssence() then
                           if not IsFireEssenceGave then
                             FunctionsHandler.UtillyItemsActivitation:Set("CurrentProgressLevel", "Uzoth Essence")
                             SetTask("MainTask", "Dragon Talon - Giving Fire Essence to Uzoth")
@@ -17622,7 +17664,14 @@ end
                         task.wait(0.5)
                         pcall(RefreshInventory)
                         warn("DragonTalon essence check ok=", ok, "response=", result)
-                        local fireEssence = ScriptStorage.Tools["Fire Essence"]
+                        local fireEssence = MuloHasFireEssence()
+                        if ok and (result == 1 or result == 2 or result == true) then
+                          IsFireEssenceGave = true
+                          DragonTalonNeedsFireEssence = false
+                          pcall(function()
+                            Remotes.CommF_:InvokeServer("BuyDragonTalon")
+                          end)
+                        end
 
                         if fireEssence then
                           if ok then
